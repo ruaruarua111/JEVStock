@@ -1,0 +1,17 @@
+[theme]
+primaryColor = "#007f73"
+backgroundColor = "#f6f8fa"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#172b3a"
+font = "sans-serif"
+
+[server]
+headless = true
+address = "127.0.0.1"
+maxUploadSize = 10
+fileWatcherType = "poll"
+folderWatchBlacklist = [".venv", ".cache", "models", "runtime", ".git"]
+runOnSave = true
+
+[browser]
+gatherUsageStats = false

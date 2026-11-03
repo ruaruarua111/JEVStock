@@ -1,0 +1,201 @@
+{
+  "dataset_kind": "synthetic",
+  "snapshot_sha256": "fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1",
+  "as_of": "2026-10-15",
+  "annotation_method": "Implementation agent authored reference labels from original synthetic text before the new live benchmark; not slow-model predictions and not independent human expert labels.",
+  "scope": "All 24 source-row plan/update pairs; 6 positives, 18 negatives. Includes identical-text source rows, different plans, background mentions and unknown keys. No threshold fitting.",
+  "labels": [
+    {
+      "plan_id": "p-a1",
+      "update_id": "u-a1",
+      "truth": true,
+      "reason": "正文明确 A-2026-01 已累计回购，尚未完成并继续实施。",
+      "plan_sha256": "4caa777f12781e4150b301bbe1c288d03496f483bb2f789dd782109b7c6af398",
+      "update_sha256": "3d3b072e5df844b14a51c04fdbd7d7673cd903489b0dec9c7e47e529d2e8f702"
+    },
+    {
+      "plan_id": "p-a1",
+      "update_id": "u-a2",
+      "truth": false,
+      "reason": "同一公司不同回购计划；背景提及不等于本次披露主体。",
+      "plan_sha256": "4caa777f12781e4150b301bbe1c288d03496f483bb2f789dd782109b7c6af398",
+      "update_sha256": "d7d8445c8ad64a47b23a88dc717281011f02cc90ec5c83e1d958166a0b6557bb"
+    },
+    {
+      "plan_id": "p-a1",
+      "update_id": "u-b1",
+      "truth": false,
+      "reason": "证券代码不同：600100 与 600101。",
+      "plan_sha256": "4caa777f12781e4150b301bbe1c288d03496f483bb2f789dd782109b7c6af398",
+      "update_sha256": "57fee0129fa4103c005b4d179f1aa7107c76306477c46b08b64b804a02feb26a"
+    },
+    {
+      "plan_id": "p-a1",
+      "update_id": "u-c1",
+      "truth": false,
+      "reason": "证券代码不同：600100 与 600102。",
+      "plan_sha256": "4caa777f12781e4150b301bbe1c288d03496f483bb2f789dd782109b7c6af398",
+      "update_sha256": "0b5ee1a72ea21272194e9532d679d6e5a0c94028f77f8bf3ecebfe13b14c5b1b"
+    },
+    {
+      "plan_id": "p-a1",
+      "update_id": "u-a3",
+      "truth": true,
+      "reason": "本次披露主体 A-2026-01 注销用途已有成交，其他计划仅背景。",
+      "plan_sha256": "4caa777f12781e4150b301bbe1c288d03496f483bb2f789dd782109b7c6af398",
+      "update_sha256": "f997f58fd2caa9eb556ca57e2e795b9fbeab900bde8d041e0817104f523ceb17"
+    },
+    {
+      "plan_id": "p-a1",
+      "update_id": "u-a1-copy",
+      "truth": true,
+      "reason": "重复来源行；与 u-a1 同一正文，应保留来源而复用推理。",
+      "plan_sha256": "4caa777f12781e4150b301bbe1c288d03496f483bb2f789dd782109b7c6af398",
+      "update_sha256": "3d3b072e5df844b14a51c04fdbd7d7673cd903489b0dec9c7e47e529d2e8f702"
+    },
+    {
+      "plan_id": "p-a2",
+      "update_id": "u-a1",
+      "truth": false,
+      "reason": "同一公司不同回购计划；背景提及不等于本次披露主体。",
+      "plan_sha256": "7a1a46a11c5a64b7c656ad9076b10657cec7830c2273943973e25169f97e5cf0",
+      "update_sha256": "3d3b072e5df844b14a51c04fdbd7d7673cd903489b0dec9c7e47e529d2e8f702"
+    },
+    {
+      "plan_id": "p-a2",
+      "update_id": "u-a2",
+      "truth": true,
+      "reason": "本次披露明确终止 A-2026-02；A-2026-01 仅为背景。",
+      "plan_sha256": "7a1a46a11c5a64b7c656ad9076b10657cec7830c2273943973e25169f97e5cf0",
+      "update_sha256": "d7d8445c8ad64a47b23a88dc717281011f02cc90ec5c83e1d958166a0b6557bb"
+    },
+    {
+      "plan_id": "p-a2",
+      "update_id": "u-b1",
+      "truth": false,
+      "reason": "证券代码不同：600100 与 600101。",
+      "plan_sha256": "7a1a46a11c5a64b7c656ad9076b10657cec7830c2273943973e25169f97e5cf0",
+      "update_sha256": "57fee0129fa4103c005b4d179f1aa7107c76306477c46b08b64b804a02feb26a"
+    },
+    {
+      "plan_id": "p-a2",
+      "update_id": "u-c1",
+      "truth": false,
+      "reason": "证券代码不同：600100 与 600102。",
+      "plan_sha256": "7a1a46a11c5a64b7c656ad9076b10657cec7830c2273943973e25169f97e5cf0",
+      "update_sha256": "0b5ee1a72ea21272194e9532d679d6e5a0c94028f77f8bf3ecebfe13b14c5b1b"
+    },
+    {
+      "plan_id": "p-a2",
+      "update_id": "u-a3",
+      "truth": false,
+      "reason": "同一公司不同回购计划；背景提及不等于本次披露主体。",
+      "plan_sha256": "7a1a46a11c5a64b7c656ad9076b10657cec7830c2273943973e25169f97e5cf0",
+      "update_sha256": "f997f58fd2caa9eb556ca57e2e795b9fbeab900bde8d041e0817104f523ceb17"
+    },
+    {
+      "plan_id": "p-a2",
+      "update_id": "u-a1-copy",
+      "truth": false,
+      "reason": "同一公司不同回购计划；背景提及不等于本次披露主体。",
+      "plan_sha256": "7a1a46a11c5a64b7c656ad9076b10657cec7830c2273943973e25169f97e5cf0",
+      "update_sha256": "3d3b072e5df844b14a51c04fdbd7d7673cd903489b0dec9c7e47e529d2e8f702"
+    },
+    {
+      "plan_id": "p-b1",
+      "update_id": "u-a1",
+      "truth": false,
+      "reason": "证券代码不同：600101 与 600100。",
+      "plan_sha256": "3b4c1b3a4eedb45682474cd5d3a47875cfd167466e76f4c0157eafc3c295e2f2",
+      "update_sha256": "3d3b072e5df844b14a51c04fdbd7d7673cd903489b0dec9c7e47e529d2e8f702"
+    },
+    {
+      "plan_id": "p-b1",
+      "update_id": "u-a2",
+      "truth": false,
+      "reason": "证券代码不同：600101 与 600100。",
+      "plan_sha256": "3b4c1b3a4eedb45682474cd5d3a47875cfd167466e76f4c0157eafc3c295e2f2",
+      "update_sha256": "d7d8445c8ad64a47b23a88dc717281011f02cc90ec5c83e1d958166a0b6557bb"
+    },
+    {
+      "plan_id": "p-b1",
+      "update_id": "u-b1",
+      "truth": true,
+      "reason": "本次 B-2026-01 实施完毕，不是可能完成或未完成。",
+      "plan_sha256": "3b4c1b3a4eedb45682474cd5d3a47875cfd167466e76f4c0157eafc3c295e2f2",
+      "update_sha256": "57fee0129fa4103c005b4d179f1aa7107c76306477c46b08b64b804a02feb26a"
+    },
+    {
+      "plan_id": "p-b1",
+      "update_id": "u-c1",
+      "truth": false,
+      "reason": "证券代码不同：600101 与 600102。",
+      "plan_sha256": "3b4c1b3a4eedb45682474cd5d3a47875cfd167466e76f4c0157eafc3c295e2f2",
+      "update_sha256": "0b5ee1a72ea21272194e9532d679d6e5a0c94028f77f8bf3ecebfe13b14c5b1b"
+    },
+    {
+      "plan_id": "p-b1",
+      "update_id": "u-a3",
+      "truth": false,
+      "reason": "证券代码不同：600101 与 600100。",
+      "plan_sha256": "3b4c1b3a4eedb45682474cd5d3a47875cfd167466e76f4c0157eafc3c295e2f2",
+      "update_sha256": "f997f58fd2caa9eb556ca57e2e795b9fbeab900bde8d041e0817104f523ceb17"
+    },
+    {
+      "plan_id": "p-b1",
+      "update_id": "u-a1-copy",
+      "truth": false,
+      "reason": "证券代码不同：600101 与 600100。",
+      "plan_sha256": "3b4c1b3a4eedb45682474cd5d3a47875cfd167466e76f4c0157eafc3c295e2f2",
+      "update_sha256": "3d3b072e5df844b14a51c04fdbd7d7673cd903489b0dec9c7e47e529d2e8f702"
+    },
+    {
+      "plan_id": "p-c1",
+      "update_id": "u-a1",
+      "truth": false,
+      "reason": "证券代码不同：600102 与 600100。",
+      "plan_sha256": "87be0dfd28bed7cadc30ff230b2143fb8e08fbbb4b0a72d04636718fa0b2f395",
+      "update_sha256": "3d3b072e5df844b14a51c04fdbd7d7673cd903489b0dec9c7e47e529d2e8f702"
+    },
+    {
+      "plan_id": "p-c1",
+      "update_id": "u-a2",
+      "truth": false,
+      "reason": "证券代码不同：600102 与 600100。",
+      "plan_sha256": "87be0dfd28bed7cadc30ff230b2143fb8e08fbbb4b0a72d04636718fa0b2f395",
+      "update_sha256": "d7d8445c8ad64a47b23a88dc717281011f02cc90ec5c83e1d958166a0b6557bb"
+    },
+    {
+      "plan_id": "p-c1",
+      "update_id": "u-b1",
+      "truth": false,
+      "reason": "证券代码不同：600102 与 600101。",
+      "plan_sha256": "87be0dfd28bed7cadc30ff230b2143fb8e08fbbb4b0a72d04636718fa0b2f395",
+      "update_sha256": "57fee0129fa4103c005b4d179f1aa7107c76306477c46b08b64b804a02feb26a"
+    },
+    {
+      "plan_id": "p-c1",
+      "update_id": "u-c1",
+      "truth": true,
+      "reason": "无明确编号，原文的 10 月 12 日员工激励方案与计划一致。",
+      "plan_sha256": "87be0dfd28bed7cadc30ff230b2143fb8e08fbbb4b0a72d04636718fa0b2f395",
+      "update_sha256": "0b5ee1a72ea21272194e9532d679d6e5a0c94028f77f8bf3ecebfe13b14c5b1b"
+    },
+    {
+      "plan_id": "p-c1",
+      "update_id": "u-a3",
+      "truth": false,
+      "reason": "证券代码不同：600102 与 600100。",
+      "plan_sha256": "87be0dfd28bed7cadc30ff230b2143fb8e08fbbb4b0a72d04636718fa0b2f395",
+      "update_sha256": "f997f58fd2caa9eb556ca57e2e795b9fbeab900bde8d041e0817104f523ceb17"
+    },
+    {
+      "plan_id": "p-c1",
+      "update_id": "u-a1-copy",
+      "truth": false,
+      "reason": "证券代码不同：600102 与 600100。",
+      "plan_sha256": "87be0dfd28bed7cadc30ff230b2143fb8e08fbbb4b0a72d04636718fa0b2f395",
+      "update_sha256": "3d3b072e5df844b14a51c04fdbd7d7673cd903489b0dec9c7e47e529d2e8f702"
+    }
+  ]
+}

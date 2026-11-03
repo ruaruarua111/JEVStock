@@ -1,0 +1,23 @@
+{
+  "started_at": "2026-11-03T04:58:04.142875+00:00",
+  "url": "http://127.0.0.1:8501",
+  "health": {
+    "status": "ok",
+    "profile": "live",
+    "fast": "LayaRunner",
+    "slow": "CodexRunner",
+    "revision": "1720e3e3357cfe1e281542e223f8273b0890ca34",
+    "model_load_ms": 191670.24,
+    "slow_model": "gpt-6.1-sol",
+    "slow_reasoning_effort": "max",
+    "codex_auth": "checked on each request; use doctor for login status"
+  },
+  "request": "回购验收 20261103T045804Z：整理 600100 的回购计划、进展和终止证据。",
+  "steps": [],
+  "browser_errors": [],
+  "failed_requests": [],
+  "passed": false,
+  "browser": "156.0.8078.4",
+  "error": "TimeoutError: Locator.wait_for: Timeout 180000ms exceeded.\nCall log:\n  - waiting for locator(\"summary\").filter(has_text=re.compile(r\"调整条件并运行新研究|开始一次回购研究\")) to be visible\n",
+  "finished_at": "2026-11-03T05:01:09.153851+00:00"
+}

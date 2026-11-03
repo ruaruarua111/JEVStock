@@ -1,0 +1,84 @@
+{
+  "started_at": "2026-11-03T05:49:57.550697+00:00",
+  "url": "http://127.0.0.1:8501",
+  "health": {
+    "status": "ok",
+    "profile": "live",
+    "fast": "LayaRunner",
+    "slow": "CodexRunner",
+    "revision": "1720e3e3357cfe1e281542e223f8273b0890ca34",
+    "model_load_ms": 162761.08,
+    "slow_model": "gpt-6.1-sol",
+    "slow_reasoning_effort": "max",
+    "codex_auth": "checked on each request; use doctor for login status"
+  },
+  "request": "回购验收 20261103T054957Z：整理 600100 的回购计划、进展和终止证据。",
+  "steps": [
+    {
+      "step": "research_form_opened",
+      "at": "2026-11-03T05:50:55.300077+00:00"
+    },
+    {
+      "step": "new_research_submitted",
+      "at": "2026-11-03T05:50:57.260137+00:00",
+      "symbols": [
+        "600100"
+      ],
+      "as_of": "2026-10-14"
+    },
+    {
+      "step": "fresh_live_research_completed",
+      "at": "2026-11-03T05:52:06.600571+00:00",
+      "run_id": "deb336166dd4473ba5440db3463faec7",
+      "model_calls": 10
+    },
+    {
+      "step": "evidence_opened",
+      "at": "2026-11-03T05:52:07.681652+00:00",
+      "evidence_ids": [
+        "p-a1",
+        "u-a1"
+      ]
+    },
+    {
+      "step": "duplicate_submission_deduplicated",
+      "at": "2026-11-03T05:52:13.963768+00:00",
+      "order_id": "c3246b8f982740d4bc10e1e43c5c9fc2"
+    },
+    {
+      "step": "insufficient_cash_rejected_atomically",
+      "at": "2026-11-03T05:52:15.109159+00:00"
+    },
+    {
+      "step": "buy_filled_and_tplus1_rejected_atomically",
+      "at": "2026-11-03T05:52:23.040261+00:00",
+      "cash_fen": 9898299
+    },
+    {
+      "step": "insufficient_position_rejected_atomically",
+      "at": "2026-11-03T05:52:25.447072+00:00"
+    },
+    {
+      "step": "sell_filled",
+      "at": "2026-11-03T05:52:28.758319+00:00",
+      "cash_fen": 10000547,
+      "realized_fen": 547
+    },
+    {
+      "step": "refresh_restored_research_and_account",
+      "at": "2026-11-03T05:53:19.532004+00:00",
+      "saved_url": "http://127.0.0.1:8501/?run=deb336166dd4473ba5440db3463faec7&account=414f9027c5164f8094a697024b68e7c5"
+    },
+    {
+      "step": "new_browser_context_restored_and_exported",
+      "at": "2026-11-03T05:54:12.786491+00:00"
+    }
+  ],
+  "browser_errors": [],
+  "failed_requests": [],
+  "passed": true,
+  "browser": "156.0.8078.4",
+  "research_run_id": "deb336166dd4473ba5440db3463faec7",
+  "account_id": "414f9027c5164f8094a697024b68e7c5",
+  "finished_at": "2026-11-03T05:54:12.962065+00:00"
+}

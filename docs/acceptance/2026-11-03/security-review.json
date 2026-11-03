@@ -1,0 +1,10 @@
+{
+    "recorded_at":  "2026-11-03T06:02:17.4904408Z",
+    "tool":  "python scripts/audit_delivery.py",
+    "passed":  true,
+    "files_scanned":  148,
+    "findings":  [
+
+                 ],
+    "scope":  "Git cached and untracked non-ignored paths; exact local-service token match, credential patterns, excluded paths and large files. This summary was created after the scan. Full SHA256 manifest is retained in runtime/acceptance/delivery-audit.json."
+}

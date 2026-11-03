@@ -1,0 +1,61 @@
+{
+  "started_at": "2026-11-03T05:45:37.593233+00:00",
+  "url": "http://127.0.0.1:8501",
+  "health": {
+    "status": "ok",
+    "profile": "live",
+    "fast": "LayaRunner",
+    "slow": "CodexRunner",
+    "revision": "1720e3e3357cfe1e281542e223f8273b0890ca34",
+    "model_load_ms": 162761.08,
+    "slow_model": "gpt-6.1-sol",
+    "slow_reasoning_effort": "max",
+    "codex_auth": "checked on each request; use doctor for login status"
+  },
+  "request": "回购验收 20261103T054537Z：整理 600100 的回购计划、进展和终止证据。",
+  "steps": [
+    {
+      "step": "research_form_opened",
+      "at": "2026-11-03T05:46:42.317614+00:00"
+    },
+    {
+      "step": "new_research_submitted",
+      "at": "2026-11-03T05:46:44.343927+00:00",
+      "symbols": [
+        "600100"
+      ],
+      "as_of": "2026-10-14"
+    },
+    {
+      "step": "fresh_live_research_completed",
+      "at": "2026-11-03T05:47:59.913190+00:00",
+      "run_id": "4ffc9ddad9c2428db5aa0ca51c21808a",
+      "model_calls": 10
+    },
+    {
+      "step": "evidence_opened",
+      "at": "2026-11-03T05:48:01.358480+00:00",
+      "evidence_ids": [
+        "p-a1",
+        "u-a1"
+      ]
+    },
+    {
+      "step": "duplicate_submission_deduplicated",
+      "at": "2026-11-03T05:48:08.466134+00:00",
+      "order_id": "f575ef9afbc548a685b41109a5e78901"
+    },
+    {
+      "step": "insufficient_cash_rejected_atomically",
+      "at": "2026-11-03T05:48:09.716634+00:00"
+    }
+  ],
+  "browser_errors": [],
+  "failed_requests": [],
+  "passed": false,
+  "browser": "156.0.8078.4",
+  "research_run_id": "4ffc9ddad9c2428db5aa0ca51c21808a",
+  "account_id": "a09fb15224a345388ba789b225e0b595",
+  "error": "TimeoutError: Locator.check: Timeout 60000ms exceeded.\nCall log:\n  - waiting for get_by_role(\"radio\", name=\"卖出\", exact=True)\n    - locator resolved to <input title=\"\" value=\"1\" type=\"radio\" tabindex=\"-1\" data-react-aria-pressable=\"true\" name=\"react-aria1377194033-:ra4:\"/>\n  - attempting click action\n    - waiting for element to be visible, enabled and stable\n    - element is visible, enabled and stable\n    - scrolling into view if needed\n    - done scrolling\n    - <div class=\"st-emotion-cache-19nzcwv e1dm8mpf3\">…</div> intercepts pointer events\n  - retrying click action\n    - waiting for element to be visible, enabled and stable\n    - element is visible, enabled and stable\n    - scrolling into view if needed\n    - done scrolling\n    - <div data-rac=\"\" aria-label=\"方向\" role=\"radiogroup\" data-testid=\"stRadioGroup\" aria-orientation=\"horizontal\" data-orientation=\"horizontal\" id=\"react-aria1377194033-:r9v:\" class=\"st-emotion-cache-su8zo5 e1dm8mpf0\">…</div> intercepts pointer events\n  - retrying click action\n    - waiting 20ms\n    - waiting for element to be visible, enabled and stable\n    - element is visible, enabled and stable\n    - scrolling into view if needed\n    - done scrolling\n    - <div class=\"st-emotion-cache-19nzcwv e1dm8mpf3\">…</div> intercepts pointer events\n  2 × retrying click action\n      - waiting 100ms\n      - waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div data-testid=\"stToolbar\" class=\"stAppToolbar st-emotion-cache-14vh5up e149qiiz2\">…</div> from <header data-testid=\"stHeader\" class=\"stAppHeader st-emotion-cache-v2vl1y e149qiiz1\">…</header> subtree intercepts pointer events\n  27 × retrying click action\n       - waiting 500ms\n       - waiting for element to be visible, enabled and stable\n       - element is visible, enabled and stable\n       - scrolling into view if needed\n       - done scrolling\n       - <div data-rac=\"\" aria-label=\"方向\" role=\"radiogroup\" data-testid=\"stRadioGroup\" aria-orientation=\"horizontal\" data-orientation=\"horizontal\" id=\"react-aria1377194033-:r9v:\" class=\"st-emotion-cache-su8zo5 e1dm8mpf0\">…</div> intercepts pointer events\n     - retrying click action\n       - waiting 500ms\n       - waiting for element to be visible, enabled and stable\n       - element is visible, enabled and stable\n       - scrolling into view if needed\n       - done scrolling\n       - <div class=\"st-emotion-cache-19nzcwv e1dm8mpf3\">…</div> intercepts pointer events\n     - retrying click action\n       - waiting 500ms\n       - waiting for element to be visible, enabled and stable\n       - element is visible, enabled and stable\n       - scrolling into view if needed\n       - done scrolling\n       - <div data-testid=\"stToolbar\" class=\"stAppToolbar st-emotion-cache-14vh5up e149qiiz2\">…</div> from <header data-testid=\"stHeader\" class=\"stAppHeader st-emotion-cache-v2vl1y e149qiiz1\">…</header> subtree intercepts pointer events\n     - retrying click action\n       - waiting 500ms\n       - waiting for element to be visible, enabled and stable\n       - element is visible, enabled and stable\n       - scrolling into view if needed\n       - done scrolling\n       - <div data-testid=\"stToolbar\" class=\"stAppToolbar st-emotion-cache-14vh5up e149qiiz2\">…</div> from <header data-testid=\"stHeader\" class=\"stAppHeader st-emotion-cache-v2vl1y e149qiiz1\">…</header> subtree intercepts pointer events\n  - retrying click action\n    - waiting 500ms\n    - waiting for element to be visible, enabled and stable\n    - element is visible, enabled and stable\n    - scrolling into view if needed\n    - done scrolling\n    - <div data-rac=\"\" aria-label=\"方向\" role=\"radiogroup\" data-testid=\"stRadioGroup\" aria-orientation=\"horizontal\" data-orientation=\"horizontal\" id=\"react-aria1377194033-:r9v:\" class=\"st-emotion-cache-su8zo5 e1dm8mpf0\">…</div> intercepts pointer events\n  - retrying click action\n    - waiting 500ms\n    - waiting for element to be visible, enabled and stable\n    - element is visible, enabled and stable\n    - scrolling into view if needed\n    - done scrolling\n    - <div class=\"st-emotion-cache-19nzcwv e1dm8mpf3\">…</div> intercepts pointer events\n  - retrying click action\n    - waiting 500ms\n    - waiting for element to be visible, enabled and stable\n    - element is visible, enabled and stable\n    - scrolling into view if needed\n    - done scrolling\n    - <div data-testid=\"stToolbar\" class=\"stAppToolbar st-emotion-cache-14vh5up e149qiiz2\">…</div> from <header data-testid=\"stHeader\" class=\"stAppHeader st-emotion-cache-v2vl1y e149qiiz1\">…</header> subtree intercepts pointer events\n  - retrying click action\n    - waiting 500ms\n    - waiting for element to be visible, enabled and stable\n    - element is visible, enabled and stable\n    - scrolling into view if needed\n",
+  "finished_at": "2026-11-03T05:49:16.409147+00:00"
+}

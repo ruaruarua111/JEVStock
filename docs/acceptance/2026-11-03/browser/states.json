@@ -1,0 +1,607 @@
+{
+  "initial": {
+    "id": "414f9027c5164f8094a697024b68e7c5",
+    "name": "浏览器验收 20261103T054957Z",
+    "day": "2026-10-14",
+    "cash": 10000000,
+    "initial_cash": 10000000,
+    "realized": 0,
+    "snapshot_hash": "fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1",
+    "rules": "{\"commission_min_fen\": 500, \"commission_rate\": \"0.0003\", \"execution\": \"next session open only; unfilled expires; no intraday touch simulation\", \"limit\": \"10%\", \"lot\": 100, \"market\": \"SSE ordinary main board\", \"sell_stamp_rate\": \"0.0005\", \"slippage_bps\": 5, \"transfer_rate\": \"0.00001\", \"version\": \"sse-main-2026-07-paper-v1\"}",
+    "orders": [],
+    "frozen_cash": 0,
+    "available_cash": 10000000,
+    "positions": [],
+    "equity_history": [
+      {
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-14",
+        "cash": 10000000,
+        "market_value": 0,
+        "total": 10000000
+      }
+    ],
+    "equity": 10000000,
+    "max_drawdown": 0.0,
+    "cash_events": [
+      {
+        "id": 5,
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-14",
+        "order_id": null,
+        "kind": "initial",
+        "delta": 10000000,
+        "balance": 10000000
+      }
+    ]
+  },
+  "reserved": {
+    "id": "414f9027c5164f8094a697024b68e7c5",
+    "name": "浏览器验收 20261103T054957Z",
+    "day": "2026-10-14",
+    "cash": 10000000,
+    "initial_cash": 10000000,
+    "realized": 0,
+    "snapshot_hash": "fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1",
+    "rules": "{\"commission_min_fen\": 500, \"commission_rate\": \"0.0003\", \"execution\": \"next session open only; unfilled expires; no intraday touch simulation\", \"limit\": \"10%\", \"lot\": 100, \"market\": \"SSE ordinary main board\", \"sell_stamp_rate\": \"0.0005\", \"slippage_bps\": 5, \"transfer_rate\": \"0.00001\", \"version\": \"sse-main-2026-07-paper-v1\"}",
+    "orders": [
+      {
+        "id": "c3246b8f982740d4bc10e1e43c5c9fc2",
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "request_key": "ui-6d43f327e728588c9863e1dc623d8862caac2dacc9fa764872e1d94a7a8a0992",
+        "payload": "[\"600100\", \"buy\", 100, 1100, \"{\\\"as_of\\\": \\\"2026-10-14\\\", \\\"run_id\\\": \\\"deb336166dd4473ba5440db3463faec7\\\", \\\"snapshot_sha256\\\": \\\"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\\\"}\"]",
+        "symbol": "600100",
+        "side": "buy",
+        "qty": 100,
+        "limit_price": 1100,
+        "submitted_on": "2026-10-14",
+        "state": "open",
+        "reason": "",
+        "frozen_cash": 110501,
+        "filled_on": null,
+        "fill_price": null,
+        "fee_json": null,
+        "research_json": "{\"as_of\": \"2026-10-14\", \"run_id\": \"deb336166dd4473ba5440db3463faec7\", \"snapshot_sha256\": \"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\"}"
+      }
+    ],
+    "frozen_cash": 110501,
+    "available_cash": 9889499,
+    "positions": [],
+    "equity_history": [
+      {
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-14",
+        "cash": 10000000,
+        "market_value": 0,
+        "total": 10000000
+      }
+    ],
+    "equity": 10000000,
+    "max_drawdown": 0.0,
+    "cash_events": [
+      {
+        "id": 5,
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-14",
+        "order_id": null,
+        "kind": "initial",
+        "delta": 10000000,
+        "balance": 10000000
+      }
+    ]
+  },
+  "cancelled": {
+    "id": "414f9027c5164f8094a697024b68e7c5",
+    "name": "浏览器验收 20261103T054957Z",
+    "day": "2026-10-14",
+    "cash": 10000000,
+    "initial_cash": 10000000,
+    "realized": 0,
+    "snapshot_hash": "fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1",
+    "rules": "{\"commission_min_fen\": 500, \"commission_rate\": \"0.0003\", \"execution\": \"next session open only; unfilled expires; no intraday touch simulation\", \"limit\": \"10%\", \"lot\": 100, \"market\": \"SSE ordinary main board\", \"sell_stamp_rate\": \"0.0005\", \"slippage_bps\": 5, \"transfer_rate\": \"0.00001\", \"version\": \"sse-main-2026-07-paper-v1\"}",
+    "orders": [
+      {
+        "id": "c3246b8f982740d4bc10e1e43c5c9fc2",
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "request_key": "ui-6d43f327e728588c9863e1dc623d8862caac2dacc9fa764872e1d94a7a8a0992",
+        "payload": "[\"600100\", \"buy\", 100, 1100, \"{\\\"as_of\\\": \\\"2026-10-14\\\", \\\"run_id\\\": \\\"deb336166dd4473ba5440db3463faec7\\\", \\\"snapshot_sha256\\\": \\\"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\\\"}\"]",
+        "symbol": "600100",
+        "side": "buy",
+        "qty": 100,
+        "limit_price": 1100,
+        "submitted_on": "2026-10-14",
+        "state": "cancelled",
+        "reason": "用户撤单",
+        "frozen_cash": 0,
+        "filled_on": null,
+        "fill_price": null,
+        "fee_json": null,
+        "research_json": "{\"as_of\": \"2026-10-14\", \"run_id\": \"deb336166dd4473ba5440db3463faec7\", \"snapshot_sha256\": \"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\"}"
+      }
+    ],
+    "frozen_cash": 0,
+    "available_cash": 10000000,
+    "positions": [],
+    "equity_history": [
+      {
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-14",
+        "cash": 10000000,
+        "market_value": 0,
+        "total": 10000000
+      }
+    ],
+    "equity": 10000000,
+    "max_drawdown": 0.0,
+    "cash_events": [
+      {
+        "id": 5,
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-14",
+        "order_id": null,
+        "kind": "initial",
+        "delta": 10000000,
+        "balance": 10000000
+      }
+    ]
+  },
+  "bought": {
+    "id": "414f9027c5164f8094a697024b68e7c5",
+    "name": "浏览器验收 20261103T054957Z",
+    "day": "2026-10-15",
+    "cash": 9898299,
+    "initial_cash": 10000000,
+    "realized": 0,
+    "snapshot_hash": "fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1",
+    "rules": "{\"commission_min_fen\": 500, \"commission_rate\": \"0.0003\", \"execution\": \"next session open only; unfilled expires; no intraday touch simulation\", \"limit\": \"10%\", \"lot\": 100, \"market\": \"SSE ordinary main board\", \"sell_stamp_rate\": \"0.0005\", \"slippage_bps\": 5, \"transfer_rate\": \"0.00001\", \"version\": \"sse-main-2026-07-paper-v1\"}",
+    "orders": [
+      {
+        "id": "72c8c6e1fac641709ef60886d8413692",
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "request_key": "ui-807ed0dc00c91428bbd72f5871ec5227211177a52b199e53277a986dfd48cdcd",
+        "payload": "[\"600100\", \"buy\", 100, 1100, \"{\\\"as_of\\\": \\\"2026-10-14\\\", \\\"run_id\\\": \\\"deb336166dd4473ba5440db3463faec7\\\", \\\"snapshot_sha256\\\": \\\"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\\\"}\"]",
+        "symbol": "600100",
+        "side": "buy",
+        "qty": 100,
+        "limit_price": 1100,
+        "submitted_on": "2026-10-14",
+        "state": "filled",
+        "reason": "",
+        "frozen_cash": 0,
+        "filled_on": "2026-10-15",
+        "fill_price": 1012,
+        "fee_json": "{\"commission\": 500, \"stamp\": 0, \"transfer\": 1}",
+        "research_json": "{\"as_of\": \"2026-10-14\", \"run_id\": \"deb336166dd4473ba5440db3463faec7\", \"snapshot_sha256\": \"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\"}"
+      },
+      {
+        "id": "c3246b8f982740d4bc10e1e43c5c9fc2",
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "request_key": "ui-6d43f327e728588c9863e1dc623d8862caac2dacc9fa764872e1d94a7a8a0992",
+        "payload": "[\"600100\", \"buy\", 100, 1100, \"{\\\"as_of\\\": \\\"2026-10-14\\\", \\\"run_id\\\": \\\"deb336166dd4473ba5440db3463faec7\\\", \\\"snapshot_sha256\\\": \\\"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\\\"}\"]",
+        "symbol": "600100",
+        "side": "buy",
+        "qty": 100,
+        "limit_price": 1100,
+        "submitted_on": "2026-10-14",
+        "state": "cancelled",
+        "reason": "用户撤单",
+        "frozen_cash": 0,
+        "filled_on": null,
+        "fill_price": null,
+        "fee_json": null,
+        "research_json": "{\"as_of\": \"2026-10-14\", \"run_id\": \"deb336166dd4473ba5440db3463faec7\", \"snapshot_sha256\": \"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\"}"
+      }
+    ],
+    "frozen_cash": 0,
+    "available_cash": 9898299,
+    "positions": [
+      {
+        "symbol": "600100",
+        "qty": 100,
+        "cost": 101701,
+        "available": 0,
+        "frozen_qty": 0,
+        "market_value": 102100,
+        "unrealized": 399
+      }
+    ],
+    "equity_history": [
+      {
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-14",
+        "cash": 10000000,
+        "market_value": 0,
+        "total": 10000000
+      },
+      {
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-15",
+        "cash": 9898299,
+        "market_value": 102100,
+        "total": 10000399
+      }
+    ],
+    "equity": 10000399,
+    "max_drawdown": 0.0,
+    "cash_events": [
+      {
+        "id": 5,
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-14",
+        "order_id": null,
+        "kind": "initial",
+        "delta": 10000000,
+        "balance": 10000000
+      },
+      {
+        "id": 6,
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-15",
+        "order_id": "72c8c6e1fac641709ef60886d8413692",
+        "kind": "buy",
+        "delta": -101701,
+        "balance": 9898299
+      }
+    ]
+  },
+  "settled": {
+    "id": "414f9027c5164f8094a697024b68e7c5",
+    "name": "浏览器验收 20261103T054957Z",
+    "day": "2026-10-16",
+    "cash": 9898299,
+    "initial_cash": 10000000,
+    "realized": 0,
+    "snapshot_hash": "fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1",
+    "rules": "{\"commission_min_fen\": 500, \"commission_rate\": \"0.0003\", \"execution\": \"next session open only; unfilled expires; no intraday touch simulation\", \"limit\": \"10%\", \"lot\": 100, \"market\": \"SSE ordinary main board\", \"sell_stamp_rate\": \"0.0005\", \"slippage_bps\": 5, \"transfer_rate\": \"0.00001\", \"version\": \"sse-main-2026-07-paper-v1\"}",
+    "orders": [
+      {
+        "id": "72c8c6e1fac641709ef60886d8413692",
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "request_key": "ui-807ed0dc00c91428bbd72f5871ec5227211177a52b199e53277a986dfd48cdcd",
+        "payload": "[\"600100\", \"buy\", 100, 1100, \"{\\\"as_of\\\": \\\"2026-10-14\\\", \\\"run_id\\\": \\\"deb336166dd4473ba5440db3463faec7\\\", \\\"snapshot_sha256\\\": \\\"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\\\"}\"]",
+        "symbol": "600100",
+        "side": "buy",
+        "qty": 100,
+        "limit_price": 1100,
+        "submitted_on": "2026-10-14",
+        "state": "filled",
+        "reason": "",
+        "frozen_cash": 0,
+        "filled_on": "2026-10-15",
+        "fill_price": 1012,
+        "fee_json": "{\"commission\": 500, \"stamp\": 0, \"transfer\": 1}",
+        "research_json": "{\"as_of\": \"2026-10-14\", \"run_id\": \"deb336166dd4473ba5440db3463faec7\", \"snapshot_sha256\": \"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\"}"
+      },
+      {
+        "id": "c3246b8f982740d4bc10e1e43c5c9fc2",
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "request_key": "ui-6d43f327e728588c9863e1dc623d8862caac2dacc9fa764872e1d94a7a8a0992",
+        "payload": "[\"600100\", \"buy\", 100, 1100, \"{\\\"as_of\\\": \\\"2026-10-14\\\", \\\"run_id\\\": \\\"deb336166dd4473ba5440db3463faec7\\\", \\\"snapshot_sha256\\\": \\\"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\\\"}\"]",
+        "symbol": "600100",
+        "side": "buy",
+        "qty": 100,
+        "limit_price": 1100,
+        "submitted_on": "2026-10-14",
+        "state": "cancelled",
+        "reason": "用户撤单",
+        "frozen_cash": 0,
+        "filled_on": null,
+        "fill_price": null,
+        "fee_json": null,
+        "research_json": "{\"as_of\": \"2026-10-14\", \"run_id\": \"deb336166dd4473ba5440db3463faec7\", \"snapshot_sha256\": \"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\"}"
+      }
+    ],
+    "frozen_cash": 0,
+    "available_cash": 9898299,
+    "positions": [
+      {
+        "symbol": "600100",
+        "qty": 100,
+        "cost": 101701,
+        "available": 100,
+        "frozen_qty": 0,
+        "market_value": 102600,
+        "unrealized": 899
+      }
+    ],
+    "equity_history": [
+      {
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-14",
+        "cash": 10000000,
+        "market_value": 0,
+        "total": 10000000
+      },
+      {
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-15",
+        "cash": 9898299,
+        "market_value": 102100,
+        "total": 10000399
+      },
+      {
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-16",
+        "cash": 9898299,
+        "market_value": 102600,
+        "total": 10000899
+      }
+    ],
+    "equity": 10000899,
+    "max_drawdown": 0.0,
+    "cash_events": [
+      {
+        "id": 5,
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-14",
+        "order_id": null,
+        "kind": "initial",
+        "delta": 10000000,
+        "balance": 10000000
+      },
+      {
+        "id": 6,
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-15",
+        "order_id": "72c8c6e1fac641709ef60886d8413692",
+        "kind": "buy",
+        "delta": -101701,
+        "balance": 9898299
+      }
+    ]
+  },
+  "sell_reserved": {
+    "id": "414f9027c5164f8094a697024b68e7c5",
+    "name": "浏览器验收 20261103T054957Z",
+    "day": "2026-10-16",
+    "cash": 9898299,
+    "initial_cash": 10000000,
+    "realized": 0,
+    "snapshot_hash": "fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1",
+    "rules": "{\"commission_min_fen\": 500, \"commission_rate\": \"0.0003\", \"execution\": \"next session open only; unfilled expires; no intraday touch simulation\", \"limit\": \"10%\", \"lot\": 100, \"market\": \"SSE ordinary main board\", \"sell_stamp_rate\": \"0.0005\", \"slippage_bps\": 5, \"transfer_rate\": \"0.00001\", \"version\": \"sse-main-2026-07-paper-v1\"}",
+    "orders": [
+      {
+        "id": "2c9465b046bf47de84b460b8f436383f",
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "request_key": "ui-4025e0e10b0a5306157fa9937d243ff02f8b048736eece86c234e1ec793241fc",
+        "payload": "[\"600100\", \"sell\", 100, 1000, \"{\\\"as_of\\\": \\\"2026-10-14\\\", \\\"run_id\\\": \\\"deb336166dd4473ba5440db3463faec7\\\", \\\"snapshot_sha256\\\": \\\"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\\\"}\"]",
+        "symbol": "600100",
+        "side": "sell",
+        "qty": 100,
+        "limit_price": 1000,
+        "submitted_on": "2026-10-16",
+        "state": "open",
+        "reason": "",
+        "frozen_cash": 0,
+        "filled_on": null,
+        "fill_price": null,
+        "fee_json": null,
+        "research_json": "{\"as_of\": \"2026-10-14\", \"run_id\": \"deb336166dd4473ba5440db3463faec7\", \"snapshot_sha256\": \"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\"}"
+      },
+      {
+        "id": "72c8c6e1fac641709ef60886d8413692",
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "request_key": "ui-807ed0dc00c91428bbd72f5871ec5227211177a52b199e53277a986dfd48cdcd",
+        "payload": "[\"600100\", \"buy\", 100, 1100, \"{\\\"as_of\\\": \\\"2026-10-14\\\", \\\"run_id\\\": \\\"deb336166dd4473ba5440db3463faec7\\\", \\\"snapshot_sha256\\\": \\\"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\\\"}\"]",
+        "symbol": "600100",
+        "side": "buy",
+        "qty": 100,
+        "limit_price": 1100,
+        "submitted_on": "2026-10-14",
+        "state": "filled",
+        "reason": "",
+        "frozen_cash": 0,
+        "filled_on": "2026-10-15",
+        "fill_price": 1012,
+        "fee_json": "{\"commission\": 500, \"stamp\": 0, \"transfer\": 1}",
+        "research_json": "{\"as_of\": \"2026-10-14\", \"run_id\": \"deb336166dd4473ba5440db3463faec7\", \"snapshot_sha256\": \"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\"}"
+      },
+      {
+        "id": "c3246b8f982740d4bc10e1e43c5c9fc2",
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "request_key": "ui-6d43f327e728588c9863e1dc623d8862caac2dacc9fa764872e1d94a7a8a0992",
+        "payload": "[\"600100\", \"buy\", 100, 1100, \"{\\\"as_of\\\": \\\"2026-10-14\\\", \\\"run_id\\\": \\\"deb336166dd4473ba5440db3463faec7\\\", \\\"snapshot_sha256\\\": \\\"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\\\"}\"]",
+        "symbol": "600100",
+        "side": "buy",
+        "qty": 100,
+        "limit_price": 1100,
+        "submitted_on": "2026-10-14",
+        "state": "cancelled",
+        "reason": "用户撤单",
+        "frozen_cash": 0,
+        "filled_on": null,
+        "fill_price": null,
+        "fee_json": null,
+        "research_json": "{\"as_of\": \"2026-10-14\", \"run_id\": \"deb336166dd4473ba5440db3463faec7\", \"snapshot_sha256\": \"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\"}"
+      }
+    ],
+    "frozen_cash": 0,
+    "available_cash": 9898299,
+    "positions": [
+      {
+        "symbol": "600100",
+        "qty": 100,
+        "cost": 101701,
+        "available": 0,
+        "frozen_qty": 100,
+        "market_value": 102600,
+        "unrealized": 899
+      }
+    ],
+    "equity_history": [
+      {
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-14",
+        "cash": 10000000,
+        "market_value": 0,
+        "total": 10000000
+      },
+      {
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-15",
+        "cash": 9898299,
+        "market_value": 102100,
+        "total": 10000399
+      },
+      {
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-16",
+        "cash": 9898299,
+        "market_value": 102600,
+        "total": 10000899
+      }
+    ],
+    "equity": 10000899,
+    "max_drawdown": 0.0,
+    "cash_events": [
+      {
+        "id": 5,
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-14",
+        "order_id": null,
+        "kind": "initial",
+        "delta": 10000000,
+        "balance": 10000000
+      },
+      {
+        "id": 6,
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-15",
+        "order_id": "72c8c6e1fac641709ef60886d8413692",
+        "kind": "buy",
+        "delta": -101701,
+        "balance": 9898299
+      }
+    ]
+  },
+  "sold": {
+    "id": "414f9027c5164f8094a697024b68e7c5",
+    "name": "浏览器验收 20261103T054957Z",
+    "day": "2026-10-19",
+    "cash": 10000547,
+    "initial_cash": 10000000,
+    "realized": 547,
+    "snapshot_hash": "fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1",
+    "rules": "{\"commission_min_fen\": 500, \"commission_rate\": \"0.0003\", \"execution\": \"next session open only; unfilled expires; no intraday touch simulation\", \"limit\": \"10%\", \"lot\": 100, \"market\": \"SSE ordinary main board\", \"sell_stamp_rate\": \"0.0005\", \"slippage_bps\": 5, \"transfer_rate\": \"0.00001\", \"version\": \"sse-main-2026-07-paper-v1\"}",
+    "orders": [
+      {
+        "id": "2c9465b046bf47de84b460b8f436383f",
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "request_key": "ui-4025e0e10b0a5306157fa9937d243ff02f8b048736eece86c234e1ec793241fc",
+        "payload": "[\"600100\", \"sell\", 100, 1000, \"{\\\"as_of\\\": \\\"2026-10-14\\\", \\\"run_id\\\": \\\"deb336166dd4473ba5440db3463faec7\\\", \\\"snapshot_sha256\\\": \\\"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\\\"}\"]",
+        "symbol": "600100",
+        "side": "sell",
+        "qty": 100,
+        "limit_price": 1000,
+        "submitted_on": "2026-10-16",
+        "state": "filled",
+        "reason": "",
+        "frozen_cash": 0,
+        "filled_on": "2026-10-19",
+        "fill_price": 1028,
+        "fee_json": "{\"commission\": 500, \"stamp\": 51, \"transfer\": 1}",
+        "research_json": "{\"as_of\": \"2026-10-14\", \"run_id\": \"deb336166dd4473ba5440db3463faec7\", \"snapshot_sha256\": \"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\"}"
+      },
+      {
+        "id": "72c8c6e1fac641709ef60886d8413692",
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "request_key": "ui-807ed0dc00c91428bbd72f5871ec5227211177a52b199e53277a986dfd48cdcd",
+        "payload": "[\"600100\", \"buy\", 100, 1100, \"{\\\"as_of\\\": \\\"2026-10-14\\\", \\\"run_id\\\": \\\"deb336166dd4473ba5440db3463faec7\\\", \\\"snapshot_sha256\\\": \\\"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\\\"}\"]",
+        "symbol": "600100",
+        "side": "buy",
+        "qty": 100,
+        "limit_price": 1100,
+        "submitted_on": "2026-10-14",
+        "state": "filled",
+        "reason": "",
+        "frozen_cash": 0,
+        "filled_on": "2026-10-15",
+        "fill_price": 1012,
+        "fee_json": "{\"commission\": 500, \"stamp\": 0, \"transfer\": 1}",
+        "research_json": "{\"as_of\": \"2026-10-14\", \"run_id\": \"deb336166dd4473ba5440db3463faec7\", \"snapshot_sha256\": \"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\"}"
+      },
+      {
+        "id": "c3246b8f982740d4bc10e1e43c5c9fc2",
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "request_key": "ui-6d43f327e728588c9863e1dc623d8862caac2dacc9fa764872e1d94a7a8a0992",
+        "payload": "[\"600100\", \"buy\", 100, 1100, \"{\\\"as_of\\\": \\\"2026-10-14\\\", \\\"run_id\\\": \\\"deb336166dd4473ba5440db3463faec7\\\", \\\"snapshot_sha256\\\": \\\"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\\\"}\"]",
+        "symbol": "600100",
+        "side": "buy",
+        "qty": 100,
+        "limit_price": 1100,
+        "submitted_on": "2026-10-14",
+        "state": "cancelled",
+        "reason": "用户撤单",
+        "frozen_cash": 0,
+        "filled_on": null,
+        "fill_price": null,
+        "fee_json": null,
+        "research_json": "{\"as_of\": \"2026-10-14\", \"run_id\": \"deb336166dd4473ba5440db3463faec7\", \"snapshot_sha256\": \"fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1\"}"
+      }
+    ],
+    "frozen_cash": 0,
+    "available_cash": 10000547,
+    "positions": [],
+    "equity_history": [
+      {
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-14",
+        "cash": 10000000,
+        "market_value": 0,
+        "total": 10000000
+      },
+      {
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-15",
+        "cash": 9898299,
+        "market_value": 102100,
+        "total": 10000399
+      },
+      {
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-16",
+        "cash": 9898299,
+        "market_value": 102600,
+        "total": 10000899
+      },
+      {
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-19",
+        "cash": 10000547,
+        "market_value": 0,
+        "total": 10000547
+      }
+    ],
+    "equity": 10000547,
+    "max_drawdown": 3.5196835804440774e-05,
+    "cash_events": [
+      {
+        "id": 5,
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-14",
+        "order_id": null,
+        "kind": "initial",
+        "delta": 10000000,
+        "balance": 10000000
+      },
+      {
+        "id": 6,
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-15",
+        "order_id": "72c8c6e1fac641709ef60886d8413692",
+        "kind": "buy",
+        "delta": -101701,
+        "balance": 9898299
+      },
+      {
+        "id": 7,
+        "account": "414f9027c5164f8094a697024b68e7c5",
+        "day": "2026-10-19",
+        "order_id": "2c9465b046bf47de84b460b8f436383f",
+        "kind": "sell",
+        "delta": 102248,
+        "balance": 10000547
+      }
+    ]
+  }
+}

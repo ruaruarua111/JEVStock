@@ -1,0 +1,60 @@
+{
+  "recorded_at": "2026-11-03T06:01:19.256331+00:00",
+  "data_kind": "synthetic",
+  "models_are_real": true,
+  "reference_label_method": "Implementation agent authored reference labels from original synthetic text before the new live benchmark; not slow-model predictions and not independent human expert labels.",
+  "research_run_id": "deb336166dd4473ba5440db3463faec7",
+  "account_id": "414f9027c5164f8094a697024b68e7c5",
+  "tests": 47,
+  "criteria": [
+    {
+      "id": 1,
+      "status": "passed"
+    },
+    {
+      "id": 2,
+      "status": "passed"
+    },
+    {
+      "id": 3,
+      "status": "passed"
+    },
+    {
+      "id": 4,
+      "status": "passed"
+    },
+    {
+      "id": 5,
+      "status": "passed"
+    },
+    {
+      "id": 6,
+      "status": "passed"
+    },
+    {
+      "id": 7,
+      "status": "passed"
+    },
+    {
+      "id": 8,
+      "status": "incomplete"
+    }
+  ],
+  "git": {
+    "status": "blocked",
+    "commit": null,
+    "reason": "当前会话的文件系统权限将 .git 设为只读；正常 Windows Git 暂存失败，无法创建 .git/index.lock。未绕过该限制，未产生提交号。",
+    "attempt": {
+      "command": "git add -- .gitattributes .gitignore .streamlit README.md app.py data docs jevstock.toml pyproject.toml requirements.lock.txt run-wsl.ps1 scripts skills src tests",
+      "exit_code": 1,
+      "stderr": "fatal: Unable to create 'E:/作业/矩阵分析/.git/index.lock': Permission denied"
+    },
+    "prepared_message": "runtime/acceptance/commit-message.txt",
+    "handoff": [
+      "git add -- .gitattributes .gitignore .streamlit README.md app.py data docs jevstock.toml pyproject.toml requirements.lock.txt run-wsl.ps1 scripts skills src tests",
+      "git commit -F runtime/acceptance/commit-message.txt",
+      "git rev-parse HEAD"
+    ]
+  },
+  "services_stopped": true
+}

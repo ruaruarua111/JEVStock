@@ -1,0 +1,29 @@
+{
+  "captured_at": "2026-10-29T11:57:03.388055+08:00",
+  "url": "http://127.0.0.1:8501",
+  "browser": "156.0.8078.4",
+  "method": "actual port browser rendering and evidence navigation; Windows WebSocket probe",
+  "has_research_result": true,
+  "evidence_navigation": true,
+  "browser_errors": [],
+  "failed_requests": [],
+  "windows_websocket": {
+    "platform": "Windows",
+    "url": "ws://127.0.0.1:8501/_stcore/stream",
+    "received_research_result": true,
+    "frames": 37,
+    "seconds": 20.88
+  },
+  "ui_regression": {
+    "tests": "3",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0",
+    "time": "97.766"
+  },
+  "screenshots": [
+    "screenshots/workspace.png",
+    "screenshots/evidence.png"
+  ],
+  "dataset": "authored synthetic repurchase announcements; actual local Laya and Codex Sol Max"
+}

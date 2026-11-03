@@ -1,0 +1,11 @@
+{
+  "observed_on": "2026-11-03",
+  "receipt_source": "Three actual quick_validate.py tool executions during this acceptance task; exit code and stdout transcribed from execution results.",
+  "validator": "Codex skill-creator/scripts/quick_validate.py",
+  "results": [
+    {"path": "skills/stock-data", "exit_code": 0, "stdout": "Skill is valid!"},
+    {"path": "skills/repurchase-research", "exit_code": 0, "stdout": "Skill is valid!"},
+    {"path": "skills/paper-trading", "exit_code": 0, "stdout": "Skill is valid!"}
+  ],
+  "scope": "Skill format validation only; executable behavior is covered by software, live-model and browser acceptance records."
+}

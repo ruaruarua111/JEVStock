@@ -1,0 +1,241 @@
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import secrets
+import subprocess
+import sys
+from datetime import date
+from hashlib import sha256
+from pathlib import Path
+
+from .config import MODEL_REPO, MODEL_REVISION, ROOT, codex_options, settings
+from .data import demo_snapshot, load_snapshot, write_snapshot
+
+
+def init_token() -> str:
+    path = ROOT / "runtime" / "local-token"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "w") as file:
+            file.write(secrets.token_hex(32))
+    except FileExistsError:
+        pass
+    return path.read_text(encoding="utf-8").strip()
+
+
+def download_model():
+    folder = ROOT / "models" / "laya-multilingual"
+    manifest_path = folder / "jevstock-manifest.json"
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if (
+            manifest.get("revision") == MODEL_REVISION
+            and manifest.get("repo") == MODEL_REPO
+            and all((folder / name).exists() for name in manifest["sha256"])
+        ):
+            digest = sha256()
+            with (folder / "model.safetensors").open("rb") as file:
+                for chunk in iter(lambda: file.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            if digest.hexdigest() == manifest["sha256"]["model.safetensors"]:
+                print("固定版本的本地权重已经存在且 SHA256 校验通过，无需联网下载")
+                return
+    os.environ.setdefault("HF_HOME", str(ROOT / ".cache" / "huggingface"))
+    from huggingface_hub import snapshot_download
+
+    snapshot_download(
+        MODEL_REPO,
+        revision=MODEL_REVISION,
+        local_dir=folder,
+        allow_patterns=["*.json", "*.safetensors", "README.md"],
+        max_workers=3,
+    )
+    hashes = {}
+    for path in sorted(folder.rglob("*")):
+        if path.is_file() and ".cache" not in path.parts and path.name != "jevstock-manifest.json":
+            digest = sha256()
+            with path.open("rb") as file:
+                for chunk in iter(lambda: file.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            hashes[str(path.relative_to(folder))] = digest.hexdigest()
+    (folder / "jevstock-manifest.json").write_text(
+        json.dumps(
+            {"repo": MODEL_REPO, "revision": MODEL_REVISION, "license": "Apache-2.0", "sha256": hashes},
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    print(json.dumps({"downloaded": str(folder), "revision": MODEL_REVISION, "files": len(hashes)}))
+
+
+def doctor():
+    from .models import discover_codex
+
+    report = {"python": sys.version.split()[0], "platform": platform.platform(), "root": str(ROOT)}
+    try:
+        import jevdb
+
+        con = jevdb.connect()
+        report["duckdb"] = con.sql("SELECT version()").fetchone()[0]
+        con.execute("SELECT * FROM jevdb_stats()")
+        report["jevdb_native"] = "ok"
+        con.close()
+    except Exception as exc:  # noqa: BLE001 -- diagnostics must report native loader failures too
+        report["jevdb_native"] = type(exc).__name__ + ": " + str(exc)[:200]
+    exe = discover_codex()
+    report["codex_binary"] = exe
+    report["project_codex"] = codex_options()
+    if exe:
+        try:
+            process = subprocess.run(
+                [exe, "login", "status"], capture_output=True, text=True, timeout=20, check=False
+            )
+            text = process.stdout + process.stderr
+            report["codex_login"] = (
+                "ChatGPT" if process.returncode == 0 and "ChatGPT" in text else "not_verified"
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            report["codex_login"] = "unavailable"
+    report["laya_downloaded"] = (ROOT / "models" / "laya-multilingual" / "jevstock-manifest.json").exists()
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+
+
+def main():
+    parser = argparse.ArgumentParser(description="JEVDB 回购研究与模拟交易")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("doctor")
+    sub.add_parser("stop")
+    sub.add_parser("download-model")
+    sub.add_parser("init-demo")
+    serve = sub.add_parser("serve")
+    serve.add_argument("--profile", choices=["fixture", "live"], default="fixture")
+    serve.add_argument("--port", type=int, default=8765)
+    validate = sub.add_parser("validate")
+    validate.add_argument("snapshot", type=Path)
+    research = sub.add_parser("research")
+    research.add_argument("--snapshot", type=Path, default=ROOT / "data" / "demo" / "snapshot.json")
+    research.add_argument("--as-of", type=date.fromisoformat, default=date(2026, 10, 14))
+    research.add_argument("--symbols", default="600100,600101,600102")
+    research.add_argument("--request", default="整理所选公司的回购计划及其最新进展，并列出证据")
+    research.add_argument("--mode", choices=["fast", "slow", "cascade", "full"], default="full")
+    benchmark = sub.add_parser("benchmark")
+    benchmark.add_argument("--snapshot", type=Path, default=ROOT / "data" / "demo" / "snapshot.json")
+    benchmark.add_argument("--as-of", type=date.fromisoformat, default=date(2026, 10, 15))
+    benchmark.add_argument("--repeats", type=int, default=2)
+    benchmark.add_argument("--labels", type=Path)
+    benchmark.add_argument("--output", type=Path)
+    calibrate = sub.add_parser("calibrate")
+    calibrate.add_argument("--observations", type=Path, required=True)
+    calibrate.add_argument("--output", type=Path, required=True)
+    probabilities = sub.add_parser("probabilities")
+    probabilities.add_argument("--snapshot", type=Path, required=True)
+    probabilities.add_argument("--as-of", type=date.fromisoformat, required=True)
+    probabilities.add_argument("--output", type=Path, required=True)
+    csv_import = sub.add_parser("import-csv")
+    for option in ["manifest", "announcements", "bars", "output"]:
+        csv_import.add_argument("--" + option, type=Path, required=True)
+    announcement = sub.add_parser("fetch-announcement")
+    announcement.add_argument("--url", required=True)
+    announcement.add_argument("--metadata", required=True, type=Path)
+    announcement.add_argument("--output", required=True, type=Path)
+    quotes = sub.add_parser("fetch-quotes")
+    quotes.add_argument("--symbol", required=True)
+    quotes.add_argument("--start", required=True, type=date.fromisoformat)
+    quotes.add_argument("--end", required=True, type=date.fromisoformat)
+    quotes.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args()
+    if args.command == "doctor":
+        doctor()
+    elif args.command == "stop":
+        from .lifecycle import stop_services
+
+        print(json.dumps({"stopped_project_services": stop_services()}))
+    elif args.command == "download-model":
+        download_model()
+    elif args.command == "init-demo":
+        init_token()
+        write_snapshot(demo_snapshot(), ROOT / "data" / "demo" / "snapshot.json")
+        print("已生成明确标注为合成数据的演示快照")
+    elif args.command == "serve":
+        import uvicorn
+
+        from .server import create_app
+
+        uvicorn.run(
+            create_app(args.profile, init_token()), host="127.0.0.1", port=args.port, access_log=False
+        )
+    elif args.command == "validate":
+        snapshot = load_snapshot(args.snapshot)
+        print(
+            json.dumps({"valid": True, "id": snapshot.id, "kind": snapshot.kind, "sha256": snapshot.digest})
+        )
+    elif args.command == "research":
+        from .research import ResearchEngine, compile_task
+
+        snapshot = load_snapshot(args.snapshot)
+        task = compile_task(args.request, args.symbols.split(","), args.as_of, snapshot)
+        result = ResearchEngine(settings()).run(snapshot, task, args.mode)
+        print(
+            json.dumps(
+                {
+                    "run": result["id"],
+                    "status": result["status"],
+                    "events": len(result["events"]),
+                    "error": result.get("error"),
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        if result["status"] == "failed":
+            raise SystemExit(1)
+    elif args.command == "benchmark":
+        from .experiments import benchmark
+
+        result = benchmark(load_snapshot(args.snapshot), settings(), args.as_of, args.repeats, args.labels)
+        if args.output:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        if any(r["status"] == "failed" for r in result["results"]):
+            raise SystemExit(1)
+    elif args.command == "import-csv":
+        from .ingest import import_csv
+
+        snapshot = import_csv(args.manifest, args.announcements, args.bars, args.output)
+        print(f"已验证 {snapshot.id}: {snapshot.digest}")
+    elif args.command == "calibrate":
+        from .experiments import calibrate_file
+
+        print(json.dumps(calibrate_file(args.observations, args.output), ensure_ascii=False, indent=2))
+    elif args.command == "probabilities":
+        from .experiments import collect_probabilities
+
+        print(
+            json.dumps(
+                collect_probabilities(load_snapshot(args.snapshot), settings(), args.as_of, args.output),
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    elif args.command == "fetch-announcement":
+        from .ingest import fetch_announcement
+
+        result = fetch_announcement(
+            args.url, json.loads(args.metadata.read_text(encoding="utf-8")), ROOT / "data" / "local" / "raw"
+        )
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(result.model_dump_json(indent=2), encoding="utf-8")
+        print(f"公告提取状态：{result.extraction}")
+    elif args.command == "fetch-quotes":
+        from .ingest import fetch_akshare_bars
+
+        print(f"已暂存 {fetch_akshare_bars(args.symbol, args.start, args.end, args.output)} 条待核验行情")
+
+
+if __name__ == "__main__":
+    main()

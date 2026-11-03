@@ -1,0 +1,893 @@
+{
+  "recorded_at": "2026-10-29T10:42:25.995368+08:00",
+  "environment": "WSL Ubuntu-24.04, CPython 3.12, CPU, project-local environment",
+  "versions": {
+    "jevdb": "0.1.0",
+    "duckdb": "1.4.3",
+    "laya": "0.4.17",
+    "torch": "2.9.1+cpu",
+    "transformers": "4.57.6",
+    "streamlit": "1.66.1"
+  },
+  "laya_revision": "1720e3e3357cfe1e281542e223f8273b0890ca34",
+  "project_codex": {
+    "model": "gpt-6.1-sol",
+    "reasoning_effort": "max",
+    "timeout_seconds": 240
+  },
+  "pytest": {
+    "name": "pytest",
+    "errors": "0",
+    "failures": "0",
+    "skipped": "0",
+    "tests": "39",
+    "time": "148.513",
+    "timestamp": "2026-10-29T10:36:23.338167+08:00",
+    "hostname": "DESKTOP-7MBFRFS"
+  },
+  "cli_model_verification": {
+    "exit_code": 0,
+    "model": "gpt-6.1-sol",
+    "provider": "openai",
+    "reasoning effort": "max",
+    "answers": [
+      true,
+      false,
+      false
+    ],
+    "passed": true
+  },
+  "live_pipeline": {
+    "test": "real native JEVDB + pinned local Laya + official Codex CLI",
+    "run_id": "5899ba1fab1541a9ad2e1ae256a98b6c",
+    "status": "completed",
+    "error": null,
+    "service": {
+      "status": "ok",
+      "profile": "live",
+      "fast": "LayaRunner",
+      "slow": "CodexRunner",
+      "revision": "1720e3e3357cfe1e281542e223f8273b0890ca34",
+      "model_load_ms": 156196.65,
+      "slow_model": "gpt-6.1-sol",
+      "slow_reasoning_effort": "max",
+      "codex_auth": "checked on each request; use doctor for login status"
+    },
+    "events": [
+      {
+        "plan_id": "p-b1",
+        "update_id": "u-b1",
+        "status": "已完成",
+        "display_label": "已终止",
+        "evidence_score": 1.3104
+      }
+    ],
+    "native": [
+      {
+        "tool": "jevdb.semantic_join",
+        "stats": [
+          {
+            "requests": 1,
+            "pairs": 1,
+            "records": 0,
+            "cache_hits": 0,
+            "input_tokens": 259,
+            "errors": 0,
+            "clients_created": 1,
+            "client_reuses": 0,
+            "request_ms": 1003.759,
+            "send_ms": 1012.518,
+            "cascade_requests": 1,
+            "cascade_items": 1,
+            "cascade_cache_hits": 0,
+            "calibration_items": 0,
+            "band_items": 1,
+            "cascade_errors": 0,
+            "cascade_input_tokens": 15666,
+            "cascade_clients_created": 1,
+            "cascade_client_reuses": 0,
+            "cascade_request_ms": 32673.483,
+            "cascade_send_ms": 32674.122,
+            "cascade_last_low": 0.0,
+            "cascade_last_high": 1.000001,
+            "candidate_left_rows": 1,
+            "candidate_right_rows": 1,
+            "candidate_left_retained": 1,
+            "candidate_right_retained": 1,
+            "index_posting_visits": 1,
+            "index_candidate_pairs": 1,
+            "cross_product_pairs": 0,
+            "retries": 0,
+            "cascade_retries": 0
+          }
+        ],
+        "elapsed_ms": 48301.81
+      },
+      {
+        "tool": "jevdb.verify.已完成",
+        "stats": [
+          {
+            "requests": 1,
+            "pairs": 0,
+            "records": 1,
+            "cache_hits": 0,
+            "input_tokens": 93,
+            "errors": 0,
+            "clients_created": 1,
+            "client_reuses": 0,
+            "request_ms": 1151.615,
+            "send_ms": 1152.291,
+            "cascade_requests": 1,
+            "cascade_items": 1,
+            "cascade_cache_hits": 0,
+            "calibration_items": 0,
+            "band_items": 1,
+            "cascade_errors": 0,
+            "cascade_input_tokens": 14641,
+            "cascade_clients_created": 1,
+            "cascade_client_reuses": 0,
+            "cascade_request_ms": 30682.54,
+            "cascade_send_ms": 30683.216,
+            "cascade_last_low": 0.0,
+            "cascade_last_high": 1.000001,
+            "candidate_left_rows": 0,
+            "candidate_right_rows": 0,
+            "candidate_left_retained": 0,
+            "candidate_right_retained": 0,
+            "index_posting_visits": 0,
+            "index_candidate_pairs": 0,
+            "cross_product_pairs": 0,
+            "retries": 0,
+            "cascade_retries": 0
+          }
+        ],
+        "elapsed_ms": 31839.57
+      },
+      {
+        "tool": "jevdb.verify.已终止",
+        "stats": [
+          {
+            "requests": 1,
+            "pairs": 0,
+            "records": 1,
+            "cache_hits": 0,
+            "input_tokens": 89,
+            "errors": 0,
+            "clients_created": 1,
+            "client_reuses": 0,
+            "request_ms": 1270.359,
+            "send_ms": 1270.918,
+            "cascade_requests": 1,
+            "cascade_items": 1,
+            "cascade_cache_hits": 0,
+            "calibration_items": 0,
+            "band_items": 1,
+            "cascade_errors": 0,
+            "cascade_input_tokens": 14635,
+            "cascade_clients_created": 1,
+            "cascade_client_reuses": 0,
+            "cascade_request_ms": 26924.965,
+            "cascade_send_ms": 26925.489,
+            "cascade_last_low": 0.0,
+            "cascade_last_high": 1.000001,
+            "candidate_left_rows": 0,
+            "candidate_right_rows": 0,
+            "candidate_left_retained": 0,
+            "candidate_right_retained": 0,
+            "index_posting_visits": 0,
+            "index_candidate_pairs": 0,
+            "cross_product_pairs": 0,
+            "retries": 0,
+            "cascade_retries": 0
+          }
+        ],
+        "elapsed_ms": 28200.87
+      },
+      {
+        "tool": "jevdb.verify.进行中",
+        "stats": [
+          {
+            "requests": 1,
+            "pairs": 0,
+            "records": 1,
+            "cache_hits": 0,
+            "input_tokens": 93,
+            "errors": 0,
+            "clients_created": 1,
+            "client_reuses": 0,
+            "request_ms": 318.118,
+            "send_ms": 318.755,
+            "cascade_requests": 1,
+            "cascade_items": 1,
+            "cascade_cache_hits": 0,
+            "calibration_items": 0,
+            "band_items": 1,
+            "cascade_errors": 0,
+            "cascade_input_tokens": 14641,
+            "cascade_clients_created": 1,
+            "cascade_client_reuses": 0,
+            "cascade_request_ms": 29626.393,
+            "cascade_send_ms": 29627.082,
+            "cascade_last_low": 0.0,
+            "cascade_last_high": 1.000001,
+            "candidate_left_rows": 0,
+            "candidate_right_rows": 0,
+            "candidate_left_retained": 0,
+            "candidate_right_retained": 0,
+            "index_posting_visits": 0,
+            "index_candidate_pairs": 0,
+            "cross_product_pairs": 0,
+            "retries": 0,
+            "cascade_retries": 0
+          }
+        ],
+        "elapsed_ms": 29950.2
+      },
+      {
+        "tool": "jevdb.choose.display_only",
+        "stats": [
+          {
+            "requests": 1,
+            "pairs": 0,
+            "records": 1,
+            "cache_hits": 0,
+            "input_tokens": 98,
+            "errors": 0,
+            "clients_created": 1,
+            "client_reuses": 0,
+            "request_ms": 627.95,
+            "send_ms": 628.715,
+            "cascade_requests": 0,
+            "cascade_items": 0,
+            "cascade_cache_hits": 0,
+            "calibration_items": 0,
+            "band_items": 0,
+            "cascade_errors": 0,
+            "cascade_input_tokens": 0,
+            "cascade_clients_created": 0,
+            "cascade_client_reuses": 0,
+            "cascade_request_ms": 0.0,
+            "cascade_send_ms": 0.0,
+            "cascade_last_low": null,
+            "cascade_last_high": null,
+            "candidate_left_rows": 0,
+            "candidate_right_rows": 0,
+            "candidate_left_retained": 0,
+            "candidate_right_retained": 0,
+            "index_posting_visits": 0,
+            "index_candidate_pairs": 0,
+            "cross_product_pairs": 0,
+            "retries": 0,
+            "cascade_retries": 0
+          }
+        ],
+        "elapsed_ms": 634.25
+      },
+      {
+        "tool": "jevdb.score.display_only",
+        "stats": [
+          {
+            "requests": 1,
+            "pairs": 0,
+            "records": 1,
+            "cache_hits": 0,
+            "input_tokens": 106,
+            "errors": 0,
+            "clients_created": 1,
+            "client_reuses": 0,
+            "request_ms": 681.371,
+            "send_ms": 682.259,
+            "cascade_requests": 0,
+            "cascade_items": 0,
+            "cascade_cache_hits": 0,
+            "calibration_items": 0,
+            "band_items": 0,
+            "cascade_errors": 0,
+            "cascade_input_tokens": 0,
+            "cascade_clients_created": 0,
+            "cascade_client_reuses": 0,
+            "cascade_request_ms": 0.0,
+            "cascade_send_ms": 0.0,
+            "cascade_last_low": null,
+            "cascade_last_high": null,
+            "candidate_left_rows": 0,
+            "candidate_right_rows": 0,
+            "candidate_left_retained": 0,
+            "candidate_right_retained": 0,
+            "index_posting_visits": 0,
+            "index_candidate_pairs": 0,
+            "cross_product_pairs": 0,
+            "retries": 0,
+            "cascade_retries": 0
+          }
+        ],
+        "elapsed_ms": 687.87
+      }
+    ],
+    "elapsed_ms": 155584.1,
+    "passed": true
+  },
+  "probability_collection": {
+    "items": 10,
+    "labelled": 0,
+    "kind": "synthetic; real Laya inference; awaiting annotation"
+  },
+  "fixture_benchmark": {
+    "workload": "only the identical repurchase semantic JOIN; display enrichment excluded in ALL modes",
+    "snapshot": "fb1dc246cebcd3074fd7f07275c6c6dc76b2e1ff122d546c945ea87080d063e1",
+    "profile": "fixture",
+    "as_of": "2026-10-15",
+    "cache_note": "new DuckDB connection each trial; JEVDB cache is query-local; no application result cache",
+    "temperature_note": "service model load not included; first run is not claimed to be cold; compare warm repeats separately",
+    "quality_note": "agreement with slow model is not ground-truth accuracy; fixture scorer is not an AI quality benchmark",
+    "results": [
+      {
+        "mode": "cascade",
+        "repeat": 0,
+        "run_id": "788cd7cab30f4ed6b27886a7bef2afce",
+        "status": "completed",
+        "error": null,
+        "pairs_returned": [
+          [
+            "p-a1",
+            "u-a1"
+          ],
+          [
+            "p-a1",
+            "u-a1-copy"
+          ],
+          [
+            "p-a1",
+            "u-a3"
+          ],
+          [
+            "p-a2",
+            "u-a2"
+          ],
+          [
+            "p-b1",
+            "u-b1"
+          ],
+          [
+            "p-c1",
+            "u-c1"
+          ]
+        ],
+        "elapsed_ms": 15001.5,
+        "native": {
+          "requests": 5,
+          "pairs": 20,
+          "records": 0,
+          "cache_hits": 4,
+          "input_tokens": 0,
+          "errors": 0,
+          "clients_created": 1,
+          "client_reuses": 4,
+          "request_ms": 212.618,
+          "send_ms": 219.264,
+          "cascade_requests": 2,
+          "cascade_items": 8,
+          "cascade_cache_hits": 4,
+          "calibration_items": 0,
+          "band_items": 8,
+          "cascade_errors": 0,
+          "cascade_input_tokens": 0,
+          "cascade_clients_created": 1,
+          "cascade_client_reuses": 1,
+          "cascade_request_ms": 56.859,
+          "cascade_send_ms": 57.23,
+          "cascade_last_low": 0.2,
+          "cascade_last_high": 0.9,
+          "candidate_left_rows": 0,
+          "candidate_right_rows": 0,
+          "candidate_left_retained": 0,
+          "candidate_right_retained": 0,
+          "index_posting_visits": 0,
+          "index_candidate_pairs": 0,
+          "cross_product_pairs": 24,
+          "retries": 0,
+          "cascade_retries": 0
+        },
+        "agrees_with_slow": true
+      },
+      {
+        "mode": "fast",
+        "repeat": 0,
+        "run_id": "9833c1ecd6904fc6b7d18573469cc29b",
+        "status": "partial",
+        "error": null,
+        "pairs_returned": [
+          [
+            "p-a1",
+            "u-a1"
+          ],
+          [
+            "p-a1",
+            "u-a1-copy"
+          ],
+          [
+            "p-a1",
+            "u-a3"
+          ],
+          [
+            "p-a2",
+            "u-a2"
+          ],
+          [
+            "p-a2",
+            "u-a3"
+          ],
+          [
+            "p-b1",
+            "u-b1"
+          ],
+          [
+            "p-c1",
+            "u-c1"
+          ]
+        ],
+        "elapsed_ms": 297.41,
+        "native": {
+          "requests": 5,
+          "pairs": 20,
+          "records": 0,
+          "cache_hits": 4,
+          "input_tokens": 0,
+          "errors": 0,
+          "clients_created": 1,
+          "client_reuses": 4,
+          "request_ms": 204.302,
+          "send_ms": 204.629,
+          "cascade_requests": 0,
+          "cascade_items": 0,
+          "cascade_cache_hits": 0,
+          "calibration_items": 0,
+          "band_items": 0,
+          "cascade_errors": 0,
+          "cascade_input_tokens": 0,
+          "cascade_clients_created": 0,
+          "cascade_client_reuses": 0,
+          "cascade_request_ms": 0.0,
+          "cascade_send_ms": 0.0,
+          "cascade_last_low": null,
+          "cascade_last_high": null,
+          "candidate_left_rows": 0,
+          "candidate_right_rows": 0,
+          "candidate_left_retained": 0,
+          "candidate_right_retained": 0,
+          "index_posting_visits": 0,
+          "index_candidate_pairs": 0,
+          "cross_product_pairs": 24,
+          "retries": 0,
+          "cascade_retries": 0
+        },
+        "agrees_with_slow": null
+      },
+      {
+        "mode": "full",
+        "repeat": 0,
+        "run_id": "581b5ac679224b8abbe52d57fe880a60",
+        "status": "completed",
+        "error": null,
+        "pairs_returned": [
+          [
+            "p-a1",
+            "u-a1"
+          ],
+          [
+            "p-a1",
+            "u-a1-copy"
+          ],
+          [
+            "p-a1",
+            "u-a3"
+          ],
+          [
+            "p-a2",
+            "u-a2"
+          ],
+          [
+            "p-b1",
+            "u-b1"
+          ],
+          [
+            "p-c1",
+            "u-c1"
+          ]
+        ],
+        "elapsed_ms": 155.4,
+        "native": {
+          "requests": 2,
+          "pairs": 6,
+          "records": 0,
+          "cache_hits": 1,
+          "input_tokens": 0,
+          "errors": 0,
+          "clients_created": 1,
+          "client_reuses": 1,
+          "request_ms": 55.641,
+          "send_ms": 55.961,
+          "cascade_requests": 1,
+          "cascade_items": 3,
+          "cascade_cache_hits": 1,
+          "calibration_items": 0,
+          "band_items": 3,
+          "cascade_errors": 0,
+          "cascade_input_tokens": 0,
+          "cascade_clients_created": 1,
+          "cascade_client_reuses": 0,
+          "cascade_request_ms": 10.235,
+          "cascade_send_ms": 10.533,
+          "cascade_last_low": 0.2,
+          "cascade_last_high": 0.9,
+          "candidate_left_rows": 6,
+          "candidate_right_rows": 4,
+          "candidate_left_retained": 6,
+          "candidate_right_retained": 4,
+          "index_posting_visits": 16,
+          "index_candidate_pairs": 16,
+          "cross_product_pairs": 0,
+          "retries": 0,
+          "cascade_retries": 0
+        },
+        "agrees_with_slow": true
+      },
+      {
+        "mode": "slow",
+        "repeat": 0,
+        "run_id": "daf77e650b28483e831194c11953ae33",
+        "status": "completed",
+        "error": null,
+        "pairs_returned": [
+          [
+            "p-a1",
+            "u-a1"
+          ],
+          [
+            "p-a1",
+            "u-a1-copy"
+          ],
+          [
+            "p-a1",
+            "u-a3"
+          ],
+          [
+            "p-a2",
+            "u-a2"
+          ],
+          [
+            "p-b1",
+            "u-b1"
+          ],
+          [
+            "p-c1",
+            "u-c1"
+          ]
+        ],
+        "elapsed_ms": 289.53,
+        "native": {
+          "requests": 5,
+          "pairs": 20,
+          "records": 0,
+          "cache_hits": 4,
+          "input_tokens": 0,
+          "errors": 0,
+          "clients_created": 1,
+          "client_reuses": 4,
+          "request_ms": 198.884,
+          "send_ms": 199.22,
+          "cascade_requests": 0,
+          "cascade_items": 0,
+          "cascade_cache_hits": 0,
+          "calibration_items": 0,
+          "band_items": 0,
+          "cascade_errors": 0,
+          "cascade_input_tokens": 0,
+          "cascade_clients_created": 0,
+          "cascade_client_reuses": 0,
+          "cascade_request_ms": 0.0,
+          "cascade_send_ms": 0.0,
+          "cascade_last_low": null,
+          "cascade_last_high": null,
+          "candidate_left_rows": 0,
+          "candidate_right_rows": 0,
+          "candidate_left_retained": 0,
+          "candidate_right_retained": 0,
+          "index_posting_visits": 0,
+          "index_candidate_pairs": 0,
+          "cross_product_pairs": 24,
+          "retries": 0,
+          "cascade_retries": 0
+        },
+        "agrees_with_slow": true
+      },
+      {
+        "mode": "full",
+        "repeat": 1,
+        "run_id": "62e1e0b9caee4c4c889f13461d1e5e09",
+        "status": "completed",
+        "error": null,
+        "pairs_returned": [
+          [
+            "p-a1",
+            "u-a1"
+          ],
+          [
+            "p-a1",
+            "u-a1-copy"
+          ],
+          [
+            "p-a1",
+            "u-a3"
+          ],
+          [
+            "p-a2",
+            "u-a2"
+          ],
+          [
+            "p-b1",
+            "u-b1"
+          ],
+          [
+            "p-c1",
+            "u-c1"
+          ]
+        ],
+        "elapsed_ms": 157.8,
+        "native": {
+          "requests": 2,
+          "pairs": 6,
+          "records": 0,
+          "cache_hits": 1,
+          "input_tokens": 0,
+          "errors": 0,
+          "clients_created": 1,
+          "client_reuses": 1,
+          "request_ms": 56.426,
+          "send_ms": 56.755,
+          "cascade_requests": 1,
+          "cascade_items": 3,
+          "cascade_cache_hits": 1,
+          "calibration_items": 0,
+          "band_items": 3,
+          "cascade_errors": 0,
+          "cascade_input_tokens": 0,
+          "cascade_clients_created": 1,
+          "cascade_client_reuses": 0,
+          "cascade_request_ms": 9.662,
+          "cascade_send_ms": 9.934,
+          "cascade_last_low": 0.2,
+          "cascade_last_high": 0.9,
+          "candidate_left_rows": 6,
+          "candidate_right_rows": 4,
+          "candidate_left_retained": 6,
+          "candidate_right_retained": 4,
+          "index_posting_visits": 16,
+          "index_candidate_pairs": 16,
+          "cross_product_pairs": 0,
+          "retries": 0,
+          "cascade_retries": 0
+        },
+        "agrees_with_slow": true
+      },
+      {
+        "mode": "cascade",
+        "repeat": 1,
+        "run_id": "78953725758146ab8cbd4de24ac2304f",
+        "status": "completed",
+        "error": null,
+        "pairs_returned": [
+          [
+            "p-a1",
+            "u-a1"
+          ],
+          [
+            "p-a1",
+            "u-a1-copy"
+          ],
+          [
+            "p-a1",
+            "u-a3"
+          ],
+          [
+            "p-a2",
+            "u-a2"
+          ],
+          [
+            "p-b1",
+            "u-b1"
+          ],
+          [
+            "p-c1",
+            "u-c1"
+          ]
+        ],
+        "elapsed_ms": 355.13,
+        "native": {
+          "requests": 5,
+          "pairs": 20,
+          "records": 0,
+          "cache_hits": 4,
+          "input_tokens": 0,
+          "errors": 0,
+          "clients_created": 1,
+          "client_reuses": 4,
+          "request_ms": 199.095,
+          "send_ms": 199.449,
+          "cascade_requests": 2,
+          "cascade_items": 8,
+          "cascade_cache_hits": 4,
+          "calibration_items": 0,
+          "band_items": 8,
+          "cascade_errors": 0,
+          "cascade_input_tokens": 0,
+          "cascade_clients_created": 1,
+          "cascade_client_reuses": 1,
+          "cascade_request_ms": 59.943,
+          "cascade_send_ms": 60.237,
+          "cascade_last_low": 0.2,
+          "cascade_last_high": 0.9,
+          "candidate_left_rows": 0,
+          "candidate_right_rows": 0,
+          "candidate_left_retained": 0,
+          "candidate_right_retained": 0,
+          "index_posting_visits": 0,
+          "index_candidate_pairs": 0,
+          "cross_product_pairs": 24,
+          "retries": 0,
+          "cascade_retries": 0
+        },
+        "agrees_with_slow": true
+      },
+      {
+        "mode": "slow",
+        "repeat": 1,
+        "run_id": "7949ffcd9b9d41e4875bdcb316e3e860",
+        "status": "completed",
+        "error": null,
+        "pairs_returned": [
+          [
+            "p-a1",
+            "u-a1"
+          ],
+          [
+            "p-a1",
+            "u-a1-copy"
+          ],
+          [
+            "p-a1",
+            "u-a3"
+          ],
+          [
+            "p-a2",
+            "u-a2"
+          ],
+          [
+            "p-b1",
+            "u-b1"
+          ],
+          [
+            "p-c1",
+            "u-c1"
+          ]
+        ],
+        "elapsed_ms": 293.68,
+        "native": {
+          "requests": 5,
+          "pairs": 20,
+          "records": 0,
+          "cache_hits": 4,
+          "input_tokens": 0,
+          "errors": 0,
+          "clients_created": 1,
+          "client_reuses": 4,
+          "request_ms": 202.088,
+          "send_ms": 202.426,
+          "cascade_requests": 0,
+          "cascade_items": 0,
+          "cascade_cache_hits": 0,
+          "calibration_items": 0,
+          "band_items": 0,
+          "cascade_errors": 0,
+          "cascade_input_tokens": 0,
+          "cascade_clients_created": 0,
+          "cascade_client_reuses": 0,
+          "cascade_request_ms": 0.0,
+          "cascade_send_ms": 0.0,
+          "cascade_last_low": null,
+          "cascade_last_high": null,
+          "candidate_left_rows": 0,
+          "candidate_right_rows": 0,
+          "candidate_left_retained": 0,
+          "candidate_right_retained": 0,
+          "index_posting_visits": 0,
+          "index_candidate_pairs": 0,
+          "cross_product_pairs": 24,
+          "retries": 0,
+          "cascade_retries": 0
+        },
+        "agrees_with_slow": true
+      },
+      {
+        "mode": "fast",
+        "repeat": 1,
+        "run_id": "c17f4970d65b4bfabb9b1a463c6edd42",
+        "status": "partial",
+        "error": null,
+        "pairs_returned": [
+          [
+            "p-a1",
+            "u-a1"
+          ],
+          [
+            "p-a1",
+            "u-a1-copy"
+          ],
+          [
+            "p-a1",
+            "u-a3"
+          ],
+          [
+            "p-a2",
+            "u-a2"
+          ],
+          [
+            "p-a2",
+            "u-a3"
+          ],
+          [
+            "p-b1",
+            "u-b1"
+          ],
+          [
+            "p-c1",
+            "u-c1"
+          ]
+        ],
+        "elapsed_ms": 299.08,
+        "native": {
+          "requests": 5,
+          "pairs": 20,
+          "records": 0,
+          "cache_hits": 4,
+          "input_tokens": 0,
+          "errors": 0,
+          "clients_created": 1,
+          "client_reuses": 4,
+          "request_ms": 206.375,
+          "send_ms": 206.758,
+          "cascade_requests": 0,
+          "cascade_items": 0,
+          "cascade_cache_hits": 0,
+          "calibration_items": 0,
+          "band_items": 0,
+          "cascade_errors": 0,
+          "cascade_input_tokens": 0,
+          "cascade_clients_created": 0,
+          "cascade_client_reuses": 0,
+          "cascade_request_ms": 0.0,
+          "cascade_send_ms": 0.0,
+          "cascade_last_low": null,
+          "cascade_last_high": null,
+          "candidate_left_rows": 0,
+          "candidate_right_rows": 0,
+          "candidate_left_retained": 0,
+          "candidate_right_retained": 0,
+          "index_posting_visits": 0,
+          "index_candidate_pairs": 0,
+          "cross_product_pairs": 24,
+          "retries": 0,
+          "cascade_retries": 0
+        },
+        "agrees_with_slow": null
+      }
+    ]
+  },
+  "limits": [
+    "Synthetic data only in shipped demo; real source ingestion is optional and not asserted to have been verified against live market sources",
+    "Laya misclassified the completion example as termination; Boolean slow review corrected the state",
+    "No real-corpus accuracy or paper speedup reproduced; model load and inference latency are local observations",
+    "Native and ledger tests use an explicit fixture scorer; real model checks are separate",
+    "Skills validation and Ruff checks were run separately; they are not inferred from pytest"
+  ]
+}

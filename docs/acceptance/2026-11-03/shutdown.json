@@ -1,0 +1,26 @@
+{
+  "at": "2026-11-03T06:00:12.124226+00:00",
+  "scope": "This workspace model, Streamlit, fixture and acceptance browser processes only",
+  "remaining_project_processes": [],
+  "wsl_ports_listening": {
+    "8501": false,
+    "8765": false
+  },
+  "passed": true,
+  "windows_ports_listening": {
+    "8501": false,
+    "8765": false
+  },
+  "windows_checked_at": "2026-11-03T06:00:16.109280+00:00",
+  "stopped_services": [
+    {
+      "pid": 15182,
+      "type": "models"
+    },
+    {
+      "pid": 15183,
+      "type": "ui"
+    }
+  ],
+  "stop_command": "wsl.exe -d Ubuntu-24.04 --exec .venv/bin/python -m jevstock.cli stop"
+}

@@ -1,0 +1,11 @@
+{
+  "at": "2026-11-03T05:56:47.605949+00:00",
+  "url": "http://127.0.0.1:8501/?run=deb336166dd4473ba5440db3463faec7&account=414f9027c5164f8094a697024b68e7c5",
+  "run_id": "deb336166dd4473ba5440db3463faec7",
+  "account_id": "414f9027c5164f8094a697024b68e7c5",
+  "browser": "156.0.8078.4",
+  "read_only_supplement": true,
+  "purpose": "Capture the restored account after rendering is idle; screenshot 08 was taken during the download-triggered rerun.",
+  "errors": [],
+  "passed": true
+}

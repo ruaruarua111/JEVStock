@@ -1,0 +1,142 @@
+{
+  "started_at": "2026-11-03T05:54:29.689747+00:00",
+  "commands": [
+    {
+      "command": [
+        "/mnt/e/作业/矩阵分析/.venv/bin/python",
+        "-m",
+        "pytest",
+        "-q",
+        "--junitxml=runtime/acceptance/pytest.xml"
+      ],
+      "exit_code": 0,
+      "elapsed_s": 228.633,
+      "output": "...............................................                          [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /mnt/e/作业/矩阵分析/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n------- generated xml file: /mnt/e/作业/矩阵分析/runtime/acceptance/pytest.xml -------\n47 passed, 1 warning in 217.75s (0:03:37)\n"
+    },
+    {
+      "command": [
+        "/mnt/e/作业/矩阵分析/.venv/bin/ruff",
+        "check",
+        "app.py",
+        "src",
+        "tests",
+        "scripts"
+      ],
+      "exit_code": 0,
+      "elapsed_s": 0.638,
+      "output": "All checks passed!\n"
+    },
+    {
+      "command": [
+        "/mnt/e/作业/矩阵分析/.venv/bin/ruff",
+        "format",
+        "--check",
+        "app.py",
+        "src",
+        "tests",
+        "scripts"
+      ],
+      "exit_code": 0,
+      "elapsed_s": 0.509,
+      "output": "38 files already formatted\n"
+    },
+    {
+      "command": [
+        "/mnt/e/作业/矩阵分析/.venv/bin/python",
+        "-m",
+        "pip",
+        "check"
+      ],
+      "exit_code": 0,
+      "elapsed_s": 9.332,
+      "output": "No broken requirements found.\n"
+    },
+    {
+      "command": [
+        "bash",
+        "-n",
+        "scripts/start.sh"
+      ],
+      "exit_code": 0,
+      "elapsed_s": 0.016,
+      "output": ""
+    },
+    {
+      "command": [
+        "bash",
+        "-n",
+        "scripts/bootstrap.sh"
+      ],
+      "exit_code": 0,
+      "elapsed_s": 0.017,
+      "output": ""
+    },
+    {
+      "command": [
+        "bash",
+        "-n",
+        "scripts/install_models.sh"
+      ],
+      "exit_code": 0,
+      "elapsed_s": 0.014,
+      "output": ""
+    }
+  ],
+  "source_sha256": {
+    ".streamlit/config.toml": "a3847a913e69f48143cf0058da9e163ae026fee7372068a085c6c1050b7f1032",
+    "app.py": "e67b713ed1c452037987b190948586a5a4c027c6863640b656dd3cecb176df31",
+    "data/demo/snapshot.json": "4354e123efaeb7bc44a8c233cbd82f0b9ed033222688a34bf449e83a8f518b7c",
+    "data/evaluation/repurchase-labels.json": "d4fb16af6b482c493fe7b8e93565501fd7a3779c40f5e08e9284b893d0d514c8",
+    "jevstock.toml": "5d787b6b70d15035831e69de666fc7b78ea6663e394fc0771d187f5ddf59dc03",
+    "pyproject.toml": "ed88d879a47570b987b551e4a3738f6f9bdfeb821839f440afb252202ee23242",
+    "requirements.lock.txt": "4f7afb19d74f9e905b320815d5d55d073bb5b6ca1f4a5d1b3c00190c4b834f19",
+    "run-wsl.ps1": "38dcb336096a2dcd4875e66d84f0d1aabf0f8efb1a1be9b4fdb943a523d2000b",
+    "scripts/acceptance_browser.py": "99c5319e8a27af7ca3efff655dacb80dca9fe37602f035afed267b5e06844f21",
+    "scripts/acceptance_checks.py": "f010bf431c585a17e8d0d10083d42f2cd733298316b7821966c2941e1611a3ae",
+    "scripts/acceptance_models.py": "17ea4d472205142f816088a70c95fa4d4e29440c5083f2100548ecd0177d861c",
+    "scripts/audit_delivery.py": "a53578005ea63763175b03a7f344bff83283dbd94408434c26716c751a72a00a",
+    "scripts/bootstrap.sh": "a9ff99db873a78175ea97cd3a5e239d9c315a372cdff40c39826603ac64431b0",
+    "scripts/capture_ui_wsl.py": "63bcd59f0c0d19cff0bb99fe59391a4864dfa2d9660a4ac1f006c860065fc9d9",
+    "scripts/check_served_page.py": "60bca76ca42c64678391b256975aa763a454fbcb0296bf1fc67a22b0e3aafb61",
+    "scripts/check_workspace.py": "5cccd5a5d2369528eff6edb997f1b8767204b3970d6ccf6f076c3686dfd65583",
+    "scripts/component_inventory.py": "ad7b7cfbbd4226d7dcced3813f6dcc01a32eb30c6ffc9254ca240a6ca20eca3b",
+    "scripts/download_model.py": "5862664cde769a885b53a5286b22527f8b7af497ea8a3b8cfb920ae358d14155",
+    "scripts/inspect_codex_model.py": "6c6285c9ce0b30bd6aa97cb5765021d1896cfdc0f34d696f6a2191341c2e4fd4",
+    "scripts/inspect_runtime.py": "7cb7b9a938a282f1fbe02b190a42f4e30272d2817b982ec0f2747c2dd5030da8",
+    "scripts/install_models.sh": "37069bd9be5f884ccc1da47ebb5a8d2eb4e65657cf64bb596552773409dabe7e",
+    "scripts/lock_dependencies.py": "640b1b5b4082aad55d72d66bf9baba0da6fbc127ef77885b578efebf914ca6f6",
+    "scripts/run_ui.sh": "9b81f5914884ecc5a747903e9f500b72870b2d31a2fd70d04b004f4728379929",
+    "scripts/smoke_codex.py": "673fde0ac343577c2db162be74c675d138e166f23c807fd73d55fa1ee6fd4ca3",
+    "scripts/smoke_live.py": "e8aeaa1d57189c272a322e3f5909982cf860d110a75a6b9e8b67d807df2cc390",
+    "scripts/smoke_probabilities.py": "4101fbc9353f4db4991b797c8624b0e9c46c01932b0dfae826c87d5846463d7b",
+    "scripts/start.sh": "a73500095ad46d40fe0b9c03bf49eb00c6bfd94769f7b7c6ac8d1f2ebb29cca1",
+    "scripts/wait_server.py": "7e7c317c75272a1015da18c6d7f978eb7c3542c12a3f749b305bd76e6fe1460c",
+    "scripts/write_validation.py": "4041bc042ab4b229ead699dc154ff6d06640347d20598c54860648f20bd7f81e",
+    "skills/paper-trading/SKILL.md": "b8f203fd6131f589f6fd93d9f986662fe3c1e0ca0fa517936d237df6d47b8999",
+    "skills/repurchase-research/SKILL.md": "eacce0086e3d2299fdb814617b486442b7429cb73a485fe2f5b35fc30dc2cb32",
+    "skills/stock-data/SKILL.md": "3b5710417b96be445112971846b9f1c91f69b2a95d12f7b36f3cbe83f6da2e7d",
+    "src/jevstock/__init__.py": "9328a42392bc7894567b3979a7747734d554774f0da7f7d278fca9c936dc0162",
+    "src/jevstock/cli.py": "4c8f03d99dddfcd34f24ba0880e8b5c60c69e17782f50ad3123ce47281d8e92d",
+    "src/jevstock/config.py": "e7e2427ec92bd1c979fce657448d7381fc115450ce0dbba051af74caff62ae7f",
+    "src/jevstock/data.py": "e971fc7695957d4eb921b61cd0015d5a071c2a48976c0d4a9509c77f222a57e8",
+    "src/jevstock/experiments.py": "e57691afe82b2f068f6a85050e9cee425589c3cbca953dcfcadc05dd2fdf2ba8",
+    "src/jevstock/ingest.py": "b2334ae15c1733c1f4db93aa217ea65dd20de5347315c9d61057125177f919c9",
+    "src/jevstock/lifecycle.py": "b6a5b00b0b847343d2e776784769bbd9c2e2bd857df87ab942d7b56a5c3542c1",
+    "src/jevstock/models.py": "e6f4b8fcc8c8e0edc6e35534a7f260df4beb644b1b8c899d7c2fa32a55eb33dd",
+    "src/jevstock/research.py": "c9f4b8de825ed43fb2ef25d0c569725bdca63a52ca591c983a183daf9a580afe",
+    "src/jevstock/server.py": "dad00269f6de7d5b0e63a3061a33bbc389de1bef7d4cbc7dfe19857fdcb51053",
+    "src/jevstock/trading.py": "6f5afe4692822fcfc4e39f9624181fe241c7e45eb9077e66cc21c4448d48385c",
+    "tests/conftest.py": "df9eb6ddf7c6e8b13b3cc8f4b1d367463ff38706269fe78417dc963a865b05c0",
+    "tests/serve_fixture.py": "71c447e802e0bc00a9ffba941c587554854f21468a0fa7da4bdaee7ab3c3e23f",
+    "tests/test_contracts.py": "2b3fb32ecf9944c02def200723d634172e27a9adc6e171f864c9eaaeb54404ad",
+    "tests/test_data.py": "461792d5a8d5972a4d4c466871885a499c8947849a8850e1a4565ff58b386774",
+    "tests/test_evaluation.py": "1c75247223cf265342873986edad91b82190a1c0d63ffad8144d09521d6ab3b9",
+    "tests/test_research.py": "ef9b4e7d1bf0dee2bc73d8c59127ad50e2903452ffbd5d9aa2644b474c973ebb",
+    "tests/test_trading.py": "cf4f82be6837b3de098c2bb415dc4c503d4dace6be82d0dcd29fb5b86a8f6583",
+    "tests/test_ui.py": "04a745e5a8687ce176ed508d152c7ce86a81fe5a53413ffb3097677860a095c4",
+    "tests/test_workspace_history.py": "08e0ca5b41c1a01faa68af648b32bc7e2bed2acf9322195f0e7b029dd62ecddd"
+  },
+  "source_unchanged": true,
+  "passed": true,
+  "finished_at": "2026-11-03T05:58:29.702065+00:00"
+}

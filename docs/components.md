@@ -1,0 +1,37 @@
+# 组件、许可和权限审查
+
+核查日期：2026-11-03。实际安装版本和依赖树见本次 [组件清单](acceptance/2026-11-03/components.json)。没有下载或执行来历不明的“炒股 Skill”。项目内三个 Skill 是围绕明确工具契约编写的说明，不向推理模型授予交易能力。开源工具的代码许可不涵盖行情、公告、商标、托管服务或账户额度。
+
+| 组件 / 来源 | 选用与职责 | 输入 → 输出 | 许可与权限 / 风险 |
+|---|---|---|---|
+| [JEVDB](https://github.com/PDAIS/JEVDB) / [项目](https://www.jevdb.org/) / [论文](https://arxiv.org/html/2610.02046v1) | 0.1.0，原生语义 SQL、必要条件剪枝、批量、复用、级联 | 文档与固定谓词 → Boolean/enum/score 和统计 | MIT；Linux 原生二进制扩展，固定 wheel/DuckDB 版本；仅环回推理端点，无实盘权限 |
+| [DuckDB](https://github.com/duckdb/duckdb) | 1.4.3，关系过滤与临时分析连接 | 经过时间边界的数据 → 候选和结果 | MIT；临时表每次独立，读取指定快照 |
+| [Laya](https://github.com/NandhaKishorM/laya) / [multilingual checkpoint](https://huggingface.co/convaiinnovations/laya-multilingual) | 0.4.17，322M 多语种类型化快判断 | Jev systemone 请求 → 有类型答案 | Apache-2.0；checkpoint 固定到 `1720e3e3357cfe1e281542e223f8273b0890ca34`；CPU、safetensors，不执行模型仓库远程代码；未校准和长文风险需单独实测 |
+| [官方 Codex CLI](https://github.com/openai/codex) / [非交互文档](https://learn.chatgpt.com/docs/non-interactive-mode) | 本次实测 CLI 0.165.0，`gpt-6.1-sol` + `max` 慢系统结构化核验，项目参数隔离 | 有序判定批次 + schema → 严格 JSON + 实际用量 | CLI Apache-2.0，模型与服务受账户条款约束；使用官方登录，远程推理消耗额度；不读取 OAuth token、不把它当 API Key |
+| [AKShare](https://github.com/akfamily/akshare) | 可选，公开行情抓取暂存 | 证券/日期 → 未复权行情待核验文件 | MIT；上游接口可变、可能限流，数据再分发需另核；不调用券商 |
+| [pypdf](https://github.com/py-pdf/pypdf) | 可选，公开公告 PDF 文本提取 | 指定 PDF → 文本及来源哈希 | BSD-3-Clause；仅限文件大小/页数范围，扫描件不会自动 OCR |
+| [Streamlit](https://github.com/streamlit/streamlit) 1.66.1 | 本机界面与人工动作入口 | 任务表单/委托 → 证据和账户展示 | Apache-2.0；监听 127.0.0.1，遥测关闭，无公开托管 |
+| [FastAPI](https://github.com/fastapi/fastapi) 0.162.0 / [Uvicorn](https://github.com/encode/uvicorn) 0.54.0 | 本地协议适配和请求限额 | 环回请求 → 推理结果或明确错误 | MIT / BSD-3-Clause；随机 bearer，不对外暴露 schema 页面 |
+| [pandas](https://github.com/pandas-dev/pandas) 2.3.3 / [SQLite](https://sqlite.org/copyright.html) 3.45.1 | 表格展示 / 独立模拟账本 | 结构化记录 → 视图 / 事务状态 | BSD-3-Clause / public domain；费用使用 Decimal/整数，不用 pandas 浮点做权威记账 |
+| 项目 `stock-data` / `repurchase-research` / `paper-trading` Skills | 数据、研究、模拟操作约束 | 明确输入 → 已验证输出 | 项目自编；可执行边界由应用代码实施。未复制第三方 Skill 指令包或安装到全局目录 |
+
+补充依赖：
+
+| 组件与来源 / 实测版本 | 职责与输入输出 | 许可、依赖和权限 |
+|---|---|---|
+| [PyTorch](https://github.com/pytorch/pytorch) 2.9.1+cpu | 权重/张量 → CPU 推理 | BSD-3-Clause；本地 CPU/RAM，不依赖 CUDA |
+| [Transformers](https://github.com/huggingface/transformers) 4.57.6 / [HF Hub](https://github.com/huggingface/huggingface_hub) 0.36.2 / [safetensors](https://github.com/huggingface/safetensors) 0.8.0 | 分词/加载/下载 → 模型对象、文件 | Apache-2.0；下载联网，固定 checkpoint，校验 SHA256；模型目录不进 Git |
+| [HTTPX](https://github.com/encode/httpx) 0.28.1 | URL/请求 → 响应 | BSD-3-Clause；推理限环回，禁用代理环境继承；可选来源下载另有域名/大小约束 |
+| [Pydantic](https://github.com/pydantic/pydantic) 2.14.1 / [jsonschema](https://github.com/python-jsonschema/jsonschema) 4.26.0 | 数据/输出 → 严格类型校验 | MIT；不获取交易或网络权限 |
+| [pytest](https://github.com/pytest-dev/pytest) 8.4.2 / [Ruff](https://github.com/astral-sh/ruff) 0.17.3 | 测试/源码 → 断言与静态检查 | MIT；开发依赖；测试在临时目录写账本并启动本机测试服务 |
+| [Playwright](https://github.com/microsoft/playwright-python) 1.64.1 / [Chromium](https://chromium.googlesource.com/chromium/src/+/main/LICENSE) 156.0.8078.4 | 浏览器动作 → 真实截图、下载和验证记录 | Apache-2.0 / BSD 主许可及第三方许可；仅开发验收，隔离在 `.cache/`，启用浏览器沙箱；不连接证券账户 |
+
+项目自编代码和 Skills 尚未单独授予对外开源许可，不能因为集成了 MIT/Apache 组件就推断整个项目已经以相同许可发布。第三方依赖按各自许可使用；本次不重新分发原生扩展、模型或浏览器二进制。
+
+实测边界：JEVDB、Laya、Codex、Streamlit、协议适配、模拟账本、类型验证和浏览器驱动均有本次执行证据；AKShare/pypdf 未安装、未做联网采集验收，仅保留可选集成代码和契约检查。JSON/CSV 导入由本地验证测试覆盖，不表示数据来源已获授权。模型判断不授予下单权限，网页操作由用户显式触发。远程 Codex 会接收本次可见公告正文；私有数据使用前需评估此传输。
+
+`requirements.lock.txt` 保存本机实际验证的 Python 依赖版本；官方 Codex 二进制与模型 checkpoint 另记录。模型下载后的文件哈希在 `models/laya-multilingual/jevstock-manifest.json`。运行目录、原始数据、权重和凭据均不进入 Git。
+
+这里使用 Laya 是因为官方 Jev 的公开文档主要提供托管接口，未找到可直接取得的官方自托管权重。Laya 并非论文中的 Jev，不能以名称兼容或协议兼容推断质量相同。Laya 模型卡报告的过度自信和零样本能力限制已体现在默认全量慢核验设计中。
+
+Skill 格式遵循 [Agent Skills specification](https://agentskills.io/specification)。应用使用固定路由执行实际工具，Skill 文件提供给开发/操作代理参考，不假装已经存在一个会自主选择任意工具的交易代理。

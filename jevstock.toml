@@ -1,0 +1,10 @@
+# Applies only to this project's Codex subprocesses. No global Codex configuration is changed.
+[codex]
+model = "gpt-6.1-sol"
+reasoning_effort = "max"
+timeout_seconds = 240
+
+[jevdb]
+# Keep all Boolean decisions in the slow band until real, held-out calibration is reviewed.
+cascade_low = 0.0
+cascade_high = 1.000001

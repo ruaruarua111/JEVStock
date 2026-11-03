@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "model": "gpt-6.1-sol",
+  "provider": "openai",
+  "reasoning effort": "max",
+  "answers": [
+    true,
+    false,
+    false
+  ],
+  "passed": true
+}
