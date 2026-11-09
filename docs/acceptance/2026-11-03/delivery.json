@@ -5,7 +5,7 @@
   "attempt": {
     "command": "git add -- .gitattributes .gitignore .streamlit README.md app.py data docs jevstock.toml pyproject.toml requirements.lock.txt run-wsl.ps1 scripts skills src tests",
     "exit_code": 1,
-    "stderr": "fatal: Unable to create 'E:/作业/矩阵分析/.git/index.lock': Permission denied"
+    "stderr": "fatal: Unable to create './.git/index.lock': Permission denied"
   },
   "prepared_message": "runtime/acceptance/commit-message.txt",
   "handoff": [

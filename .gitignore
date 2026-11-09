@@ -6,6 +6,15 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .env
+.env.*
+!.env.example
+.codex/
+.agents/
+.aws/
+*.pem
+*.key
+*.p12
+*.pfx
 runtime/
 models/
 data/local/

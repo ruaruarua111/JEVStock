@@ -1,0 +1,25 @@
+{
+  "note": "Publication copies only: original machine-specific project-root prefixes in text logs were replaced with a dot (repository root). Recorded measurements, timestamps and historical status were not changed. Historical source hashes describe the original code, not the current revision. Original screenshots remain unedited historical captures.",
+  "changes": [
+    {
+      "path": "browser-before-restart/failure-page.txt",
+      "before_sha256": "42433c2ee653e2dc3ef450bd0331970c756e68e9b0d707ff23e1ad19d6fa652c",
+      "published_sha256": "dda0f62068d03530dc1eb7f33ced580503b6da51e5490ca55d14f537b533d286"
+    },
+    {
+      "path": "checks.json",
+      "before_sha256": "0806189b895fe706088bb93904dff3f29833b0f165de17b0e61439890c439973",
+      "published_sha256": "2bb2310aac0e480e12a0d3d8fb15361f69f3ce3873884a5240eea84e657db8da"
+    },
+    {
+      "path": "delivery.json",
+      "before_sha256": "9d1a778996ffcc8cc992fa92e2552bf4e4a85fb64e1d4b9a0f0fd129847678e0",
+      "published_sha256": "77abcab3d8d918db241f4f3817d21b0cef237cff5fbd7fb1de579fd442207684"
+    },
+    {
+      "path": "summary.json",
+      "before_sha256": "001b4eba8df96f67ccf1a0b9a9dad257d4a0cc76be63c266e2cded6cf495739d",
+      "published_sha256": "eeb16fd5d39f7212df8d9cee02b00db45a218092c7df50c5be5bfba730493c90"
+    }
+  ]
+}

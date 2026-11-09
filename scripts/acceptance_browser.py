@@ -29,21 +29,36 @@ async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", default="http://127.0.0.1:8501")
     parser.add_argument("--output", type=Path, default=ROOT / "runtime/acceptance/browser")
+    parser.add_argument("--case", choices=["synthetic", "saic"], default="synthetic")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     async with httpx.AsyncClient(trust_env=False, timeout=5) as client:
         health = (await client.get("http://127.0.0.1:8765/health")).raise_for_status().json()
     assert health["profile"] == "live" and health["fast"] == "LayaRunner" and health["slow"] == "CodexRunner"
-    snapshot = load_snapshot(ROOT / "data/demo/snapshot.json")
+    real = args.case == "saic"
+    snapshot = load_snapshot(
+        ROOT / ("data/local/saic-repurchase-2024.json" if real else "data/demo/snapshot.json")
+    )
+    args.url += ("&" if "?" in args.url else "?") + "dataset=" + snapshot.id
+    symbol_label = "600104 · 上汽集团" if real else "600100 · 虚构样本甲"
+    symbol = "600104" if real else "600100"
+    start_day, buy_day, settle_day, sell_day = (
+        ["2024-06-14", "2024-06-17", "2024-06-18", "2024-06-19"]
+        if real
+        else ["2026-10-14", "2026-10-15", "2026-10-16", "2026-10-19"]
+    )
+    buy_limit, sell_limit = ("15.00", "14.00") if real else ("11.00", "10.00")
+    expected_freeze, buy_cost, final_cash = (150502, 143101, 9999626) if real else (110501, 101701, 10000547)
     ledger = Ledger(ROOT / "runtime/ledger.sqlite", snapshot)
     existing_runs = {p.stem for p in (ROOT / "runtime/runs").glob("*.json")}
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    question = f"回购验收 {stamp}：整理 600100 的回购计划、进展和终止证据。"
+    question = f"回购验收 {stamp}：整理 {symbol} 的回购计划、进展和完成或终止证据。"
     report = {
         "started_at": datetime.now(UTC).isoformat(),
         "url": args.url,
         "health": health,
         "request": question,
+        "case": args.case,
         "steps": [],
         "browser_errors": [],
         "failed_requests": [],
@@ -91,7 +106,9 @@ async def main():
             print(json.dumps(row, ensure_ascii=False), flush=True)
 
         async def shot(name):
+            await page.get_by_role("button", name="Stop", exact=True).wait_for(state="hidden", timeout=180000)
             await page.wait_for_load_state("networkidle")
+            await page.get_by_role("heading", level=1).scroll_into_view_if_needed()
             await page.screenshot(
                 path=str(args.output / f"{name}.png"), full_page=True, animations="disabled"
             )
@@ -162,12 +179,12 @@ async def main():
             if await clear.is_visible():
                 await clear.click()
                 await expect(multi.locator("[data-tag]")).to_have_count(0)
-            await select("研究证券池", "600100 · 虚构样本甲")
-            await multi.get_by_role("button", name="Remove 600100 · 虚构样本甲", exact=True).wait_for()
-            await select("历史截止日（当日 15:00）", "2026-10-14")
+            await select("研究证券池", symbol_label)
+            await multi.get_by_role("button", name="Remove " + symbol_label, exact=True).wait_for()
+            await select("历史截止日（当日 15:00）", start_day)
             await shot("01-input")
             await page.get_by_role("button", name="运行回购研究 →", exact=True).click()
-            step("new_research_submitted", symbols=["600100"], as_of="2026-10-14")
+            step("new_research_submitted", symbols=[symbol], as_of=start_day)
             await page.get_by_text("研究需求：" + question, exact=True).wait_for(timeout=1200000)
             async with page.expect_download() as download:
                 await page.get_by_role("button", name="下载本次研究报告 JSON", exact=True).click()
@@ -178,29 +195,43 @@ async def main():
             assert result["model_audit_available"] and any(
                 c["stage"] == "slow" for c in result["model_calls"]
             )
-            assert {e["status"] for e in result["events"]} == {"进行中", "已终止"}
+            assert {e["status"] for e in result["events"]} == (
+                {"进行中", "已完成"} if real else {"进行中", "已终止"}
+            )
             report["research_run_id"] = result["id"]
             await shot("02-result")
             step("fresh_live_research_completed", run_id=result["id"], model_calls=len(result["model_calls"]))
 
             await page.get_by_role("button", name="查看公告原文与核验差异 →", exact=True).click()
             await page.get_by_role("button", name="带入模拟委托 →", exact=True).wait_for()
-            assert await page.get_by_text("自编演示正文，无真实上市公司来源", exact=True).count() == 2
-            assert "A-2026-01" in await page.locator("body").inner_text()
+            if real:
+                completed = next(e for e in result["events"] if e["status"] == "已完成")
+                await select(
+                    "选择计划进展", f"600104 · {completed['plan_id']} → {completed['update_id']} · 已完成"
+                )
+                await expect(page.get_by_role("link", name="打开公告来源", exact=True)).to_have_count(2)
+                await page.get_by_text(re.compile("发布时间：2024-06-13")).wait_for()
+                await expect(page.locator("body")).to_contain_text(
+                    re.compile(r"2024\s*年\s*6\s*月\s*13\s*日")
+                )
+            else:
+                assert await page.get_by_text("自编演示正文，无真实上市公司来源", exact=True).count() == 2
+                assert "A-2026-01" in await page.locator("body").inner_text()
             await shot("03-evidence")
-            step("evidence_opened", evidence_ids=[e["id"] for e in result["events"][0]["evidence"]])
+            displayed_event = completed if real else result["events"][0]
+            step("evidence_opened", evidence_ids=[e["id"] for e in displayed_event["evidence"]])
             await page.get_by_role("button", name="带入模拟委托 →", exact=True).click()
             await page.get_by_role("textbox", name="账户名称", exact=True).fill("浏览器验收 " + stamp)
-            await select("开始日期", "2026-10-14")
+            await select("开始日期", start_day)
             await page.get_by_role("button", name="创建账户 · 初始 100,000 元", exact=True).click()
             await account_ready()
             account_id = next(a["id"] for a in ledger.accounts() if a["name"] == "浏览器验收 " + stamp)
             report["account_id"] = account_id
             states["initial"] = ledger.state(account_id)
-            await page.get_by_role("textbox", name="限价（元）", exact=True).fill("11.00")
+            await page.get_by_role("textbox", name="限价（元）", exact=True).fill(buy_limit)
             await page.get_by_role("button", name="提交模拟委托", exact=True).click()
             states["reserved"] = await wait_state(lambda s: len(s["orders"]) == 1)
-            assert states["reserved"]["frozen_cash"] == 110501
+            assert states["reserved"]["frozen_cash"] == expected_freeze
             assert json.loads(states["reserved"]["orders"][0]["research_json"])["run_id"] == result["id"]
             await account_ready()
             acknowledgement = await page.get_by_text(re.compile("^上次提交确认：")).inner_text()
@@ -229,21 +260,21 @@ async def main():
             await wait_state(lambda s: len(s["orders"]) == 2)
             await account_ready()
             await page.get_by_role("button", name="推进到下一交易日 →", exact=True).click()
-            states["bought"] = await wait_state(lambda s: s["day"] == "2026-10-15")
-            assert states["bought"]["cash"] == 10000000 - 101701
+            states["bought"] = await wait_state(lambda s: s["day"] == buy_day)
+            assert states["bought"]["cash"] == 10000000 - buy_cost
             assert states["bought"]["positions"][0]["qty"] == 100
             assert states["bought"]["positions"][0]["available"] == 0
             await account_ready()
             await shot("05-buy-filled")
             await choose_radio("卖出")
-            await page.get_by_role("textbox", name="限价（元）", exact=True).fill("10.00")
+            await page.get_by_role("textbox", name="限价（元）", exact=True).fill(sell_limit)
             await page.get_by_role("button", name="提交模拟委托", exact=True).click()
             await page.get_by_text("可卖持仓不足，检查 T+1 和已冻结数量", exact=True).wait_for()
             assert ledger.state(account_id) == states["bought"]
             await shot("06-tplus1-rejected")
             step("buy_filled_and_tplus1_rejected_atomically", cash_fen=states["bought"]["cash"])
             await page.get_by_role("button", name="推进到下一交易日 →", exact=True).click()
-            states["settled"] = await wait_state(lambda s: s["day"] == "2026-10-16")
+            states["settled"] = await wait_state(lambda s: s["day"] == settle_day)
             await account_ready()
             await page.get_by_role("spinbutton", name="数量（股）", exact=True).fill("200")
             await page.get_by_role("button", name="提交模拟委托", exact=True).click()
@@ -256,9 +287,9 @@ async def main():
             assert states["sell_reserved"]["positions"][0]["frozen_qty"] == 100
             await account_ready()
             await page.get_by_role("button", name="推进到下一交易日 →", exact=True).click()
-            states["sold"] = await wait_state(lambda s: s["day"] == "2026-10-19")
+            states["sold"] = await wait_state(lambda s: s["day"] == sell_day)
             assert not states["sold"]["positions"] and states["sold"]["frozen_cash"] == 0
-            assert states["sold"]["cash"] == 10000547  # 102800 sell - 552 fees - 101701 buy cost
+            assert states["sold"]["cash"] == final_cash
             await account_ready()
             await shot("07-sell-filled")
             step("sell_filled", cash_fen=states["sold"]["cash"], realized_fen=states["sold"]["realized"])
@@ -275,7 +306,9 @@ async def main():
             await page.get_by_text("研究需求：" + question, exact=True).wait_for(timeout=120000)
             await choose_radio("模拟账户")
             await account_ready()
-            await page.get_by_text("当前回放日：2026-10-19 · 已实现盈亏 ¥5.47", exact=True).wait_for()
+            await page.get_by_text(
+                f"当前回放日：{sell_day} · 已实现盈亏 ¥{(final_cash - 10000000) / 100:,.2f}", exact=True
+            ).wait_for()
             assert ledger.state(account_id) == states["sold"]
             async with page.expect_download() as download:
                 await page.get_by_role("button", name="导出账户与完整账本", exact=True).click()

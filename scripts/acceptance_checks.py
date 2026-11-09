@@ -1,11 +1,13 @@
 """Run the complete software checks and bind their result to source file hashes."""
 
+import argparse
 import hashlib
 import json
 import subprocess
 import sys
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 
 from jevstock.config import ROOT
 
@@ -28,11 +30,14 @@ def fingerprint():
 
 
 def main():
-    out = ROOT / "runtime/acceptance"
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", type=Path, default=ROOT / "runtime/acceptance")
+    args = parser.parse_args()
+    out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
     before = fingerprint()
     commands = [
-        [sys.executable, "-m", "pytest", "-q", "--junitxml=runtime/acceptance/pytest.xml"],
+        [sys.executable, "-m", "pytest", "-q", f"--junitxml={out / 'pytest.xml'}"],
         [str(ROOT / ".venv/bin/ruff"), "check", "app.py", "src", "tests", "scripts"],
         [str(ROOT / ".venv/bin/ruff"), "format", "--check", "app.py", "src", "tests", "scripts"],
         [sys.executable, "-m", "pip", "check"],

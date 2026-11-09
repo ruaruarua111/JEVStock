@@ -1,0 +1,209 @@
+{
+  "recorded_at": "2026-11-09T14:55:16.416403+00:00",
+  "publication_note": "Measured historical demo, not a fresh run at export time. Raw announcement text, provider responses, local paths and full ledgers are intentionally omitted.",
+  "snapshot": {
+    "id": "saic-repurchase-2024",
+    "sha256": "d41535d0bfd0b9a13dd1b3bef26518a76486a93ba1aa10ea39700ad04eae3712",
+    "kind": "source"
+  },
+  "research": {
+    "id": "6c6b34d4c2c34b5e8f2751f8bb8ced2c",
+    "task": {
+      "request": "回购验收 20261109T144756Z：整理 600104 的回购计划、进展和完成或终止证据。",
+      "symbols": [
+        "600104"
+      ],
+      "as_of": "2024-06-14",
+      "intent": "repurchase_tracking",
+      "status_filter": "全部"
+    },
+    "profile": "live",
+    "status": "completed",
+    "elapsed_ms": 189087.38,
+    "native_queries": 6,
+    "http_batches": {
+      "fast": 7,
+      "slow": 4
+    },
+    "slow_items": 8,
+    "events": [
+      {
+        "symbol": "600104",
+        "plan_id": "saic-plan-20230614",
+        "update_id": "saic-progress-20240604",
+        "available_at": "2024-06-05T00:00:00+08:00",
+        "display_label": "已完成",
+        "status": "进行中"
+      },
+      {
+        "symbol": "600104",
+        "plan_id": "saic-plan-20230614",
+        "update_id": "saic-completion-20240613",
+        "available_at": "2024-06-14T00:00:00+08:00",
+        "display_label": "已终止",
+        "status": "已完成"
+      }
+    ]
+  },
+  "browser": {
+    "passed": true,
+    "browser": "156.0.8078.4",
+    "steps": [
+      "research_form_opened",
+      "new_research_submitted",
+      "fresh_live_research_completed",
+      "evidence_opened",
+      "duplicate_submission_deduplicated",
+      "insufficient_cash_rejected_atomically",
+      "buy_filled_and_tplus1_rejected_atomically",
+      "insufficient_position_rejected_atomically",
+      "sell_filled",
+      "refresh_restored_research_and_account",
+      "new_browser_context_restored_and_exported"
+    ],
+    "errors": [],
+    "failed_requests": []
+  },
+  "strategy_browser": {
+    "started_at": "2026-11-09T14:54:00.306719+00:00",
+    "url": "http://127.0.0.1:8501/?dataset=saic-repurchase-2024&run=6c6b34d4c2c34b5e8f2751f8bb8ced2c",
+    "errors": [],
+    "passed": true,
+    "evidence_ids": [
+      "saic-plan-20230614",
+      "saic-completion-20240613"
+    ],
+    "browser": "156.0.8078.4",
+    "research_id": "6c6b34d4c2c34b5e8f2751f8bb8ced2c",
+    "strategy_executed_at": "2026-11-09T14:54:47.629316+00:00",
+    "refresh_restored": true,
+    "pnl_fen": [
+      -2173,
+      -374,
+      -3872,
+      -4772,
+      0
+    ],
+    "finished_at": "2026-11-09T14:55:16.416403+00:00"
+  },
+  "manual_account": {
+    "day": "2024-06-19",
+    "initial_cash": 10000000,
+    "cash": 9999626,
+    "realized": -374,
+    "frozen_cash": 0,
+    "positions": []
+  },
+  "strategies": {
+    "executed_at": "2026-11-09T14:54:47.629316+00:00",
+    "protocol": {
+      "version": 1,
+      "case": "saic-repurchase-2024",
+      "protocol": "Fixed before running strategy comparisons on this case; no best-parameter selection. Historical case chosen retrospectively, not an out-of-sample efficacy study.",
+      "initial_cash": "100000.00",
+      "quantity": 100,
+      "primary_holding_sessions": 3,
+      "sensitivity_holding_sessions": [
+        2,
+        4
+      ],
+      "signal": "First live JEVDB report verifying a completed repurchase; signal available no earlier than both report cutoff and announcement availability. Submit buy after that close, fill next open.",
+      "exit": "Count the buy-fill session as holding session 1. Submit sell after Nth session close; fill next open. Ledger enforces T+1, fees, slippage and limits.",
+      "baselines": [
+        "Buy 100 shares after first snapshot close, sell after penultimate close",
+        "Stay in cash"
+      ],
+      "manual_labels": [
+        {
+          "as_of": "2024-06-07",
+          "expected": {
+            "saic-progress-20240604": "进行中"
+          },
+          "must_exclude": "saic-completion-20240613"
+        },
+        {
+          "as_of": "2024-06-14",
+          "expected": {
+            "saic-progress-20240604": "进行中",
+            "saic-completion-20240613": "已完成"
+          }
+        }
+      ]
+    },
+    "protocol_sha256": "77f9fc4df7b99c83746fdd75a5305ce1e1951432ebd4b875ba816cf61b4d070d",
+    "limitations": "One retrospectively selected event and 19 sessions; 100 shares on 100,000 CNY cash (~1.4% exposure). No efficacy, significance, Sharpe or annualized-return claim. Buy-and-hold has different exposure duration; it is descriptive, not a causal control.",
+    "rows": [
+      {
+        "name": "完成公告-持有3日",
+        "holding_sessions": 3,
+        "initial_cash_fen": 10000000,
+        "final_cash_fen": 9997827,
+        "pnl_fen": -2173,
+        "deployed_return": -0.015185079070027464,
+        "account_return": -0.0002173,
+        "max_drawdown": 0.000267186667385344,
+        "fees_fen": 1073
+      },
+      {
+        "name": "完成公告-持有2日",
+        "holding_sessions": 2,
+        "initial_cash_fen": 10000000,
+        "final_cash_fen": 9999626,
+        "pnl_fen": -374,
+        "deployed_return": -0.0026135386894570968,
+        "account_return": -3.74e-05,
+        "max_drawdown": 8.729564394738265e-05,
+        "fees_fen": 1074
+      },
+      {
+        "name": "完成公告-持有4日",
+        "holding_sessions": 4,
+        "initial_cash_fen": 10000000,
+        "final_cash_fen": 9996128,
+        "pnl_fen": -3872,
+        "deployed_return": -0.027057812314379353,
+        "account_return": -0.0003872,
+        "max_drawdown": 0.00043707818979832336,
+        "fees_fen": 1072
+      },
+      {
+        "name": "窗口买入持有",
+        "holding_sessions": null,
+        "initial_cash_fen": 10000000,
+        "final_cash_fen": 9995228,
+        "pnl_fen": -4772,
+        "deployed_return": -0.03313865875931417,
+        "account_return": -0.0004772,
+        "max_drawdown": 0.00047719999999995544,
+        "fees_fen": 1072
+      },
+      {
+        "name": "持有现金",
+        "holding_sessions": null,
+        "initial_cash_fen": 10000000,
+        "final_cash_fen": 10000000,
+        "pnl_fen": 0,
+        "deployed_return": 0,
+        "account_return": 0.0,
+        "max_drawdown": 0.0,
+        "fees_fen": 0
+      }
+    ]
+  },
+  "original_software_checks": {
+    "passed": true,
+    "finished_at": "2026-11-09T15:07:15.934996+00:00",
+    "source_unchanged": true
+  },
+  "source_receipt_sha256": {
+    "browser-final/research.json": "9ff73417c28b1aafaf28cdc695c436765ac1ce74853290e54d39d3c0a42200c0",
+    "browser-final/report.json": "4daa81324aae114df9d817428797ae134d05a6195f61cfc2e4e888f6e1963b33",
+    "strategy-browser/results.json": "9cf87eb74404f144973e9e203e7106dfd76156fa24d3a9dda9c62d2e95971fb6",
+    "checks-final/checks.json": "a66e2b7b7dda14086db805e88fa0fb4602917fb9fb1c214a5c7399b0316bc798"
+  },
+  "screenshots": {
+    "research.png": "a1d421323eb713f56040bdbf64486de27ec0f204b201aeb046b2d8bc6f3e0de2",
+    "strategies.png": "72fc646aad613c46fd4e7f2a052a4b597d037adb7783817f6f184e22590c7df8",
+    "paper-trading.png": "5e31ffd73a3ee8a88147ab89a77cbf4832211fff3902c00cb840482e76d9bfbd"
+  }
+}

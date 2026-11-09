@@ -1,0 +1,31 @@
+"""Fetch and validate the real historical demo. Raw data stays out of Git."""
+
+import argparse
+import json
+
+from jevstock.config import ROOT
+from jevstock.historical import build_case
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--refresh", action="store_true", help="重新下载并核对所有来源；失败不会覆盖快照")
+    args = parser.parse_args()
+    snapshot, receipt = build_case(ROOT, refresh=args.refresh)
+    print(
+        json.dumps(
+            {
+                "snapshot": snapshot.id,
+                "sha256": snapshot.digest,
+                "announcements": len(snapshot.announcements),
+                "bars": len(snapshot.bars),
+                "reconciliation": receipt["reconciliation"],
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+
+
+if __name__ == "__main__":
+    main()

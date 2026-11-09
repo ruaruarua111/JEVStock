@@ -1,103 +1,124 @@
-# JEVStock · 回购事件研究与模拟交易
+# JEVStock · 回购研究台
 
-面向个人研究者的本地原型：**网页需求 → 时间/证券池校验 → 真实 JEVDB 查询 → 原文证据 → 人工模拟下单 → 日频撮合与账本**。范围是上海普通主板 A 股回购事件。默认公告、公司和行情均为明确标注的合成数据。
+**用 JEVDB 把回购公告连接成可核验的事件，再用真实历史行情检验交易规则。**
 
-本次逐项结果、真实模型对比及浏览器证据见 [验收报告](docs/acceptance.md)。`docs/validation.*` 是旧版记录，不替代本次验收。
+面向个人研究者的本地股票研究与模拟交易原型。输入研究问题、股票池和截至日期，查看 JEVDB 的查询、模型判断与公告证据，然后进入模拟交易或固定规则实验。目前覆盖上海普通主板 A 股，提供上汽集团（600104）2024 年回购事件的真实历史 demo。
 
-## WSL 启动
+```text
+研究问题 + 股票池 + 截至日期
+  → 时间边界校验 → JEVDB 查询与快慢模型 → 事件状态、原文与调用记录
+  → 人工模拟委托 / 固定规则实验 → 成交、费用、权益与回撤
+```
 
-需要 WSL Ubuntu 24.04、Linux x86_64、Python 3.12、约 4 GB 可用内存，以及安装依赖/权重的磁盘空间。在 **Windows PowerShell 项目根目录**运行：
+![真实历史研究界面](docs/demo/2026-11-09/research.png)
+
+[演示步骤](docs/demo-guide.md) · [真实案例与实测结果](docs/real-demo.md) · [开发与复现](docs/development.md)
+
+## 已实现什么
+
+| 能力 | 实现范围 |
+|---|---|
+| 真实历史数据 | 下载三份官方回购公告，提取完整 PDF 正文；两家行情源交叉核对历史日线，保存来源和 SHA256 |
+| 研究与证据 | 解析回购追踪需求，按证券池和截至日期限制输入；分别展示进行中、已完成、已终止、证据不足和执行失败 |
+| JEVDB 计算 | 原生 DuckDB 扩展执行键剪枝、语义连接、状态核验及展示分类；导出 SQL、参数、输入范围、输出和调用统计 |
+| 快慢系统 | CPU Laya 提供快判断，Codex CLI 提供慢核验；默认全部 Boolean 判断升级，保留误判和分歧 |
+| 模拟交易 | 整数分账本、现金与持仓冻结、限价校验、撤单、幂等提交、T+1、费用及滑点 |
+| 策略实验 | 固定持有期规则、敏感性方案、买入持有和现金基准；独立账本、逐笔决策、权益曲线和回撤 |
+| 记录恢复 | 研究、账户和实验持久化；通过页面记录或含运行编号的 URL 恢复，并可导出 JSON |
+
+这是独立实验项目，与 JEVDB 官方没有隶属关系。模拟委托仅写入本地账本；没有接入券商或实盘交易。
+
+## 快速开始
+
+推荐 **WSL2 / Ubuntu 24.04、Linux x86_64、Python 3.12、至少约 4 GB 可用内存**。以下 Bash 命令均在克隆后的项目根目录执行。
+
+先体验合成数据的软件流程：
+
+```bash
+bash scripts/bootstrap.sh
+bash scripts/start.sh fixture
+```
+
+打开 **http://localhost:8501**。`fixture` 使用明确标注的合成行情、公告和测试判定器，仍加载真实 JEVDB，但不计为真实模型验收。
+
+运行真实公告、历史行情与模型 demo：
+
+```bash
+bash scripts/bootstrap.sh --models
+.venv/bin/python -m pip install pypdf==6.1.3
+.venv/bin/python scripts/prepare_real_demo.py
+.venv/bin/python -m jevstock.cli doctor
+bash scripts/start.sh live
+```
+
+先停止已启动的 `fixture`，再启动 `live`。慢系统需要官方 Codex CLI 和有效登录：将 CLI 加入 `PATH`，或设置 `JEVSTOCK_CODEX_BIN`。项目配置 [jevstock.toml](jevstock.toml) 默认使用 `gpt-6.1-sol` / `max`，请按账户实际支持的模型调整；仅影响项目子进程，不修改全局设置。真实调用消耗已登录账户额度。
+
+首次安装会下载 CPU PyTorch、Laya 和约 647 MB 的固定版本权重。模型冷加载可能需数分钟；网页打开后，等侧栏显示“推理服务已连接”和“本地 Laya + Codex”再运行研究。模型文件保存在 `models/`，日志在 `runtime/`。安装需要网络，已下载文件会校验后复用。
+
+Windows PowerShell 也可从项目根目录直接运行：
 
 ```powershell
 wsl -d Ubuntu-24.04 --exec bash scripts/bootstrap.sh --models
+wsl -d Ubuntu-24.04 --exec .venv/bin/python -m pip install pypdf==6.1.3
+wsl -d Ubuntu-24.04 --exec .venv/bin/python scripts/prepare_real_demo.py
 wsl -d Ubuntu-24.04 --exec .venv/bin/python -m jevstock.cli doctor
-wsl -d Ubuntu-24.04 --exec bash scripts/start.sh live
+./run-wsl.ps1 live
 ```
 
-打开 **http://localhost:8501**，保持启动终端运行。也可用 `./run-wsl.ps1 live`；在 WSL 项目目录直接用 `bash scripts/start.sh live`。网页监听本机 8501，推理服务监听 8765。
+WSL 下载权重受限时，可在 Windows 运行 `python scripts/download_model.py`，脚本会核对固定权重的官方 SHA256。数据下载失败、来源内容变化或两家行情不一致时会明确报错，不能作为成功案例导入。
 
-首次安装需联网下载 CPU PyTorch、Laya 和约 647 MB 权重，均放在项目 `.venv/`、`.cache/`、`models/`，无需 sudo。若 WSL 无法下载 Hugging Face 权重，可在 Windows 运行 `python scripts/download_model.py`，它固定版本并核对官方 LFS SHA256。已有权重校验后复用。
+## 试一次真实 demo
 
-慢系统需要官方 Codex CLI 和有效登录。当前机器从 WSL 调用 Windows 原生 CLI，复用现有登录；其他机器可安装官方 CLI 并 `codex login`，或设置 `JEVSTOCK_CODEX_BIN`。`doctor` 只报告登录类型，不导出凭据。项目 [jevstock.toml](jevstock.toml) 选择 `gpt-6.1-sol` + `max`，只作用于项目子进程，不改全局配置。真实调用消耗已登录账户额度。
+1. 打开 [上汽历史案例](http://localhost:8501/?dataset=saic-repurchase-2024)，选择“不选择账户（独立研究）”，确认是真实历史数据且推理服务已连接。
+2. 输入 **整理 600104 的回购计划、进展和完成情况，列出公告证据**，选择 **600104 · 上汽集团**，截至日期设为 **2024-06-07** 并运行。此时应看到“进行中”，完成公告尚不可见。
+3. 截至日期改为 **2024-06-14** 再运行，查看“已完成”证据、公告来源和 JEVDB 诊断。6 月 13 日公告只有日期精度，按保守规则从下一交易日才可见。
+4. 从证据页进入模拟委托，或切换“策略实验”，点击“运行固定规则与基准对照”。完整买卖、撤单和恢复步骤见 [演示指南](docs/demo-guide.md)。
 
-模型冷加载可能需要数分钟。网页先启动，侧栏显示服务状态；待“推理服务已连接”和“本地 Laya + Codex”出现后再运行研究。查看保存报告不调用模型。日志为 `runtime/ui.log`、`runtime/server-live.log`。端口占用或修改模块后出现导入错误时，先按下文停止本项目服务，再启动。
+![固定规则与基准对照](docs/demo/2026-11-09/strategies.png)
 
-## 从新研究到一次买卖
+已保存的真实案例使用 19 个交易日、每组 100 股、初始现金 100,000 元。扣除费用后，公告完成后持有 2 / 3 / 4 日分别亏损 **3.74 / 21.73 / 38.72 元**。它只是一个公司、一个事件的案例，仓位约 1.4%，不能据此认定策略有效或风险很低。
 
-1. 在“研究工作台”展开研究表单。侧栏账户选择“不选择账户（独立研究）”。输入 **整理 600100 的回购计划、进展和终止证据**，证券池只选 **600100 · 虚构样本甲**，截止日 **2026-10-14**，点击运行并等待。真实模式可能需几分钟。完成后下载本次 JSON。
-2. 点击“查看公告原文与核验差异”，核对计划、进展、日期、来源、正文和哈希。本例包含进行中/已终止事件，保留重复来源行。快分类与 Boolean 核验不一致会提示。
-3. 从 600100 证据点击“带入模拟委托”，创建账户，开始日 **2026-10-14**，初始现金 100,000 元。新账户自动选中。
-4. 买入 **100 股**，限价 **11.00 元**，冻结 **1,105.01 元**。同一页面/交易日重复提交相同内容返回原订单，并更新提交确认时间；确需另一笔相同委托，先点“准备另一笔相同委托”，等草稿编号更新后提交。可先撤单，等待“已撤销”计数更新并检查资金释放。页面金额为元，导出账本为整数分。
-5. 推进至 **10 月 15 日**，开盘 10.11 元加 5 bp 滑点后以 **10.12 元**成交，费用 **5.01 元**。当日可卖为 0；尝试卖出会报 T+1 错误且账本不变。
-6. 推进至 **10 月 16 日**，卖出 100 股、限价 **10.00 元**，再推进至 **10 月 19 日**，以 **10.28 元**成交，费用 **5.52 元**。仅这两笔成交时，现金 **100,005.47 元**、持仓清零；盈亏仅来自虚构行情。
-7. 查看费用与现金流水、导出账本。订单保存研究编号/日期/快照哈希。刷新当前地址或把含 `account`、`run` 参数的地址在新会话打开，恢复对应记录。“运行记录”可载入其他报告，包括失败报告。
+快模型对两份进展公告的展示分类均与原文标签不符，慢核验后才一致。因此默认保留全量慢核验，未把未经验证的置信度阈值用于减少调用。仓库的 [演示摘要](docs/demo/2026-11-09/summary.json) 和截图来自已完成的真实运行；它们是历史证据，重新执行研究会产生新的运行记录。
 
-日期选择框也支持键盘操作：聚焦后按 **↓** 展开选项，再选择所需日期。本机 Chromium 下鼠标首次点击可能只聚焦，实际浏览器验收使用了上述键盘路径。
+## JEVDB 与快慢系统
 
-选中账户后，研究日期锁定为账户回放日；独立研究其他日期前先取消账户选择。文本中的代码/日期须与表单一致。需求解析仅支持回购追踪及“只看已完成/已终止/进行中”等明确条件；超范围报错，不生成任意 SQL、不自动下单。
+普通 SQL 先物化截至当日 15:00 可见的公告，`jev_keys_overlap` 执行必要条件剪枝，`jev_holds` 完成计划—进展的语义连接和状态核验，`jev_choose` / `jev_score` 给出展示分类及完整度分数。缺失计划键保留候选，不用 Python 匹配替代原生语义运算。
 
-## JEVDB、快慢系统和结果边界
+快模型是本地 CPU **Laya multilingual 0.4.17**，固定 checkpoint；它不是论文中的官方 Jev 权重。慢模型由 **Codex CLI** 实际调用。默认升级区间 `[0, 1.000001)` 覆盖所有 Boolean 判断；当前减少慢调用主要依靠剪枝和单次查询内的重复输入复用。
 
-实际加载 JEVDB 0.1.0 Linux 原生扩展。普通 SQL 先物化截止当日 15:00 的可见公告，再用 `jev_keys_overlap` 剪枝、`jev_holds` 做计划—进展语义连接及状态核验，`jev_choose`/`jev_score` 提供展示用分类和完整度分数。未知计划键使用 NULL，保留候选。没有 Python 匹配替代实现。
+每次新研究建立新的 DuckDB 连接，没有应用层推理结果缓存。恢复已保存报告不会调用模型，页面保留原生成时间。模型失败、范围内否定和证据不足分别展示。细节见 [架构](docs/architecture.md) 和 [模型对比记录](docs/acceptance.md)。
 
-快模型是 CPU **Laya multilingual 0.4.17**，权重固定到 `1720e3e3357cfe1e281542e223f8273b0890ca34`，并非论文里的官方 Jev 权重。慢模型为 **Codex Sol Max**。Laya 尚未在真实回购语料上校准，默认区间 `[0, 1.000001)` 使所有 Boolean 判断升级；当前减少慢调用主要依靠必要条件剪枝与相同输入复用。
-
-每次研究新建 DuckDB 连接，无应用层推理结果缓存。JEVDB 缓存仅在单次查询内复用。页面恢复的是带生成时间的持久报告，不冒充新查询。报告包含 `input_scope`、`boundary_queries`、`configuration`、`queries`（SQL、参数、EXPLAIN、统计、输出行）、带运行编号的 `model_calls` 和证据。
-
-界面区分匹配、范围内否定、证据不足、模型/工具失败。日期精度仅到日的公告延至下一交易日可见；未来公告、未选公司、提取失败/超长正文不会发送给模型。缺失资料不能解释为没有事件。
-
-## 重跑验收
-
-在 **WSL 项目目录**执行以下软件检查；这些测试使用明确的测试判定器，仍加载真实 JEVDB：
+## 检查与停止
 
 ```bash
-.venv/bin/python -m pytest -q --junitxml=runtime/acceptance/pytest.xml
-.venv/bin/ruff check app.py src tests scripts
-.venv/bin/ruff format --check app.py src tests scripts
-.venv/bin/python -m pip check
-bash -n scripts/start.sh
-bash -n scripts/bootstrap.sh
-bash -n scripts/install_models.sh
+.venv/bin/python scripts/acceptance_checks.py --output runtime/checks
+.venv/bin/python scripts/review_publication.py
+.venv/bin/python -m jevstock.cli stop
 ```
 
-也可一次执行 `.venv/bin/python scripts/acceptance_checks.py`，运行以上全部检查，并把命令、输出、JUnit 和检查前后的源码 SHA256 保存到 `runtime/acceptance/`。
+软件检查包含 pytest、Ruff、依赖一致性和 Bash 语法检查。真实模型、浏览器验收和数据刷新需要额外服务，命令见 [开发与复现](docs/development.md)。停止命令只针对本项目的模型与网页进程；也可在启动终端按 Ctrl+C。
 
-保持 `live` 服务运行，**依次**运行真实验收（慢服务单批串行，并发会明确报繁忙）：
+## 仓库内容
 
-```bash
-.venv/bin/python scripts/acceptance_models.py --repeats 2
-.venv/bin/python scripts/acceptance_browser.py
-.venv/bin/python scripts/component_inventory.py
+```text
+app.py                  Streamlit 页面
+src/jevstock/           JEVDB 研究、模型服务、行情、账本和策略
+scripts/               安装、启动、导入、验收和演示导出
+tests/                 单元与真实 JEVDB 扩展集成测试
+data/demo/             明确标注的合成测试数据
+data/evaluation/       标注样例和固定策略协议
+skills/                数据、研究和模拟交易工具契约
+docs/                  架构、规则、组件审查与演示截图
 ```
 
-模型对比使用同一组 **24 个来源配对，6 正例/18 负例**，[标注文件](data/evaluation/repurchase-labels.json)在本次对比前固定，由实现代理按合成正文编写，独立于模型预测，**不是独立人工专家评测**。四组只比较相同语义连接，记录原始质量、耗时、HTTP 批次和慢判定数。重复来源与去重后输入分开计数。小样本不用于调整阈值或宣称真实语料精度。
+`data/local/`、`runtime/`、`models/`、`.cache/`、`.venv/` 不进入 Git。代码从自身文件位置解析项目根目录，文档使用相对路径；外部 CLI 通过 `PATH` 或显式环境变量配置。迁移目录后应重新创建虚拟环境。
 
-浏览器验收需要 Playwright 和 Chromium，可额外安装：
+## 文档、来源与限制
 
-```bash
-.venv/bin/python -m pip install playwright==1.64.1
-PLAYWRIGHT_BROWSERS_PATH="$PWD/.cache/ms-playwright" .venv/bin/python -m playwright install chromium
-PLAYWRIGHT_BROWSERS_PATH="$PWD/.cache/ms-playwright" .venv/bin/python scripts/acceptance_browser.py
-```
+- [数据契约](docs/data-contract.md)、[模拟市场规则](docs/market-rules.md)、[组件来源、许可与权限](docs/components.md)。
+- [数据 Skill](skills/stock-data/SKILL.md)、[研究 Skill](skills/repurchase-research/SKILL.md)、[模拟交易 Skill](skills/paper-trading/SKILL.md)。
+- [JEVDB 网站](https://www.jevdb.org/)、[JEVDB 源码](https://github.com/PDAIS/JEVDB)、[Prune First, Decide Fast 论文](https://arxiv.org/html/2610.02046v1)。
 
-若浏览器报告缺少 Linux 共享库，先按 Playwright 官方依赖说明安装。本机使用项目内独立 Playwright 与 Chrome for Testing 156.0.8078.4，启用 Chromium 沙箱。脚本访问真实端口，所有研究/账户/订单操作通过网页；读取 SQLite 仅用于断言。输出在 `runtime/acceptance/`，失败也保存截图和步骤。
+尚未实现全市场事件发现、OCR、公司行动处理、盘中或部分成交、实盘交易，以及多公司样本外策略评估。真实数据验证限于上述案例；通用 AKShare 接口尚未完成联网验收。日频成交、费用和 T+1 采用明确的简化假设，见市场规则。
 
-`fixture` 启动模式可离线验证软件流程，但**不计为真实模型验收**。命令行研究可用 `JEVSTOCK_PROFILE=live .venv/bin/python -m jevstock.cli research`；其余命令见 `--help`。
-
-## 停止与交付
-
-启动终端按 Ctrl+C，或在 Windows 项目目录运行：
-
-```powershell
-wsl -d Ubuntu-24.04 --exec .venv/bin/python -m jevstock.cli stop
-```
-
-命令仅停止工作目录为本项目的模型/Streamlit 服务，不关闭其他 WSL/VS Code 任务。再次运行应返回空列表。账本 `runtime/ledger.sqlite`、报告 `runtime/runs/`、审计 `runtime/model-calls.jsonl` 不进入 Git；交付只包含经过检查的合成验收导出及截图，不含凭据、私有原始数据或权重。
-
-## 资料和限制
-
-- [架构](docs/architecture.md)、[数据契约](docs/data-contract.md)、[市场规则](docs/market-rules.md)、[组件许可与权限](docs/components.md)。
-- [数据 Skill](skills/stock-data/SKILL.md)、[研究 Skill](skills/repurchase-research/SKILL.md)、[模拟交易 Skill](skills/paper-trading/SKILL.md)：项目内工具契约说明，权限由代码实施。
-- 原论文 [Prune First, Decide Fast](https://arxiv.org/html/2610.02046v1)、[JEVDB 网站](https://www.jevdb.org/)、[源码](https://github.com/PDAIS/JEVDB)。本项目不声称复现论文的性能倍数。
-
-尚未完成真实语料独立评测、自动全市场发现、OCR、真实源在线采集验收、公司行动处理、盘中/部分成交或实盘交易。AKShare/PDF 为可选接口。模拟费用、滑点和保守日频 T+1 的限制见市场规则。
+原始公告和行情由脚本下载到本地，不随仓库再分发。第三方代码、模型与数据的许可分别见组件审查。**本仓库自编代码尚未附加开源许可证**；公开仓库不自动授予复用许可，发布前由维护者决定许可证。

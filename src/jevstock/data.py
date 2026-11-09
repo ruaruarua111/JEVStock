@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta
 from hashlib import sha256
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Literal
 from zoneinfo import ZoneInfo
 
@@ -159,7 +160,20 @@ def load_snapshot(path: str | Path) -> Snapshot:
 def write_snapshot(snapshot: Snapshot, path: str | Path):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(snapshot.model_dump_json(indent=2), encoding="utf-8")
+    # The UI may be reading while a source refresh completes. Publish in one
+    # rename only after validation and writing have completed.
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, suffix=".tmp", delete=False) as f:
+        temporary = Path(f.name)
+        try:
+            f.write(snapshot.model_dump_json(indent=2))
+        except BaseException:
+            f.close()
+            temporary.unlink(missing_ok=True)
+            raise
+    try:
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def demo_snapshot() -> Snapshot:

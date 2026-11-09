@@ -35,7 +35,7 @@ JEVDB 诊断
 Deploy
 TypeError: latest_workspace_report() takes from 3 to 4 positional arguments but 5 were given
 Traceback:
-File "/mnt/e/作业/矩阵分析/app.py", line 101, in <module>
+File "./app.py", line 101, in <module>
     current_result = latest_workspace_report(
                      ^^^^^^^^^^^^^^^^^^^^^^^^
 Copy

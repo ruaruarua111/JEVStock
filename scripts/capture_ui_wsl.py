@@ -17,11 +17,12 @@ async def main():
     output.mkdir(parents=True, exist_ok=True)
     binary = ROOT / ".cache/browser-bin/chrome-headless-shell-linux64/chrome-headless-shell"
     for executable in [binary, ROOT / ".cache/browser-python/playwright/driver/node"]:
-        executable.chmod(executable.stat().st_mode | 0o100)
+        if executable.exists():
+            executable.chmod(executable.stat().st_mode | 0o100)
     errors, failed_requests = [], []
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(
-            executable_path=str(binary),
+            **({"executable_path": str(binary)} if binary.exists() else {}),
             headless=True,
             chromium_sandbox=True,
             args=["--no-proxy-server"],

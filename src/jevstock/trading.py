@@ -25,10 +25,24 @@ RULES = {
     "lot": 100,
     "execution": "next session open only; unfilled expires; no intraday touch simulation",
 }
+HISTORICAL_RULES = {
+    **RULES,
+    "version": "sse-main-2024-06-paper-v1",
+    "reviewed_window": ["2024-05-27", "2024-06-21"],
+    "basis": "SSE Trading Rules (2023 revision); stamp duty effective 2023-08-28",
+}
 
 
 class TradingError(ValueError):
     pass
+
+
+def rules_for_day(on: date) -> dict:
+    if date(2024, 5, 27) <= on <= date(2024, 6, 21):
+        return HISTORICAL_RULES
+    if on >= date(2026, 7, 6):
+        return RULES
+    raise TradingError("该日期尚无已核验规则：仅支持 2024-05-27 至 06-21 历史窗口或 2026-07-06 起的规则")
 
 
 def fen(value: str | float) -> int:
@@ -112,13 +126,14 @@ class Ledger:
             raise TradingError("账户不存在")
         if row["snapshot_hash"] != self.snapshot.digest:
             raise TradingError("账户绑定的数据快照已改变，请为新快照创建账户")
-        if row["rules"] != json.dumps(RULES, sort_keys=True):
+        if row["rules"] != json.dumps(rules_for_day(date.fromisoformat(row["day"])), sort_keys=True):
             raise TradingError("账户规则版本不匹配")
         return row
 
     def create_account(self, name: str, on: date, cash: str = "100000.00") -> str:
-        if on not in self.snapshot.calendar or on < date(2026, 7, 6):
-            raise TradingError("起始日必须在快照交易日历内且不早于 2026-07-06 规则生效日")
+        if on not in self.snapshot.calendar:
+            raise TradingError("起始日必须在快照交易日历内")
+        rules = rules_for_day(on)
         account = uuid.uuid4().hex
         amount = fen(cash)
         if not name.strip() or len(name) > 100 or amount > 10**12:
@@ -134,7 +149,7 @@ class Ledger:
                     amount,
                     amount,
                     self.snapshot.digest,
-                    json.dumps(RULES, sort_keys=True),
+                    json.dumps(rules, sort_keys=True),
                 ],
             )
             conn.execute(
@@ -294,6 +309,8 @@ class Ledger:
             on = next((d for d in self.snapshot.calendar if d.isoformat() > a["day"]), None)
             if not on:
                 raise TradingError("已经到达快照末日")
+            if json.dumps(rules_for_day(on), sort_keys=True) != a["rules"]:
+                raise TradingError("不能跨越账户规则版本的适用范围；需要为新规则创建账户")
             orders = conn.execute(
                 "SELECT * FROM orders WHERE account=? AND state='open' ORDER BY rowid", [account]
             ).fetchall()

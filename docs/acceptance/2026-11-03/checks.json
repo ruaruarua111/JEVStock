@@ -3,7 +3,7 @@
   "commands": [
     {
       "command": [
-        "/mnt/e/作业/矩阵分析/.venv/bin/python",
+        "./.venv/bin/python",
         "-m",
         "pytest",
         "-q",
@@ -11,11 +11,11 @@
       ],
       "exit_code": 0,
       "elapsed_s": 228.633,
-      "output": "...............................................                          [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /mnt/e/作业/矩阵分析/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n------- generated xml file: /mnt/e/作业/矩阵分析/runtime/acceptance/pytest.xml -------\n47 passed, 1 warning in 217.75s (0:03:37)\n"
+      "output": "...............................................                          [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  ./.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n------- generated xml file: ./runtime/acceptance/pytest.xml -------\n47 passed, 1 warning in 217.75s (0:03:37)\n"
     },
     {
       "command": [
-        "/mnt/e/作业/矩阵分析/.venv/bin/ruff",
+        "./.venv/bin/ruff",
         "check",
         "app.py",
         "src",
@@ -28,7 +28,7 @@
     },
     {
       "command": [
-        "/mnt/e/作业/矩阵分析/.venv/bin/ruff",
+        "./.venv/bin/ruff",
         "format",
         "--check",
         "app.py",
@@ -42,7 +42,7 @@
     },
     {
       "command": [
-        "/mnt/e/作业/矩阵分析/.venv/bin/python",
+        "./.venv/bin/python",
         "-m",
         "pip",
         "check"

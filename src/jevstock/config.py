@@ -20,7 +20,9 @@ class Settings:
     cascade_low: float = 0.0
     cascade_high: float = 1.000001
     timeout: int = 300
-    max_document_chars: int = 5000
+    # Full SAIC repurchase plan is 6,123 characters. The model adapter also
+    # checks the combined token budget and rejects overflow without truncation.
+    max_document_chars: int = 7000
 
     @property
     def runtime(self) -> Path:

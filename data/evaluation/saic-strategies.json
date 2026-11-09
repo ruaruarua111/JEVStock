@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "case": "saic-repurchase-2024",
+  "protocol": "Fixed before running strategy comparisons on this case; no best-parameter selection. Historical case chosen retrospectively, not an out-of-sample efficacy study.",
+  "initial_cash": "100000.00",
+  "quantity": 100,
+  "primary_holding_sessions": 3,
+  "sensitivity_holding_sessions": [2, 4],
+  "signal": "First live JEVDB report verifying a completed repurchase; signal available no earlier than both report cutoff and announcement availability. Submit buy after that close, fill next open.",
+  "exit": "Count the buy-fill session as holding session 1. Submit sell after Nth session close; fill next open. Ledger enforces T+1, fees, slippage and limits.",
+  "baselines": ["Buy 100 shares after first snapshot close, sell after penultimate close", "Stay in cash"],
+  "manual_labels": [
+    {"as_of": "2024-06-07", "expected": {"saic-progress-20240604": "进行中"}, "must_exclude": "saic-completion-20240613"},
+    {"as_of": "2024-06-14", "expected": {"saic-progress-20240604": "进行中", "saic-completion-20240613": "已完成"}}
+  ]
+}

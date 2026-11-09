@@ -1,6 +1,8 @@
 """Local Streamlit UI: user task -> visible tool trace -> evidence -> manual paper orders."""
 
 import json
+import subprocess
+import sys
 import uuid
 from datetime import date, datetime
 from hashlib import sha256
@@ -9,11 +11,12 @@ import httpx
 import pandas as pd
 import streamlit as st
 
+from jevstock.catalog import default_research_day, snapshot_catalog, visible_prices
 from jevstock.config import ROOT, settings
-from jevstock.data import SHANGHAI, Snapshot, demo_snapshot, load_snapshot
+from jevstock.data import SHANGHAI, Snapshot, demo_snapshot
 from jevstock.experiments import benchmark
 from jevstock.research import ResearchEngine, compile_task, history, latest_workspace_report
-from jevstock.trading import RULES, Ledger, TradingError
+from jevstock.trading import Ledger, TradingError
 
 st.set_page_config(page_title="JEVStock · 回购研究台", page_icon="◈", layout="wide")
 st.markdown(
@@ -29,24 +32,39 @@ h1{letter-spacing:-.04em;font-weight:750!important}
     unsafe_allow_html=True,
 )
 config = settings()
-dataset_paths = [ROOT / "data" / "demo" / "snapshot.json", *sorted((ROOT / "data" / "local").glob("*.json"))]
-dataset_paths = [p for p in dataset_paths if p.exists()]
+datasets, dataset_errors = snapshot_catalog(ROOT)
+dataset_ids = [s.id for _, s in datasets]
+requested_dataset = st.query_params.get("dataset")
+dataset_index = dataset_ids.index(requested_dataset) if requested_dataset in dataset_ids else 0
+if config.profile == "fixture" and not requested_dataset:
+    dataset_index = next((i for i, (_, s) in enumerate(datasets) if s.kind == "synthetic"), 0)
 
 with st.sidebar:
     st.markdown("### ◈ JEVStock")
     st.caption("回购事件研究 · 历史模拟账户")
-    selected_path = (
-        st.selectbox("数据快照", dataset_paths, format_func=lambda p: p.stem) if dataset_paths else None
+    selected = (
+        st.selectbox(
+            "数据快照",
+            range(len(datasets)),
+            index=dataset_index,
+            format_func=lambda i: (
+                ("真实历史 · " if datasets[i][1].kind == "source" else "合成测试 · ")
+                + "、".join(c.name for c in datasets[i][1].companies)
+            ),
+        )
+        if datasets
+        else None
     )
-    try:
-        snapshot = load_snapshot(selected_path) if selected_path else demo_snapshot()
-    except (OSError, ValueError) as exc:
-        st.error(f"快照无效：{exc}")
-        st.stop()
+    snapshot = datasets[selected][1] if selected is not None else demo_snapshot()
+    st.query_params["dataset"] = snapshot.id
+    for error in dataset_errors:
+        st.warning("未载入无效快照：" + error)
     st.caption(f"{snapshot.id}\n\nSHA256 {snapshot.digest[:12]}")
-    page = st.radio("工作区", ["研究工作台", "公告证据", "JEVDB 诊断", "模拟账户", "运行记录"], key="page")
+    page = st.radio(
+        "工作区", ["研究工作台", "公告证据", "JEVDB 诊断", "策略实验", "模拟账户", "运行记录"], key="page"
+    )
     st.divider()
-    st.markdown("**" + ("合成演示数据" if snapshot.kind == "synthetic" else "已导入来源数据") + "**")
+    st.markdown("**" + ("合成演示数据" if snapshot.kind == "synthetic" else "真实历史数据") + "**")
     st.caption(snapshot.description)
     st.caption(
         "判定服务：" + ("演示规则（不代表模型效果）" if config.profile == "fixture" else "本地 Laya + Codex")
@@ -168,10 +186,10 @@ def show_result(result):
                 [
                     {
                         "证券": e["symbol"] + " · " + names.get(e["symbol"], ""),
-                        "回购计划": e["plan_title"],
-                        "进展公告": e["update_title"],
                         "核验状态": e["status"],
                         "可见日期": e["available_at"][:10],
+                        "回购计划": e["plan_title"],
+                        "进展公告": e["update_title"],
                     }
                     for e in result["events"]
                 ]
@@ -220,8 +238,12 @@ if page == "研究工作台":
     )
     c1, c2, c3 = st.columns(3)
     c1.metric("证券池", f"{len(snapshot.companies)} 家")
-    c2.metric("快照范围", f"{snapshot.calendar[0]:%m.%d} — {snapshot.calendar[-1]:%m.%d}")
+    c2.metric("快照范围", f"{snapshot.calendar[0]:%Y.%m.%d} — {snapshot.calendar[-1]:%m.%d}")
     c3.metric("账户回放日", state["day"] if state else "未创建")
+    if snapshot.kind == "source":
+        st.info(snapshot.description)
+        with st.expander("历史数据来源与适用范围"):
+            st.write(snapshot.source_note)
     saved_task = current_result["task"] if current_result else {}
     if current_result:
         st.subheader("研究结果")
@@ -260,7 +282,7 @@ if page == "研究工作台":
             if state
             else date.fromisoformat(saved_task["as_of"])
             if saved_task
-            else snapshot.calendar[min(2, len(snapshot.calendar) - 1)]
+            else default_research_day(snapshot)
         )
         as_of = right.selectbox(
             "历史截止日（当日 15:00）",
@@ -274,6 +296,16 @@ if page == "研究工作台":
         if config.profile == "live":
             st.caption("真实模型研究需要数分钟，页面会显示执行状态；查看已有报告无需再次调用模型。")
         submitted = st.form_submit_button("运行回购研究 →", type="primary")
+    if snapshot.kind == "source":
+        with st.expander("截至研究日的真实行情（未复权）"):
+            price_rows = visible_prices(snapshot, as_of)
+            st.caption(f"仅展示 {as_of} 及之前的行情；撮合读取后续交易日的实际开盘价并应用模拟滑点。")
+            if price_rows:
+                frame = pd.DataFrame(price_rows)
+                st.line_chart(frame, x="日期", y="收盘", color="证券")
+                st.dataframe(frame, hide_index=True, width="stretch")
+            else:
+                st.info("该截止日没有已导入行情。")
     if submitted:
         try:
             task = compile_task(query, symbols, as_of, snapshot)
@@ -580,7 +612,7 @@ elif page == "模拟账户":
             st.write(
                 "佣金双边万三、最低 5 元；卖出印花税万五；过户费双边十万分之一；滑点 5 bp。佣金是模拟假设。所有费用按分四舍五入。"
             )
-            st.json(RULES)
+            st.json(json.loads(state["rules"]))
             st.dataframe(pd.DataFrame(state["cash_events"]))
         st.download_button(
             "导出账户与完整账本",
@@ -588,6 +620,101 @@ elif page == "模拟账户":
             f"account-{account_id[:8]}.json",
             "application/json",
         )
+
+elif page == "策略实验":
+    header(
+        "STRATEGY EXPERIMENT",
+        "用真实行情，检验一条明确规则。",
+        "回购完成信号来自实际研究；成交和费用由同一模拟交易模块逐日计算。",
+    )
+    if snapshot.id != "saic-repurchase-2024" or snapshot.kind != "source":
+        st.info("当前固定实验使用上汽集团 2024 年历史案例，请先在侧栏选择真实历史快照。")
+    else:
+        st.write(
+            "主方案：完成公告核验后收盘提交买入，次日开盘买 100 股；持有 3 个交易日后提交卖出，再于下一交易日开盘成交。另完整报告持有 2、4 日的敏感性结果，以及窗口买入持有和持有现金两种基准。"
+        )
+        st.caption(
+            "固定初始资金 100,000 元，投入约 1.4%；主方案及对照事先固定，不根据表现选最优参数。回放至 2024-06-21，使用该期间的历史成交价格，不把这些价格作为此前的研究证据。"
+        )
+        output = config.runtime / "real-demo/strategies"
+        ready = (
+            current_result
+            and current_result["profile"] == "live"
+            and current_result["status"] == "completed"
+            and any(e["status"] == "已完成" for e in current_result["events"])
+        )
+        if not ready:
+            st.info("先在研究工作台用真实模型研究 2024-06-14，取得带原文的“已完成”证据，才能运行事件策略。")
+        if st.button("运行固定规则与基准对照", disabled=not ready, type="primary"):
+            try:
+                with st.spinner("正在按交易日回放，并核对成交、费用与账本…"):
+                    command = [
+                        sys.executable,
+                        str(ROOT / "scripts/backtest_real_demo.py"),
+                        "--research",
+                        str(config.runtime / "runs" / f"{current_result['id']}.json"),
+                        "--output",
+                        str(output),
+                    ]
+                    process = subprocess.run(
+                        command, cwd=ROOT, capture_output=True, text=True, timeout=180, check=False
+                    )
+                    if process.returncode:
+                        raise ValueError(process.stderr[-3000:] or process.stdout[-3000:])
+                st.success("策略实验完成；结果和独立模拟账本已保存。")
+            except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+                st.error(f"策略实验失败：{exc}。以下已有结果（若存在）不代表这次运行成功。")
+        result_path = output / "results.json"
+        if result_path.exists():
+            try:
+                experiment = json.loads(result_path.read_text(encoding="utf-8"))
+                if experiment["snapshot_sha256"] != snapshot.digest:
+                    raise ValueError("实验绑定了其他数据版本，请重新运行")
+                st.caption(
+                    f"已保存实验 · 执行时间 {experiment['executed_at']} · 研究编号 {experiment['research_id'][:8]}"
+                )
+                st.dataframe(
+                    pd.DataFrame(
+                        [
+                            {
+                                "方案": r["name"],
+                                "净盈亏（元）": r["pnl_fen"] / 100,
+                                "投入资金收益率（%）": round(r["deployed_return"] * 100, 3),
+                                "账户收益率（%）": round(r["account_return"] * 100, 4),
+                                "账户最大回撤（%）": round(r["max_drawdown"] * 100, 4),
+                                "手续费（元）": r["fees_fen"] / 100,
+                            }
+                            for r in experiment["rows"]
+                        ]
+                    ),
+                    hide_index=True,
+                    width="stretch",
+                )
+                curve = [
+                    {
+                        "日期": date.fromisoformat(e["day"]),
+                        "方案": r["name"],
+                        "累计盈亏（元）": (e["total"] - r["initial_cash_fen"]) / 100,
+                    }
+                    for r in experiment["rows"]
+                    for e in r["equity_history"]
+                ]
+                st.line_chart(pd.DataFrame(curve), x="日期", y="累计盈亏（元）", color="方案")
+                st.warning(
+                    "只有一个事后选取的回购事件和 19 个交易日，不能据此证明策略有效。账户回撤较小与仓位仅约 1.4% 有关；窗口买入持有的暴露时长不同，也不能当作因果检验。"
+                )
+                with st.expander("逐笔决策、成交和费用"):
+                    for row in experiment["rows"]:
+                        st.write(row["name"])
+                        st.json({"signal": row["signal"], "decisions": row["trace"], "orders": row["orders"]})
+                st.download_button(
+                    "下载策略实验与完整账本",
+                    result_path.read_text(encoding="utf-8"),
+                    "strategy-experiment.json",
+                    "application/json",
+                )
+            except (OSError, ValueError, KeyError) as exc:
+                st.error(f"无法恢复策略实验：{exc}")
 
 elif page == "运行记录":
     header(

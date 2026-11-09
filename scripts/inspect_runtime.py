@@ -1,16 +1,15 @@
 import subprocess
-from pathlib import Path
 
 import jevdb
+
+from jevstock.models import discover_codex
 
 con = jevdb.connect()
 print("DuckDB", con.sql("SELECT version()").fetchone()[0])
 print("JEVDB native stats:", [d[0] for d in con.execute("SELECT * FROM jevdb_stats()").description])
 con.close()
-binary = Path(
-    "/mnt/c/Users/10649/AppData/Roaming/npm/node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe"
-)
-if binary.exists():
+binary = discover_codex()
+if binary:
     for args in (["--version"], ["login", "status"], ["exec", "--help"]):
         p = subprocess.run([str(binary), *args], capture_output=True, text=True, timeout=20, check=False)
         if args == ["exec", "--help"]:
@@ -23,3 +22,5 @@ if binary.exists():
             print("Codex login:", "ChatGPT" if "ChatGPT" in output else "not verified", "exit", p.returncode)
         else:
             print(p.stdout.strip())
+else:
+    print("Codex CLI not found; add it to PATH or set JEVSTOCK_CODEX_BIN")

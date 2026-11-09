@@ -14,7 +14,7 @@ import httpx
 
 from .data import Announcement, Snapshot, write_snapshot
 
-DOCUMENT_HOSTS = {"www.sse.com.cn", "static.sse.com.cn", "static.cninfo.com.cn"}
+DOCUMENT_HOSTS = {"www.sse.com.cn", "static.sse.com.cn", "static.cninfo.com.cn", "www.saicmotor.com"}
 
 
 def fetch_announcement(url: str, metadata: dict, raw_dir: Path) -> Announcement:
@@ -27,7 +27,7 @@ def fetch_announcement(url: str, metadata: dict, raw_dir: Path) -> Announcement:
         or parsed.hostname not in DOCUMENT_HOSTS
         or not parsed.path.lower().endswith(".pdf")
     ):
-        raise ValueError("仅支持上交所或巨潮资讯 HTTPS PDF 原文")
+        raise ValueError("仅支持上交所、巨潮资讯或已核验的上汽集团官网 HTTPS PDF 原文")
     raw_dir.mkdir(parents=True, exist_ok=True)
     chunks, size = [], 0
     with httpx.stream("GET", url, timeout=45, follow_redirects=False) as response:

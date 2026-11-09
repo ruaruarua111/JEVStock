@@ -1,0 +1,68 @@
+# 开发与复现
+
+所有 Bash 命令均在 WSL / Linux 的项目根目录执行；Windows 用户可以加 `wsl -d Ubuntu-24.04 --exec` 前缀。安装与启动见 [README](../README.md)。迁移目录后请重新创建 `.venv/`，不要搬运含旧解释器路径的虚拟环境。
+
+## 软件检查
+
+```bash
+.venv/bin/python scripts/acceptance_checks.py --output runtime/checks
+.venv/bin/python scripts/review_publication.py
+```
+
+第一条执行 pytest、Ruff 检查及格式检查、`pip check` 和三份 Bash 脚本语法检查，记录命令、输出、JUnit 以及检查前后的源码 SHA256。测试使用测试判定器，并在集成测试中加载真实 JEVDB 扩展；不计作真实模型效果验证。第二条审查 Git 待交付文件中的个人路径、敏感文件、凭据特征、大文件和 Markdown 相对链接，结果保存在 `runtime/publication-review.json`。
+
+2026-11-09 发布整理后的 [软件检查记录](demo/2026-11-09/publication-checks.json)：63 项测试通过，Ruff、依赖和 Bash 语法检查通过，检查期间源码未变化。本次没有重跑真实模型和交易浏览器；演示截图与模型结果仍标注其原执行时间。公开检查副本将本机目录前缀改为相对路径，保留原始记录哈希。
+
+## 浏览器验收
+
+先按 README 启动 `live` 并导入真实数据，再安装 Playwright 浏览器：
+
+```bash
+.venv/bin/python -m pip install playwright==1.64.1
+PLAYWRIGHT_BROWSERS_PATH="$PWD/.cache/ms-playwright" .venv/bin/python -m playwright install chromium
+PLAYWRIGHT_BROWSERS_PATH="$PWD/.cache/ms-playwright" .venv/bin/python scripts/acceptance_browser.py --case saic --output runtime/real-demo/browser-final
+PLAYWRIGHT_BROWSERS_PATH="$PWD/.cache/ms-playwright" .venv/bin/python scripts/verify_strategy_browser.py
+```
+
+脚本访问实际端口，在网页新建研究、查看证据、创建账户、下单、撤单和恢复记录。最后一条使用上一条产生的研究，在网页重新执行策略实验。一次只运行一个模型任务；慢服务按批串行。若 Chromium 缺少共享库，按 Playwright 的依赖提示安装后重试；不要关闭浏览器沙箱。
+
+脚本优先使用项目 `.cache/browser-bin/` 中已存在的独立 Chromium，否则使用 Playwright 的标准浏览器安装位置。失败会保存截图与运行记录。只需要合成流程时，可省略 `--case saic` 并使用 `fixture`；这不验证真实模型。
+
+## 命令行研究、策略和模型对比
+
+```bash
+JEVSTOCK_PROFILE=live .venv/bin/python -m jevstock.cli research
+.venv/bin/python scripts/backtest_real_demo.py --research runtime/real-demo/browser-final/research.json
+.venv/bin/python scripts/acceptance_models.py --repeats 2
+.venv/bin/python scripts/component_inventory.py
+```
+
+CLI 参数见 `python -m jevstock.cli --help`；上述命令均使用项目虚拟环境。模型对比使用 [24 个配对的合成标注集](../data/evaluation/repurchase-labels.json)，对相同语义连接比较仅慢、仅快、全量慢核验以及剪枝后的级联，记录质量、耗时和调用数量。标签由实现者按正文编写，不是独立专家评测，不可据此校准真实公告阈值。
+
+每次新研究建立新 DuckDB 连接，没有应用层推理缓存；JEVDB 在单次查询内复用重复输入。保存报告和网页恢复只是读取历史记录。
+
+## 刷新数据与导出演示
+
+```bash
+.venv/bin/python scripts/prepare_real_demo.py --refresh
+.venv/bin/python scripts/acceptance_checks.py --output runtime/real-demo/checks-final
+.venv/bin/python scripts/export_demo.py --output docs/demo/my-run
+```
+
+刷新会重新请求来源并校验固定公告哈希、两源日线、前收盘和交易日；失败时保留诊断。原始数据位于被忽略的 `data/local/`。
+
+导出脚本需要前述真实浏览器、策略浏览器和软件检查记录均成功，且研究编号一致。它仅复制三张界面截图并生成测量摘要及来源文件哈希，不发布原始行情响应、公告全文、完整账本或本机路径。导出不是重新推理，摘要保留原始执行时间。发布前仍应查看截图，确认它们属于准备公开的演示。
+
+`docs/acceptance/2026-11-03/` 是较早的合成验收档案；部分日志的本机目录前缀已在发布副本中改为相对路径，测量值保持不变。当前真实案例见 [real-demo.md](real-demo.md)，不要将旧档案的源码哈希或提交状态视为当前状态。
+
+## 路径与 GitHub 发布
+
+运行路径由项目文件位置推导，不依赖开发者的磁盘、用户名或项目文件夹名称。文档链接相对于所在文档。外部 CLI 通过 `PATH` 或 `JEVSTOCK_CODEX_BIN` 配置；服务 URL、数据来源 URL、Linux 系统路径不应改成项目相对路径。运行时日志可能包含实际绝对路径，属于本地诊断，不进入 Git。
+
+建议仓库名称 **`jevstock`**，展示名称 **JEVStock · 回购研究台**。GitHub 简介可用：
+
+> Auditable A-share buyback research and paper trading with JEVDB, a fast/slow model cascade, and reproducible historical demos.
+
+上传前运行软件检查和发布审查，查看 `git status` 与 `git diff --check`。提交代码、文档、合成样例和经检查的演示摘要/截图；保留 `.env`、账户凭据、权重、原始公告/行情和运行账本在忽略目录中，不使用 `git add -f`。
+
+本仓库尚未设置自编代码的开源许可证。维护者应在公开发布前决定是否授予开源许可及采用哪种许可证，第三方组件和数据仍受各自条款约束。创建远程仓库、可见性和上传地址由维护者选择。
