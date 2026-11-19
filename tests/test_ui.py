@@ -1,7 +1,10 @@
+from datetime import date
+
 from streamlit.testing.v1 import AppTest
 
 import jevstock.config as config_module
 from jevstock.config import ROOT
+from jevstock.research import ResearchEngine, compile_task
 from jevstock.trading import Ledger
 
 
@@ -50,3 +53,38 @@ def test_research_evidence_and_manual_account_pages(monkeypatch, snapshot, serve
         for page in ["JEVDB 诊断", "运行记录", "研究工作台"]:
             app.sidebar.radio[0].set_value(page).run()
             assert not app.exception
+
+
+def test_diagnostics_compare_current_research_and_clear_stale_scope(monkeypatch, snapshot, server_factory):
+    with server_factory() as config:
+        monkeypatch.setattr(config_module, "settings", lambda: config)
+        monkeypatch.setattr(config_module, "ROOT", config.root)
+        engine = ResearchEngine(config)
+        first_task = compile_task("整理回购进展", ["600100"], date(2026, 10, 14), snapshot)
+        engine.run(snapshot, first_task)
+        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=40).run()
+        app.sidebar.radio[0].set_value("JEVDB 诊断").run()
+        assert app.checkbox[0].value
+        next(b for b in app.button if b.label == "运行四组对照（各重复 2 次）").click().run()
+        assert not app.exception and not app.error
+        report = app.session_state["benchmark"]
+        assert report["symbols"] == ["600100"] and report["as_of"] == "2026-10-14"
+        expected = {("p-a1", "u-a1"), ("p-a1", "u-a1-copy"), ("p-a2", "u-a2")}
+        for row in report["results"]:
+            if row["mode"] in {"full", "cascade"}:
+                assert set(row["pairs_returned"]) == expected
+        assert app.dataframe[0].value["配对结果"].tolist() == ["一致", "一致"]
+        assert any("公告 ID 配对相同" in note.value for note in app.caption)
+
+        app.checkbox[0].uncheck().run()
+        assert not app.dataframe
+        assert any("证券池 600100, 600101, 600102 · 截止 2026-10-15" in note.value for note in app.caption)
+
+        second_task = compile_task("整理回购进展", ["600101"], date(2026, 10, 15), snapshot)
+        app.session_state["result"] = engine.run(snapshot, second_task)
+        app.checkbox[0].check().run()
+        assert not app.dataframe
+        next(b for b in app.button if b.label == "运行四组对照（各重复 2 次）").click().run()
+        assert not app.exception and not app.error
+        report = app.session_state["benchmark"]
+        assert report["symbols"] == ["600101"] and report["as_of"] == "2026-10-15"

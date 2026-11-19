@@ -226,6 +226,67 @@ def show_result(result):
     )
 
 
+def show_benchmark_results(report):
+    comparisons = []
+    differences = []
+    for comparison in report["pruning_comparisons"]:
+        repeat = comparison["repeat"] + 1
+        only_cascade = comparison["only_cascade"]
+        only_pruned = comparison["only_pruned"]
+        if only_cascade is None:
+            outcome = "待完整结果"
+        elif only_cascade or only_pruned:
+            outcome = "有差异"
+        else:
+            outcome = "一致"
+        comparisons.append(
+            {
+                "轮次": repeat,
+                "级联判定对数": comparison["cascade_input_pairs"],
+                "剪枝后判定对数": comparison["pruned_input_pairs"],
+                "配对结果": outcome,
+            }
+        )
+        for side, pairs in (("仅级联返回", only_cascade), ("仅剪枝级联返回", only_pruned)):
+            for plan_id, update_id in pairs or []:
+                differences.append({"轮次": repeat, "差异": side, "方案公告": plan_id, "进展公告": update_id})
+    st.caption("判定对数统计实际判断的公告对数量。“一致”表示同一轮级联与剪枝级联返回的公告 ID 配对相同。")
+    st.dataframe(pd.DataFrame(comparisons), hide_index=True, width="stretch")
+    if differences:
+        with st.expander("查看配对差异", expanded=True):
+            st.dataframe(pd.DataFrame(differences), hide_index=True, width="stretch")
+
+    modes = {"slow": "仅慢系统", "fast": "仅快系统", "cascade": "级联", "full": "剪枝 + 级联"}
+    statuses = {"completed": "完成", "partial": "部分完成", "failed": "失败"}
+    with st.expander("查看四组运行明细"):
+        st.caption("每行是一种配置在一轮中的运行。同样正文的判断可以复用，匹配对数按返回的公告来源配对计数。")
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "轮次": row["repeat"] + 1,
+                        "配置": modes[row["mode"]],
+                        "状态": statuses[row["status"]],
+                        "判定对数": row["native"].get("pairs"),
+                        "匹配对数": len(row["pairs_returned"]),
+                        "耗时（毫秒）": round(row["elapsed_ms"], 1),
+                        "慢系统判定项": row["slow_decisions"],
+                        "错误": row["error"],
+                    }
+                    for row in report["results"]
+                ]
+            ),
+            hide_index=True,
+            width="stretch",
+        )
+    st.download_button(
+        "下载实验原始数据",
+        json.dumps(report, ensure_ascii=False, indent=2),
+        "benchmark.json",
+        "application/json",
+    )
+
+
 if page == "研究工作台":
     header(
         "RESEARCH WORKSPACE",
@@ -414,33 +475,38 @@ elif page == "JEVDB 诊断":
     st.caption(
         "真实模式会调用 Codex 并使用登录账户额度；尚未标定货币单价，不将费用显示为零。默认未校准的 Laya 结果全部交由慢系统核验。"
     )
+    if current_result and st.checkbox("使用本次研究条件", value=True):
+        benchmark_symbols = current_result["task"]["symbols"]
+        benchmark_day = date.fromisoformat(current_result["task"]["as_of"])
+    else:
+        benchmark_symbols = [company.symbol for company in snapshot.companies]
+        benchmark_day = (
+            date.fromisoformat(state["day"])
+            if state
+            else snapshot.calendar[min(3, len(snapshot.calendar) - 1)]
+        )
+    benchmark_scope = {
+        "snapshot": snapshot.digest,
+        "profile": config.profile,
+        "as_of": benchmark_day.isoformat(),
+        "symbols": benchmark_symbols,
+    }
+    st.caption(
+        f"对照范围 · 证券池 {', '.join(benchmark_symbols)} · 截止 {benchmark_day} · 快照 "
+        f"{benchmark_scope['snapshot'][:12]} · 模式 {config.profile}"
+    )
     if st.button("运行四组对照（各重复 2 次）"):
-        with st.spinner("正在执行相同快照和时间边界的实验…"):
-            st.session_state["benchmark"] = benchmark(
-                snapshot, config, date.fromisoformat(state["day"]) if state else snapshot.calendar[3], 2
-            )
-    if st.session_state.get("benchmark"):
-        report = st.session_state["benchmark"]
-        st.caption(f"实验模式：{report['profile']} · 截止 {report['as_of']} · 快照 {report['snapshot'][:12]}")
-        st.dataframe(
-            pd.DataFrame(
-                [
-                    {k: v for k, v in row.items() if k not in {"native", "pairs_returned", "pending"}}
-                    | {"pending_items": len(row.get("pending", []))}
-                    | {
-                        k: row["native"].get(k)
-                        for k in ["pairs", "requests", "cascade_items", "index_candidate_pairs", "cache_hits"]
-                    }
-                    for row in report["results"]
-                ]
-            )
-        )
-        st.download_button(
-            "下载实验原始数据",
-            json.dumps(report, ensure_ascii=False, indent=2),
-            "benchmark.json",
-            "application/json",
-        )
+        st.session_state.pop("benchmark", None)
+        try:
+            with st.spinner("正在执行相同快照、证券池和时间边界的实验…"):
+                st.session_state["benchmark"] = benchmark(
+                    snapshot, config, benchmark_day, symbols=benchmark_symbols
+                )
+        except (ValueError, RuntimeError, OSError) as exc:
+            st.error(f"对照实验无法运行：{exc}")
+    report = st.session_state.get("benchmark")
+    if report and all(report.get(key) == value for key, value in benchmark_scope.items()):
+        show_benchmark_results(report)
 
 elif page == "模拟账户":
     header(
