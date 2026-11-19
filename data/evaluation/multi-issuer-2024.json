@@ -1,0 +1,165 @@
+{
+  "id": "multi-issuer-2024",
+  "calendar_source": "https://www.sse.com.cn/disclosure/dealinstruc/closed/c/c_20231226_5733941.shtml",
+  "calendar_start": "2024-03-01",
+  "closed_weekdays": [
+    "2024-04-04",
+    "2024-04-05",
+    "2024-05-01",
+    "2024-05-02",
+    "2024-05-03",
+    "2024-06-10",
+    "2024-09-16",
+    "2024-09-17"
+  ],
+  "cutoffs": [
+    "2024-09-27",
+    "2024-09-30"
+  ],
+  "companies": [
+    {
+      "symbol": "600104",
+      "name": "上汽集团"
+    },
+    {
+      "symbol": "603259",
+      "name": "药明康德"
+    }
+  ],
+  "documents": [
+    {
+      "id": "saic-plan-20230614",
+      "symbol": "600104",
+      "role": "plan",
+      "published_at": "2023-06-14",
+      "title": "上汽集团第三轮回购方案",
+      "url": "https://www.saicmotor.com/chinese/images/tzzgx/ggb/lsgg/2023nlsgg/2023/6/13/76779DECB9194E24B6244BDF49A458E2.pdf",
+      "pdf_sha256": "cf09dcdf31a698a2e04780ab8c8e509f955fdbbc582ef28c27c9e92f9ba85416",
+      "text_sha256": "3b7e4a04f58608d64810c3f6b080428fe0a76ab28f96fff990fc9c729866c9f9"
+    },
+    {
+      "id": "saic-progress-20240604",
+      "symbol": "600104",
+      "role": "update",
+      "published_at": "2024-06-04",
+      "title": "上汽集团 2024 年 5 月回购进展",
+      "url": "https://www.saicmotor.com/chinese/images/tzzgx/ggb/lsgg/2024nlsgg/2024/6/3/61A9C57E9F614F70BDF3D963007A7367.pdf",
+      "pdf_sha256": "5c25f36893955998f064a1d5aa6af299f43972f8a901d5acf48ebbe09cce0c0a",
+      "text_sha256": "844a49be470079e78e6e4b4b7426ecb5c6d0252773cb0f0f6c9367a651f02fea"
+    },
+    {
+      "id": "saic-completion-20240613",
+      "symbol": "600104",
+      "role": "update",
+      "published_at": "2024-06-13",
+      "title": "上汽集团第三轮回购实施结果",
+      "url": "https://static.cninfo.com.cn/finalpage/2024-06-13/1220337180.PDF",
+      "pdf_sha256": "48cf76adba4910ebdb7d2054f3f15edc52a7da34c4c181ea34a733b66fe12b3c",
+      "text_sha256": "d10ad26237950998263cd5d33ae220347de959fffe23278cf63ecd249a145686"
+    },
+    {
+      "id": "wuxi-second-plan",
+      "symbol": "603259",
+      "role": "plan",
+      "published_at": "2024-03-09",
+      "title": "药明康德 2024 年第二轮回购方案",
+      "url": "https://static.cninfo.com.cn/finalpage/2024-03-09/1219267102.PDF",
+      "pdf_sha256": "f24aa664af2a0cb4859f768d81e09220e53de9add188ca89d096b614c1a7c951",
+      "text_sha256": "0b16f361d39a989f3b858cce11f0909ee9fa74f721b127837872df270b221420",
+      "key": "2024-021",
+      "key_evidence": "公告编号：临 2024-021"
+    },
+    {
+      "id": "wuxi-second-progress",
+      "symbol": "603259",
+      "role": "update",
+      "published_at": "2024-05-07",
+      "title": "药明康德 2024 年第二轮回购进展",
+      "url": "https://static.cninfo.com.cn/finalpage/2024-05-07/1219984429.PDF",
+      "pdf_sha256": "c91558f6f38cee983eaff65818636c8fa20ee82cb8937d9ee13c84b6d519b66f",
+      "text_sha256": "f5cca5ac1aefc0cb9159e92b46f4728b681f24ec521aaaed4db1dd808cff0a70",
+      "key": "2024-021",
+      "key_evidence": "回购报告书》（公告编号：临 2024-021）"
+    },
+    {
+      "id": "wuxi-second-result",
+      "symbol": "603259",
+      "role": "update",
+      "published_at": "2024-05-24",
+      "title": "药明康德 2024 年第二轮回购实施结果",
+      "url": "https://static.cninfo.com.cn/finalpage/2024-05-24/1220144880.PDF",
+      "pdf_sha256": "a196591fe09240ae426f5d8867ba74fcc5eabb8aab54ab4b3a273cb951f09216",
+      "text_sha256": "c89db4bc3257ad7035e4ddb9d7447b11340f74cb9b15fde14472ab7ece072521",
+      "key": "2024-021",
+      "key_evidence": "回购报告书》 （公告编号：临2024-021）"
+    },
+    {
+      "id": "wuxi-third-plan",
+      "symbol": "603259",
+      "role": "plan",
+      "published_at": "2024-09-11",
+      "title": "药明康德 2024 年第三轮回购方案",
+      "url": "https://static.cninfo.com.cn/finalpage/2024-09-11/1221192420.PDF",
+      "pdf_sha256": "a79e692db202c0531f0ea63a060168d52fddd11695bbd32004932729ac10dd40",
+      "text_sha256": "79b2a9a981e876aa747bec20a78fc94ce4d29607a8d1989d8da1109c88ce7d14",
+      "key": "2024-059",
+      "key_evidence": "公告编号：临 2024-059"
+    },
+    {
+      "id": "wuxi-third-progress",
+      "symbol": "603259",
+      "role": "update",
+      "published_at": "2024-09-12",
+      "title": "药明康德 2024 年第三轮首次回购进展",
+      "url": "https://static.cninfo.com.cn/finalpage/2024-09-12/1221203590.PDF",
+      "pdf_sha256": "0c7a203ed55ee8747b91137621712217c47ec2a60ed13899e1790f289ea00e4b",
+      "text_sha256": "a3570cdd20b88b8d021b73f77ac49a9987ea6fd21f84ee36c6e07f1c7758c9ba",
+      "key": "2024-059",
+      "key_evidence": "回购报告书》（公告编号：临 2024-059）"
+    },
+    {
+      "id": "wuxi-third-result",
+      "symbol": "603259",
+      "role": "update",
+      "published_at": "2024-09-28",
+      "title": "药明康德 2024 年第三轮回购实施结果",
+      "url": "https://static.cninfo.com.cn/finalpage/2024-09-28/1221313786.PDF",
+      "pdf_sha256": "f67a9e616dd444d762f49ea3c8e6b851416226423ceb55ace760541bf81ee513",
+      "text_sha256": "efa9e8de0da80cfcbc955a7071f54f4fb994afbf89acbb44caf36fa30718b7f1",
+      "key": "2024-059",
+      "key_evidence": "回购报告书》（公告编号：临 2024-059）"
+    }
+  ],
+  "references": [
+    {
+      "plan_id": "saic-plan-20230614",
+      "update_id": "saic-progress-20240604",
+      "reason": "进展公告回溯 2023 年 6 月的董事会决定与同一份回购报告书，报告该方案截至 2024 年 5 月的累积执行。"
+    },
+    {
+      "plan_id": "saic-plan-20230614",
+      "update_id": "saic-completion-20240613",
+      "reason": "实施结果公告回溯 2023 年 6 月披露的第三轮方案，说明 2024 年 6 月 11 日完成该轮回购。"
+    },
+    {
+      "plan_id": "wuxi-second-plan",
+      "update_id": "wuxi-second-progress",
+      "reason": "5 月进展公告的本次方案经 2024 年 3 月 8 日董事会审议，并指向 2024-021；2 月已完成的首轮作为背景出现。"
+    },
+    {
+      "plan_id": "wuxi-second-plan",
+      "update_id": "wuxi-second-result",
+      "reason": "结果公告明确为第二次回购，指向 3 月披露的 2024-021，并记载 5 月 22 日完成。"
+    },
+    {
+      "plan_id": "wuxi-third-plan",
+      "update_id": "wuxi-third-progress",
+      "reason": "9 月首次实施公告明确为第三次，指向 9 月 11 日披露的 2024-059；公告开头的两次已完成回购属于背景。"
+    },
+    {
+      "plan_id": "wuxi-third-plan",
+      "update_id": "wuxi-third-result",
+      "reason": "结果公告明确为第三次回购，指向 2024-059，并记载 9 月 26 日完成。"
+    }
+  ]
+}

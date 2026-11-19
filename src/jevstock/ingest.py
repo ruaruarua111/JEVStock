@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 from datetime import date, timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -17,10 +18,15 @@ from .data import Announcement, Snapshot, write_snapshot
 DOCUMENT_HOSTS = {"www.sse.com.cn", "static.sse.com.cn", "static.cninfo.com.cn", "www.saicmotor.com"}
 
 
-def fetch_announcement(url: str, metadata: dict, raw_dir: Path) -> Announcement:
+def fetch_announcement(
+    url: str,
+    metadata: dict,
+    raw_dir: Path,
+    *,
+    expected_pdf_sha256: str | None = None,
+    refresh: bool = False,
+) -> Announcement:
     """Download an operator-chosen public PDF. Source documents never become code."""
-    from pypdf import PdfReader
-
     parsed = urlparse(url)
     if (
         parsed.scheme != "https"
@@ -29,19 +35,37 @@ def fetch_announcement(url: str, metadata: dict, raw_dir: Path) -> Announcement:
     ):
         raise ValueError("仅支持上交所、巨潮资讯或已核验的上汽集团官网 HTTPS PDF 原文")
     raw_dir.mkdir(parents=True, exist_ok=True)
-    chunks, size = [], 0
-    with httpx.stream("GET", url, timeout=45, follow_redirects=False) as response:
-        response.raise_for_status()
-        for chunk in response.iter_bytes():
-            size += len(chunk)
-            if size > 25 * 1024 * 1024:
-                raise ValueError("PDF 超过 25 MB，未导入")
-            chunks.append(chunk)
-    raw = b"".join(chunks)
+    max_bytes = 25 * 1024 * 1024
+    if expected_pdf_sha256 and not re.fullmatch(r"[0-9a-f]{64}", expected_pdf_sha256):
+        raise ValueError("PDF SHA256 格式无效")
+    cached = raw_dir / f"{expected_pdf_sha256}.pdf" if expected_pdf_sha256 else None
+    from_cache = cached is not None and cached.is_file() and not refresh
+    if from_cache:
+        with cached.open("rb") as file:
+            raw = file.read(max_bytes + 1)
+    else:
+        chunks, size = [], 0
+        with httpx.stream("GET", url, timeout=45, follow_redirects=False) as response:
+            response.raise_for_status()
+            if response.status_code != 200:
+                raise ValueError("来源未返回完整 PDF")
+            for chunk in response.iter_bytes():
+                size += len(chunk)
+                if size > max_bytes:
+                    raise ValueError("PDF 超过 25 MB，未导入")
+                chunks.append(chunk)
+        raw = b"".join(chunks)
+    if len(raw) > max_bytes:
+        raise ValueError("PDF 超过 25 MB，未导入")
     if not raw.startswith(b"%PDF"):
         raise ValueError("来源未返回 PDF")
     digest = sha256(raw).hexdigest()
-    (raw_dir / f"{digest}.pdf").write_bytes(raw)
+    if expected_pdf_sha256 and digest != expected_pdf_sha256:
+        raise ValueError("公告 PDF 与已核验的 SHA256 不符")
+    from pypdf import PdfReader
+
+    if not from_cache:
+        (raw_dir / f"{digest}.pdf").write_bytes(raw)
     reader = PdfReader(io.BytesIO(raw))
     if len(reader.pages) > 100:
         raise ValueError("公告超过 100 页，请人工整理研究范围")

@@ -111,6 +111,8 @@ def main():
     sub.add_parser("stop")
     sub.add_parser("download-model")
     sub.add_parser("init-demo")
+    evaluation = sub.add_parser("prepare-evaluation", help="准备真实多公司公告和配对标注")
+    evaluation.add_argument("--refresh", action="store_true", help="重新下载与核对已登记的 PDF")
     serve = sub.add_parser("serve")
     serve.add_argument("--profile", choices=["fixture", "live"], default="fixture")
     serve.add_argument("--port", type=int, default=8765)
@@ -160,6 +162,10 @@ def main():
         init_token()
         write_snapshot(demo_snapshot(), ROOT / "data" / "demo" / "snapshot.json")
         print("已生成明确标注为合成数据的演示快照")
+    elif args.command == "prepare-evaluation":
+        from .evaluation_data import prepare_study
+
+        print(json.dumps(prepare_study(ROOT, refresh=args.refresh), ensure_ascii=False, indent=2))
     elif args.command == "serve":
         import uvicorn
 
