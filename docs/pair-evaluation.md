@@ -31,6 +31,32 @@
 
 输出位于 `data/local/evaluation/multi-issuer-2024/`。其中 `snapshot.json` 包含公告，`labels-2024-09-27.json` 和 `labels-2024-09-30.json` 分别绑定同一快照和对应日期，原始 PDF 留在 `raw/`。该目录由 Git 忽略，供评测使用。上汽模拟账户继续使用原有行情快照。
 
+## 展示候选矩阵
+
+从侧栏打开「真实公告评测」或访问 [本机评测页](http://localhost:8501/?view=evaluation)。该页直接运行 JEVDB 的筛选算子，可以用合成测试服务启动界面。评测内容仍来自已核验的真实公告。选择日期后，点击矩阵下的「查看某一对公告」读去留原因和原文编号证据。
+
+| 截至日 | 初始候选 | 按公司筛后 | 按方案编号筛后 | 标注正例 | 误筛正例 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2024-09-27 | 15 | 8 | 5 | 5 | 0 |
+| 2024-09-30 | 18 | 10 | 6 | 6 | 0 |
+
+9 月 30 日一行可讲成三步。三份方案与六份更新形成 18 对候选。证券代码条件排除 8 对不同发行人的候选；方案编号条件再排除 4 对同公司不同轮次的候选。上汽编号缺失的两对在筛选阶段保留，9 月的药明康德更新仍可以查到原文对 2024-059 的引用。
+
+矩阵中的行对应方案，列对应更新。公司与方案编号条件作为两个布尔掩码逐格相乘，误筛正例是原文标注为真、筛选后被排除的格数。这两天的查询用时按 JEVDB 执行 SQL 并取回结果的区间计量。报告还包含每个公告可见时间、配对结论和源文件链接。
+
+也可从命令行复现并导出报告。
+
+```bash
+.venv/bin/python -m jevstock.cli audit-evaluation --as-of 2024-09-27 \
+  --output runtime/multi-issuer-evaluation/screening-2024-09-27.json
+.venv/bin/python -m jevstock.cli audit-evaluation --as-of 2024-09-30 \
+  --output runtime/multi-issuer-evaluation/screening-2024-09-30.json
+```
+
+## 模型评测
+
+本机另用 Laya 独立检查了 9 月 27 日的药明康德子集。JEVDB 送出 6 对，Laya 将 6 对都判为匹配。既有时间校验拦截 2 对在更新之后发表的方案，返回记录仍有 1 对同公司不同轮次的错配，因此标记为部分完成。这个例子可以接在矩阵后讲，说明日期约束和明确的方案编号各自拦住什么。
+
 需要额外跑完整的四种模型方法时，在真实模型服务就绪后使用原有命令。Codex 请求会使用登录账户额度，多候选时运行时间长。
 
 ```bash
@@ -39,3 +65,5 @@ JEVSTOCK_PROFILE=live .venv/bin/python -m jevstock.cli benchmark \
   --labels data/local/evaluation/multi-issuer-2024/labels-2024-09-30.json \
   --as-of 2024-09-30 --repeats 1
 ```
+
+评测页可恢复同一快照、截至日、证券池及标注的模型运行，展示错配、漏配、Codex 批次和耗时。版本间改动可用 `git diff saic-demo-v1..saic-demo-v1.1` 与 `git diff saic-demo-v1.1..saic-demo-v1.2` 查看。

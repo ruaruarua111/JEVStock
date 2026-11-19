@@ -27,6 +27,12 @@ def metrics(actual: set, expected: set) -> dict:
 
 def load_labels(path: Path, snapshot: Snapshot, as_of: date, *, symbols: list[str] | None = None) -> dict:
     labels = json.loads(path.read_text(encoding="utf-8"))
+    return validate_labels(labels, snapshot, as_of, symbols=symbols)
+
+
+def validate_labels(
+    labels: dict, snapshot: Snapshot, as_of: date, *, symbols: list[str] | None = None
+) -> dict:
     if labels["snapshot_sha256"] != snapshot.digest or labels["as_of"] != as_of.isoformat():
         raise ValueError("标注必须绑定同一数据快照与截止日")
     watchlist = [c.symbol for c in snapshot.companies] if symbols is None else symbols
@@ -159,7 +165,7 @@ def benchmark(
 
 
 def latest_benchmark(
-    folder: Path, *, snapshot: str, profile: str, as_of: str, symbols: list[str]
+    folder: Path, *, snapshot: str, profile: str, as_of: str, symbols: list[str], labels: dict | None = None
 ) -> dict | None:
     """Find a saved comparison with all four scope fields and per-round summaries."""
     scope = {"snapshot": snapshot, "profile": profile, "as_of": as_of, "symbols": symbols}
@@ -172,6 +178,7 @@ def latest_benchmark(
         if (
             isinstance(report, dict)
             and all(report.get(field) == value for field, value in scope.items())
+            and (labels is None or report.get("labels") == labels)
             and all(
                 isinstance(report.get(field), list) and report[field]
                 for field in ("results", "pruning_comparisons")

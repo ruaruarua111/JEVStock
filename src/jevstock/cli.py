@@ -113,6 +113,9 @@ def main():
     sub.add_parser("init-demo")
     evaluation = sub.add_parser("prepare-evaluation", help="准备真实多公司公告和配对标注")
     evaluation.add_argument("--refresh", action="store_true", help="重新下载与核对已登记的 PDF")
+    screening = sub.add_parser("audit-evaluation", help="运行真实公告的 JEVDB 筛选评测")
+    screening.add_argument("--as-of", type=date.fromisoformat, help="选择已登记的截至日，默认使用最晚日期")
+    screening.add_argument("--output", type=Path)
     serve = sub.add_parser("serve")
     serve.add_argument("--profile", choices=["fixture", "live"], default="fixture")
     serve.add_argument("--port", type=int, default=8765)
@@ -166,6 +169,19 @@ def main():
         from .evaluation_data import prepare_study
 
         print(json.dumps(prepare_study(ROOT, refresh=args.refresh), ensure_ascii=False, indent=2))
+    elif args.command == "audit-evaluation":
+        from .evaluation_data import build_labels, load_study
+        from .pruning_evaluation import audit_pruning
+
+        manifest, snapshot = load_study(ROOT)
+        as_of = args.as_of or manifest.cutoffs[-1]
+        labels = build_labels(manifest, snapshot, as_of)
+        report = audit_pruning(snapshot, as_of, labels, max_document_chars=settings().max_document_chars)
+        output = json.dumps(report, ensure_ascii=False, indent=2)
+        if args.output:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(output, encoding="utf-8")
+        print(output)
     elif args.command == "serve":
         import uvicorn
 

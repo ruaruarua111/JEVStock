@@ -14,6 +14,7 @@ import streamlit as st
 from jevstock.catalog import default_research_day, snapshot_catalog, visible_prices
 from jevstock.config import ROOT, settings
 from jevstock.data import SHANGHAI, Snapshot, demo_snapshot
+from jevstock.evaluation_page import EVALUATION_PAGE, show_pair_evaluation
 from jevstock.experiments import benchmark, latest_benchmark
 from jevstock.research import ResearchEngine, compile_task, history, latest_workspace_report
 from jevstock.trading import Ledger, TradingError
@@ -43,6 +44,38 @@ h1{letter-spacing:-.04em;font-weight:750!important}
     unsafe_allow_html=True,
 )
 config = settings()
+views = {CASE_PAGE: "saic", EVALUATION_PAGE: "evaluation"}
+requested_view = st.query_params.get("view")
+if "page" not in st.session_state:
+    for name, view in views.items():
+        if view == requested_view:
+            st.session_state["page"] = name
+            break
+with st.sidebar:
+    st.markdown("### ◈ JEVStock")
+    page = st.radio(
+        "工作区",
+        [
+            "研究工作台",
+            CASE_PAGE,
+            EVALUATION_PAGE,
+            "公告证据",
+            "JEVDB 诊断",
+            "策略实验",
+            "模拟账户",
+            "运行记录",
+        ],
+        key="page",
+    )
+    if page in views:
+        st.query_params["view"] = views[page]
+    elif "view" in st.query_params:
+        del st.query_params["view"]
+
+if page == EVALUATION_PAGE:
+    show_pair_evaluation(config)
+    st.stop()
+
 datasets, dataset_errors = snapshot_catalog(ROOT)
 dataset_ids = [s.id for _, s in datasets]
 requested_dataset = st.query_params.get("dataset")
@@ -50,11 +83,8 @@ dataset_index = dataset_ids.index(requested_dataset) if requested_dataset in dat
 if config.profile == "fixture" and not requested_dataset:
     dataset_index = next((i for i, (_, s) in enumerate(datasets) if s.kind == "synthetic"), 0)
 
-if "page" not in st.session_state and st.query_params.get("view") == "saic":
-    st.session_state["page"] = CASE_PAGE
 inference_ready = False
 with st.sidebar:
-    st.markdown("### ◈ JEVStock")
     st.caption("回购事件研究 · 历史模拟账户")
     selected = (
         st.selectbox(
@@ -74,15 +104,6 @@ with st.sidebar:
     for error in dataset_errors:
         st.warning("未载入无效快照：" + error)
     st.caption(f"{snapshot.id}\n\nSHA256 {snapshot.digest[:12]}")
-    page = st.radio(
-        "工作区",
-        ["研究工作台", CASE_PAGE, "公告证据", "JEVDB 诊断", "策略实验", "模拟账户", "运行记录"],
-        key="page",
-    )
-    if page == CASE_PAGE:
-        st.query_params["view"] = "saic"
-    elif "view" in st.query_params:
-        del st.query_params["view"]
     st.divider()
     st.markdown("**" + ("合成演示数据" if snapshot.kind == "synthetic" else "真实历史数据") + "**")
     st.caption(snapshot.description)

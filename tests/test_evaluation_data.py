@@ -1,34 +1,11 @@
 import json
 from datetime import date
-from hashlib import sha256
 
 import pytest
 
 from jevstock import evaluation_data
-from jevstock.config import ROOT
-from jevstock.data import Announcement
 from jevstock.experiments import load_labels
 from jevstock.ingest import fetch_announcement
-
-
-@pytest.fixture
-def prepared_evaluation(tmp_path, monkeypatch):
-    manifest = evaluation_data.read_manifest(ROOT).model_dump(mode="json")
-    documents = {doc["id"]: doc for doc in manifest["documents"]}
-    texts = {doc_id: f"单元测试文本 {doc_id}\n{doc['key_evidence']}" for doc_id, doc in documents.items()}
-    for doc_id, doc in documents.items():
-        doc["text_sha256"] = sha256(texts[doc_id].encode()).hexdigest()
-    spec = tmp_path / "data" / "evaluation" / "multi-issuer-2024.json"
-    spec.parent.mkdir(parents=True)
-    spec.write_text(json.dumps(manifest), encoding="utf-8")
-
-    def extract(url, metadata, _raw_dir, *, expected_pdf_sha256, refresh):
-        doc = documents[metadata["id"]]
-        assert expected_pdf_sha256 == doc["pdf_sha256"] and not refresh
-        return Announcement(**metadata, text=texts[doc["id"]], source_url=url)
-
-    monkeypatch.setattr(evaluation_data, "fetch_announcement", extract)
-    return tmp_path, evaluation_data.prepare_study(tmp_path)
 
 
 def test_real_evaluation_annotation_contract(prepared_evaluation):

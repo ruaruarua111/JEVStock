@@ -31,6 +31,8 @@ STATUS_CONDITIONS = {
 }
 CHOICE_CONDITION = "根据本次披露主体给回购公告分类；忽略其他方案背景。该初筛分类还需要布尔核验。"
 SCORE_CONDITION = "只评价回购公告证据的完整程度，按是否明确方案、进展和金额分级。不是收益预测。"
+COMPANY_KEY_OVERLAP = "jev_keys_overlap(p.company_keys, u.company_keys)"
+PLAN_KEY_OVERLAP = "jev_keys_overlap(p.plan_keys, u.plan_keys)"
 
 
 class ResearchTask(StrictModel):
@@ -73,15 +75,19 @@ def sql_string(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
 
-def native_connection(config: Settings, mode: str, run_id: str | None = None):
+def open_jevdb():
     try:
         import jevdb
     except ImportError as exc:
         raise RuntimeError("需要 WSL/Linux x86_64 中的 jevdb==0.1.0；不回退到 Python 模拟 SQL") from exc
+    return jevdb.connect()
+
+
+def native_connection(config: Settings, mode: str, run_id: str | None = None):
     for endpoint in (config.fast_url, config.slow_url):
         if urlparse(endpoint).hostname not in {"127.0.0.1", "localhost", "::1"}:
             raise ValueError("此原型仅允许本机推理端点")
-    con = jevdb.connect()
+    con = open_jevdb()
     try:
         for kind in ("jev", "openai"):
             con.execute(f"CREATE SECRET local_{kind} (TYPE {kind}, API_KEY {sql_string(config.token)})")
@@ -125,11 +131,7 @@ def _rows(cursor):
 
 
 def semantic_join_sql(pruning: bool) -> str:
-    key = (
-        "AND jev_keys_overlap(p.company_keys, u.company_keys) AND jev_keys_overlap(p.plan_keys, u.plan_keys)"
-        if pruning
-        else ""
-    )
+    key = f"AND {COMPANY_KEY_OVERLAP} AND {PLAN_KEY_OVERLAP}" if pruning else ""
     return f"""
 SELECT p.id AS plan_id, u.id AS update_id, p.symbol,
        p.title AS plan_title, u.title AS update_title, u.available_at,
