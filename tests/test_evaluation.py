@@ -4,7 +4,7 @@ from datetime import date
 import pytest
 
 from jevstock.config import ROOT, Settings
-from jevstock.experiments import benchmark, load_labels, metrics
+from jevstock.experiments import benchmark, latest_benchmark, load_labels, metrics
 from jevstock.research import ResearchEngine
 
 
@@ -56,3 +56,20 @@ def test_benchmark_compares_pair_ids_even_with_equal_match_counts(
             "only_pruned": [("p-a1", "u-a1-copy")] if pruned_status == "completed" else None,
         }
     ]
+
+
+def test_saved_comparison_requires_the_same_snapshot_profile_day_and_securities(tmp_path):
+    scope = {"snapshot": "hash", "profile": "live", "as_of": "2024-06-14", "symbols": ["600104"]}
+    report = scope | {"results": [{"mode": "full"}], "pruning_comparisons": [{"repeat": 0}]}
+    (tmp_path / "benchmark-good.json").write_text(json.dumps(report), encoding="utf-8")
+    (tmp_path / "benchmark-truncated.json").write_text('{"results":', encoding="utf-8")
+    (tmp_path / "benchmark-old.json").write_text(json.dumps(scope | {"results": [{}]}), encoding="utf-8")
+
+    assert latest_benchmark(tmp_path, **scope) == report
+    for field, other in [
+        ("snapshot", "other"),
+        ("profile", "fixture"),
+        ("as_of", "2024-06-07"),
+        ("symbols", ["600100"]),
+    ]:
+        assert latest_benchmark(tmp_path, **(scope | {field: other})) is None

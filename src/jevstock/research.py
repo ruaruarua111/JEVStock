@@ -493,19 +493,32 @@ def latest_workspace_report(
     profile: str,
     account_day: str | None = None,
     run_id: str | None = None,
+    *,
+    task: ResearchTask | None = None,
+    completed_only: bool = False,
 ) -> dict | None:
-    """Restore a completed research report, never an un-enriched benchmark or future account evidence."""
+    """Restore enriched research for the workspace or for a specific task."""
+    statuses = {"completed"} if completed_only else {"completed", "partial"}
+    if run_id and not completed_only:
+        statuses.add("failed")
     for report in history(folder):
         if (
             report["snapshot"].get("sha256") != snapshot.digest
             or report["profile"] != profile
             or report["mode"] != "full"
-            or report["status"]
-            not in ({"completed", "partial", "failed"} if run_id else {"completed", "partial"})
+            or report["status"] not in statuses
             or (run_id and report["id"] != run_id)
             or (account_day and report["task"]["as_of"] > account_day)
         ):
             continue
+        if task:
+            saved_task = report["task"]
+            if (
+                saved_task.get("as_of") != task.as_of.isoformat()
+                or set(saved_task.get("symbols", [])) != set(task.symbols)
+                or saved_task.get("status_filter", "全部") != task.status_filter
+            ):
+                continue
         # Older reports predate the enriched flag; native verification stages
         # distinguish their completed evidence from benchmark-only matches.
         enriched = report.get("enriched")

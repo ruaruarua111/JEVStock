@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import json
 import random
-from datetime import date
+from datetime import date, datetime
 from hashlib import sha256
 from pathlib import Path
 
 from .config import MODEL_REVISION, Settings
-from .data import Snapshot
+from .data import SHANGHAI, Snapshot
 from .research import MATCH_CONDITION, ResearchEngine, compile_task, native_connection, sql_string
 
 
@@ -136,6 +136,7 @@ def benchmark(
             )
     result = {
         "workload": "only the identical repurchase semantic JOIN; display enrichment excluded in ALL modes",
+        "created_at": datetime.now(SHANGHAI).isoformat(timespec="seconds"),
         "snapshot": snapshot.digest,
         "profile": config.profile,
         "as_of": as_of.isoformat(),
@@ -150,10 +151,34 @@ def benchmark(
     }
     folder = config.runtime / "experiments"
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"benchmark-{report['id']}.json").write_text(
-        json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    target = folder / f"benchmark-{report['id']}.json"
+    temporary = target.with_suffix(".tmp")
+    temporary.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(target)
     return result
+
+
+def latest_benchmark(
+    folder: Path, *, snapshot: str, profile: str, as_of: str, symbols: list[str]
+) -> dict | None:
+    """Find a saved comparison with all four scope fields and per-round summaries."""
+    scope = {"snapshot": snapshot, "profile": profile, "as_of": as_of, "symbols": symbols}
+    paths = sorted(folder.glob("benchmark-*.json"), key=lambda path: path.stat().st_mtime, reverse=True)
+    for path in paths:
+        try:
+            report = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if (
+            isinstance(report, dict)
+            and all(report.get(field) == value for field, value in scope.items())
+            and all(
+                isinstance(report.get(field), list) and report[field]
+                for field in ("results", "pruning_comparisons")
+            )
+        ):
+            return report
+    return None
 
 
 def calibrate(observations: list[dict], max_error: float = 0.05) -> dict:

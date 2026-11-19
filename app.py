@@ -14,9 +14,20 @@ import streamlit as st
 from jevstock.catalog import default_research_day, snapshot_catalog, visible_prices
 from jevstock.config import ROOT, settings
 from jevstock.data import SHANGHAI, Snapshot, demo_snapshot
-from jevstock.experiments import benchmark
+from jevstock.experiments import benchmark, latest_benchmark
 from jevstock.research import ResearchEngine, compile_task, history, latest_workspace_report
 from jevstock.trading import Ledger, TradingError
+
+SAIC_SNAPSHOT = "saic-repurchase-2024"
+SAIC_SYMBOL = "600104"
+SAIC_DAYS = (date(2024, 6, 7), date(2024, 6, 14))
+CASE_PAGE = "上汽案例演示"
+BENCHMARK_METHODS = {
+    "slow": "只用复核",
+    "fast": "只用初判",
+    "cascade": "初判后复核",
+    "full": "先筛选公告对，再判断",
+}
 
 st.set_page_config(page_title="JEVStock · 回购研究台", page_icon="◈", layout="wide")
 st.markdown(
@@ -39,6 +50,9 @@ dataset_index = dataset_ids.index(requested_dataset) if requested_dataset in dat
 if config.profile == "fixture" and not requested_dataset:
     dataset_index = next((i for i, (_, s) in enumerate(datasets) if s.kind == "synthetic"), 0)
 
+if "page" not in st.session_state and st.query_params.get("view") == "saic":
+    st.session_state["page"] = CASE_PAGE
+inference_ready = False
 with st.sidebar:
     st.markdown("### ◈ JEVStock")
     st.caption("回购事件研究 · 历史模拟账户")
@@ -61,24 +75,35 @@ with st.sidebar:
         st.warning("未载入无效快照：" + error)
     st.caption(f"{snapshot.id}\n\nSHA256 {snapshot.digest[:12]}")
     page = st.radio(
-        "工作区", ["研究工作台", "公告证据", "JEVDB 诊断", "策略实验", "模拟账户", "运行记录"], key="page"
+        "工作区",
+        ["研究工作台", CASE_PAGE, "公告证据", "JEVDB 诊断", "策略实验", "模拟账户", "运行记录"],
+        key="page",
     )
+    if page == CASE_PAGE:
+        st.query_params["view"] = "saic"
+    elif "view" in st.query_params:
+        del st.query_params["view"]
     st.divider()
     st.markdown("**" + ("合成演示数据" if snapshot.kind == "synthetic" else "真实历史数据") + "**")
     st.caption(snapshot.description)
     st.caption(
-        "判定服务：" + ("演示规则（不代表模型效果）" if config.profile == "fixture" else "本地 Laya + Codex")
+        "公告判断 · " + ("合成测试规则" if config.profile == "fixture" else "本地 Laya 初判 · Codex 联网复核")
     )
     try:
         health = httpx.get(config.fast_url.removesuffix("v1/") + "health", timeout=2, trust_env=False).json()
         if health["profile"] == config.profile:
+            inference_ready = True
             st.success("推理服务已连接")
         else:
             st.warning("服务模式不同，请检查启动配置")
         if health.get("slow_model") and health["profile"] == "live":
-            st.caption(f"慢系统：{health['slow_model']} · {health.get('slow_reasoning_effort', '未报告')}")
+            st.caption(
+                f"Codex 复核 · {health['slow_model']} · {health.get('slow_reasoning_effort', '未报告')}"
+            )
     except (httpx.HTTPError, ValueError, KeyError):
         st.warning("推理服务未连接；请使用启动脚本")
+    if config.profile == "live" and not inference_ready and st.button("重新检查服务"):
+        st.rerun()
 
 ledger = Ledger(config.runtime / "ledger.sqlite", snapshot)
 accounts = ledger.accounts()
@@ -153,6 +178,24 @@ def open_page(name):
     st.session_state["page"] = name
 
 
+def open_case_report(report, page):
+    st.session_state["next_account"] = None
+    st.session_state["result"] = report
+    st.session_state["result_origin"] = "saved"
+    st.query_params["run"] = report["id"]
+    if page == "公告证据" and report["events"]:
+        st.session_state[f"evidence-selection-{report['id']}"] = next(
+            (i for i, event in enumerate(report["events"]) if event["status"] == "已完成"),
+            0,
+        )
+    open_page(page)
+
+
+def start_case_order(report):
+    open_case_report(report, "模拟账户")
+    to_order(SAIC_SYMBOL, report["id"], report["task"]["as_of"])
+
+
 def prepare_order():
     st.session_state["order_nonce"] = uuid.uuid4().hex
     st.session_state.pop("last_order", None)
@@ -161,8 +204,8 @@ def prepare_order():
 
 def show_result(result):
     st.caption(
-        "这份报告的判定模式："
-        + ("演示规则（非真实模型）" if result["profile"] == "fixture" else "真实 Laya + Codex")
+        "这份报告的公告判断 · "
+        + ("合成测试规则" if result["profile"] == "fixture" else "本地 Laya 初判 · Codex 联网复核")
     )
     if result["status"] == "failed":
         st.error("本次研究未完成：" + result.get("error", "未知错误"))
@@ -199,7 +242,7 @@ def show_result(result):
         )
         for warning in result.get("warnings", []):
             if "不一致" in warning:
-                st.warning(warning)
+                st.warning(warning.replace("快系统初筛与 Boolean 核验", "初判与复核"))
         left, right = st.columns(2)
         left.button(
             "查看公告原文与核验差异 →",
@@ -233,6 +276,7 @@ def show_benchmark_results(report):
         repeat = comparison["repeat"] + 1
         only_cascade = comparison["only_cascade"]
         only_pruned = comparison["only_pruned"]
+        before, after = comparison["cascade_input_pairs"], comparison["pruned_input_pairs"]
         if only_cascade is None:
             outcome = "待完整结果"
         elif only_cascade or only_pruned:
@@ -242,21 +286,23 @@ def show_benchmark_results(report):
         comparisons.append(
             {
                 "轮次": repeat,
-                "级联判定对数": comparison["cascade_input_pairs"],
-                "剪枝后判定对数": comparison["pruned_input_pairs"],
+                "筛选前判定对数": before,
+                "筛选后判定对数": after,
+                "少判对数": before - after
+                if only_cascade is not None and before is not None and after is not None
+                else None,
                 "配对结果": outcome,
             }
         )
-        for side, pairs in (("仅级联返回", only_cascade), ("仅剪枝级联返回", only_pruned)):
+        for side, pairs in (("仅筛选前返回", only_cascade), ("仅筛选后返回", only_pruned)):
             for plan_id, update_id in pairs or []:
                 differences.append({"轮次": repeat, "差异": side, "方案公告": plan_id, "进展公告": update_id})
-    st.caption("判定对数统计实际判断的公告对数量。“一致”表示同一轮级联与剪枝级联返回的公告 ID 配对相同。")
+    st.caption("判定对数是实际判断的公告对数量。「一致」表示同一轮筛选前后返回的公告 ID 配对相同。")
     st.dataframe(pd.DataFrame(comparisons), hide_index=True, width="stretch")
     if differences:
         with st.expander("查看配对差异", expanded=True):
             st.dataframe(pd.DataFrame(differences), hide_index=True, width="stretch")
 
-    modes = {"slow": "仅慢系统", "fast": "仅快系统", "cascade": "级联", "full": "剪枝 + 级联"}
     statuses = {"completed": "完成", "partial": "部分完成", "failed": "失败"}
     with st.expander("查看四组运行明细"):
         st.caption("每行是一种配置在一轮中的运行。同样正文的判断可以复用，匹配对数按返回的公告来源配对计数。")
@@ -265,12 +311,12 @@ def show_benchmark_results(report):
                 [
                     {
                         "轮次": row["repeat"] + 1,
-                        "配置": modes[row["mode"]],
+                        "方法": BENCHMARK_METHODS[row["mode"]],
                         "状态": statuses[row["status"]],
                         "判定对数": row["native"].get("pairs"),
                         "匹配对数": len(row["pairs_returned"]),
-                        "耗时（毫秒）": round(row["elapsed_ms"], 1),
-                        "慢系统判定项": row["slow_decisions"],
+                        "耗时（秒）": round(row["elapsed_ms"] / 1000, 2),
+                        "交给复核的判断数": row["slow_decisions"],
                         "错误": row["error"],
                     }
                     for row in report["results"]
@@ -285,6 +331,125 @@ def show_benchmark_results(report):
         "benchmark.json",
         "application/json",
     )
+
+
+def show_saved_benchmark(report):
+    saved_at = report.get("created_at")
+    st.caption("已载入本机保存的对照结果" + (f" · {saved_at[:19]}" if saved_at else ""))
+    show_benchmark_results(report)
+
+
+def run_benchmark_with_progress(day, symbols):
+    repeats = 2
+    total = repeats * len(BENCHMARK_METHODS)
+    completed = 0
+    bar = st.progress(0.0, text=f"0/{total} · 正在运行第一项")
+
+    def advance(row):
+        nonlocal completed
+        completed += 1
+        method = BENCHMARK_METHODS[row["mode"]]
+        bar.progress(
+            completed / total, text=f"{completed}/{total} · 第 {row['repeat'] + 1} 轮 · {method}已结束"
+        )
+
+    return benchmark(snapshot, config, day, repeats=repeats, symbols=symbols, progress=advance)
+
+
+def show_saic_demo():
+    st.title("上汽集团回购案例")
+    st.caption("600104 · 2024 年真实公告与历史行情")
+    if config.profile != "live":
+        st.info("当前是合成测试服务。启动 live 后可以打开上汽真实案例。")
+        return
+    if snapshot.id != SAIC_SNAPSHOT or snapshot.kind != "source":
+        if SAIC_SNAPSHOT in dataset_ids:
+            st.info("从侧栏「数据快照」选择「真实历史 · 上汽集团」。")
+        else:
+            st.info("先运行 scripts/prepare_real_demo.py 导入上汽真实案例，再选择相应的数据快照。")
+        return
+    if not set(SAIC_DAYS).issubset(snapshot.calendar) or SAIC_SYMBOL not in {
+        c.symbol for c in snapshot.companies
+    }:
+        st.warning("这份上汽快照缺少演示所需的证券或日期。请重新导入案例。")
+        return
+    st.subheader("比一比两个截至日")
+    st.caption("6 月 13 日的完成公告只有发布日期，按本案例的规则从 6 月 14 日起可见。")
+    if not inference_ready:
+        st.info("模型服务尚未就绪。已保存的研究、对照结果和模拟委托仍可打开。")
+    reports = {}
+    for day, col in zip(SAIC_DAYS, st.columns(2)):
+        task = compile_task(
+            "整理 600104 的回购计划、进展和完成情况，列出公告证据", [SAIC_SYMBOL], day, snapshot
+        )
+        saved = latest_workspace_report(
+            config.runtime / "runs", snapshot, config.profile, task=task, completed_only=True
+        )
+        reports[day] = saved
+        with col, st.container(border=True):
+            st.subheader(f"截至 {day:%Y-%m-%d}")
+            st.metric("当日可见公告", len(snapshot.visible_documents(day, task.symbols)))
+            if saved:
+                statuses = "、".join(dict.fromkeys(event["status"] for event in saved["events"]))
+                st.success(statuses or "这份研究未找到对应公告")
+                st.caption(f"已保存研究 · {saved['created_at'][:19]} · 编号 {saved['id'][:8]}")
+                st.button(
+                    "查看公告原文",
+                    key=f"saic-evidence-{day}",
+                    on_click=open_case_report,
+                    args=(saved, "公告证据"),
+                )
+            else:
+                st.info("还没有这个日期的完整研究记录。")
+            if st.button(
+                "重新核验" if saved else "运行研究",
+                key=f"saic-run-{day}",
+                disabled=not inference_ready,
+            ):
+                try:
+                    with st.spinner("正在读取可见公告并核验，Codex 处理可能需要数分钟。"):
+                        result = ResearchEngine(config).run(snapshot, task)
+                    if result["status"] == "completed":
+                        st.rerun()
+                    if result["status"] == "partial":
+                        st.warning("本次研究仍有证据待核验。可在运行记录查看详情。")
+                    else:
+                        st.error(f"本次研究未完成。{result.get('error', '')}")
+                except (ValueError, RuntimeError, OSError) as exc:
+                    st.error(f"本次研究未完成。{exc}")
+
+    last_day = SAIC_DAYS[-1]
+    final_report = reports[last_day]
+    st.subheader("筛选公告前后，结果有没有变化")
+    st.caption(f"对照范围 · {SAIC_SYMBOL} · 截至 {last_day} · 快照 {snapshot.digest[:12]}")
+    saved_comparison = latest_benchmark(
+        config.runtime / "experiments",
+        snapshot=snapshot.digest,
+        profile=config.profile,
+        as_of=last_day.isoformat(),
+        symbols=[SAIC_SYMBOL],
+    )
+    if saved_comparison:
+        show_saved_benchmark(saved_comparison)
+    else:
+        st.info("完成 6 月 14 日研究后，到诊断页运行四组对照。")
+    if final_report:
+        st.button("打开四组对照", on_click=open_case_report, args=(final_report, "JEVDB 诊断"))
+
+    st.subheader("用历史行情回放一次模拟买卖")
+    st.write("从 6 月 14 日提交买入。推进到 6 月 17 日后，在「订单与成交」查看成交价和费用。")
+    with st.expander("查看模拟步骤"):
+        st.markdown(
+            "1. 创建 6 月 14 日的账户，买入 100 股，限价 15.00 元。\n"
+            "2. 推进到 6 月 17 日，看成交及「持仓与可卖数量」。买入当天可卖股数为 0。\n"
+            "3. 推进到 6 月 18 日，提交卖出 100 股、限价 14.00 元。推进到 6 月 19 日，看成交和期末现金。"
+        )
+    if final_report and any(event["status"] == "已完成" for event in final_report["events"]):
+        trade, strategy = st.columns(2)
+        trade.button("开始上汽模拟委托", type="primary", on_click=start_case_order, args=(final_report,))
+        strategy.button("打开固定规则实验", on_click=open_case_report, args=(final_report, "策略实验"))
+    else:
+        st.info("6 月 14 日的研究核验出完成公告后，可从这里进入模拟委托和策略实验。")
 
 
 if page == "研究工作台":
@@ -383,6 +548,8 @@ if page == "研究工作台":
             st.rerun()
         except (ValueError, RuntimeError, OSError) as exc:
             st.error(str(exc))
+elif page == CASE_PAGE:
+    show_saic_demo()
 elif page == "公告证据":
     header(
         "EVIDENCE EXPLORER",
@@ -399,6 +566,7 @@ elif page == "公告证据":
             format_func=lambda i: (
                 f"{events[i]['symbol']} · {events[i]['plan_id']} → {events[i]['update_id']} · {events[i]['status']}"
             ),
+            key=f"evidence-selection-{current_result['id']}",
         )
         event = events[index]
         st.caption(
@@ -411,15 +579,13 @@ elif page == "公告证据":
             f"{event['evidence_score']:.2f}" if event["evidence_score"] is not None else "未评分",
         )
         c.metric("可见时间", event["available_at"][:10])
-        st.caption(f"快系统初筛：{event['display_label']}。分数衡量文本证据完整度，不代表收益或上涨概率。")
+        st.caption(f"初判结果：{event['display_label']}。分数衡量文本证据完整度。")
         if (
             event["status"] != "待核验"
             and event["display_label"]
             and event["display_label"] != event["status"]
         ):
-            st.warning(
-                f"快系统初筛与 Boolean 核验不一致。当前核验状态为“{event['status']}”，请结合原文复核。"
-            )
+            st.warning(f"初判与复核的状态不同。当前核验状态为“{event['status']}”，下方可查看原文。")
         for column, evidence in zip(st.columns(2), event["evidence"]):
             with column, st.container(border=True):
                 st.subheader("回购计划" if evidence == event["evidence"][0] else "进展公告")
@@ -442,20 +608,17 @@ elif page == "公告证据":
             st.dataframe(pd.DataFrame(current_result["pending"]))
 
 elif page == "JEVDB 诊断":
-    header(
-        "SEMANTIC QUERY LAB",
-        "查看 JEVDB 实际做了多少工作。",
-        "原生 SQL、查询计划和计数器来自真实扩展。演示判定器只用于复现流程，不代表 Laya 或 Codex 的效果。",
-    )
-    if current_result and current_result["queries"]:
+    st.title("公告配对对照")
+    st.caption("比较同一份数据上，各种方法判断了多少对公告、找到了哪些配对、各用了多久。")
+    if current_result and current_result["queries"] and current_result["queries"][0]["stats"]:
         stats = current_result["queries"][0]["stats"][0]
         cols = st.columns(4)
         for column, (label, key) in zip(
             cols,
             [
-                ("判定输入对", "pairs"),
-                ("快系统请求批次", "requests"),
-                ("慢系统判定项", "cascade_items"),
+                ("实际判断的公告对", "pairs"),
+                ("初判请求批次", "requests"),
+                ("交给复核的判断数", "cascade_items"),
                 ("查询内复用", "cache_hits"),
             ],
         ):
@@ -468,13 +631,20 @@ elif page == "JEVDB 诊断":
     else:
         st.info("完成研究后，这里会显示实际查询计划与计数。")
     st.divider()
-    st.subheader("四组相同任务的对照实验")
-    st.write(
-        "Codex 单阶段 / Laya 单阶段 / 原生级联 / 必要条件剪枝 + 原生级联。比较同一语义连接，不包含展示分类步骤。"
-    )
-    st.caption(
-        "真实模式会调用 Codex 并使用登录账户额度；尚未标定货币单价，不将费用显示为零。默认未校准的 Laya 结果全部交由慢系统核验。"
-    )
+    st.subheader("四种方法找同一组公告")
+    st.caption("对照只判断「进展公告对应哪份方案」。公告目前处于什么状态，可到公告证据页核对。")
+    with st.expander("四种方法怎么判断"):
+        if config.profile == "live":
+            st.write("本地 Laya 做初判，Codex 联网复核。默认配置把级联中的每项布尔初判交给 Codex。")
+        else:
+            st.write("初判和复核都使用合成测试规则，便于演练操作。")
+        for mode, meaning in [
+            ("slow", "每对公告直接交给复核。"),
+            ("fast", "每对公告由初判给出答案。"),
+            ("cascade", "根据项目阈值决定哪些初判需要复核。"),
+            ("full", "先用证券和已知方案编号筛选候选公告对，再初判和复核。"),
+        ]:
+            st.write(f"**{BENCHMARK_METHODS[mode]}** · {meaning}")
     if current_result and st.checkbox("使用本次研究条件", value=True):
         benchmark_symbols = current_result["task"]["symbols"]
         benchmark_day = date.fromisoformat(current_result["task"]["as_of"])
@@ -495,18 +665,19 @@ elif page == "JEVDB 诊断":
         f"对照范围 · 证券池 {', '.join(benchmark_symbols)} · 截止 {benchmark_day} · 快照 "
         f"{benchmark_scope['snapshot'][:12]} · 模式 {config.profile}"
     )
-    if st.button("运行四组对照（各重复 2 次）"):
-        st.session_state.pop("benchmark", None)
+    if config.profile == "live":
+        st.caption("运行会消耗 Codex 账户额度。每种方法结束后更新进度。")
+    if st.button("运行四组对照（各重复 2 次）", disabled=not inference_ready):
         try:
-            with st.spinner("正在执行相同快照、证券池和时间边界的实验…"):
-                st.session_state["benchmark"] = benchmark(
-                    snapshot, config, benchmark_day, symbols=benchmark_symbols
-                )
+            report = run_benchmark_with_progress(benchmark_day, benchmark_symbols)
         except (ValueError, RuntimeError, OSError) as exc:
             st.error(f"对照实验无法运行：{exc}")
-    report = st.session_state.get("benchmark")
-    if report and all(report.get(key) == value for key, value in benchmark_scope.items()):
-        show_benchmark_results(report)
+        else:
+            show_benchmark_results(report)
+    else:
+        saved = latest_benchmark(config.runtime / "experiments", **benchmark_scope)
+        if saved:
+            show_saved_benchmark(saved)
 
 elif page == "模拟账户":
     header(
@@ -514,9 +685,17 @@ elif page == "模拟账户":
         "让每笔模拟委托，都有清楚的去向。",
         "日频回放：收盘后提交限价委托，下一交易日按开盘价与滑点撮合。模型不会自动下单。",
     )
+    context = st.session_state.get("research_context")
+    if context and context["snapshot_sha256"] != snapshot.digest:
+        context = None
+    default_start = min(2, len(snapshot.calendar) - 1)
+    if context:
+        evidence_date = date.fromisoformat(context["as_of"])
+        if evidence_date in snapshot.calendar:
+            default_start = snapshot.calendar.index(evidence_date)
     with st.expander("创建独立模拟账户", expanded=not bool(state)), st.form("new_account"):
         name = st.text_input("账户名称", "回购研究练习")
-        start = st.selectbox("开始日期", snapshot.calendar, index=min(2, len(snapshot.calendar) - 1))
+        start = st.selectbox("开始日期", snapshot.calendar, index=default_start)
         if st.form_submit_button("创建账户 · 初始 100,000 元"):
             try:
                 st.session_state["next_account"] = ledger.create_account(name, start)
@@ -541,7 +720,6 @@ elif page == "模拟账户":
         with left:
             nonce = st.session_state.setdefault("order_nonce", uuid.uuid4().hex)
             st.caption("当前委托草稿：" + nonce[:12])
-            context = st.session_state.get("research_context")
             if context:
                 st.info(f"来自研究 {context['run_id'][:8]}，研究时点 {context['as_of']}")
             future_context = bool(context and context["as_of"] > state["day"])
@@ -693,7 +871,7 @@ elif page == "策略实验":
         "用真实行情，检验一条明确规则。",
         "回购完成信号来自实际研究；成交和费用由同一模拟交易模块逐日计算。",
     )
-    if snapshot.id != "saic-repurchase-2024" or snapshot.kind != "source":
+    if snapshot.id != SAIC_SNAPSHOT or snapshot.kind != "source":
         st.info("当前固定实验使用上汽集团 2024 年历史案例，请先在侧栏选择真实历史快照。")
     else:
         st.write(
