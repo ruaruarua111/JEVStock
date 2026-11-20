@@ -102,7 +102,9 @@ def test_replay_view_recomputes_when_the_date_changes(source_snapshot, monkeypat
     assert app.title[0].value == "回购事件回放"
     assert app.metric[0].value == "进行中"
     assert all("回购实施结果" not in labels for labels in app.selectbox[-1].options)
+    assert not any("观察日对比" in element.value for element in app.markdown)
     app.selectbox[1].set_value(DAYS[-1]).run()
     assert not app.exception and not app.error
     assert app.metric[0].value == "已完成"
     assert "回购实施结果" in app.selectbox[-1].options
+    assert any("2024-09-27 进行中 → 2024-09-30 已完成" in element.value for element in app.markdown)

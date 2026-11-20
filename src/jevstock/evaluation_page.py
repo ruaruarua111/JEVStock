@@ -14,20 +14,20 @@ from .pruning_evaluation import audit_pruning
 
 EVALUATION_PAGE = "真实公告评测"
 CELL_COLORS = {
-    "保留正例": ("#e4f2eb", "#15563c"),
-    "不同公司": ("#eff2f6", "#394b64"),
-    "不同编号": ("#ffefda", "#704818"),
-    "留待模型判断": ("#e8effa", "#204975"),
-    "误筛正例": ("#fae0e1", "#861e25"),
+    "正确配对 · 保留": ("#e4f2eb", "#15563c"),
+    "排除 · 公司不同": ("#eff2f6", "#394b64"),
+    "排除 · 编号不同": ("#ffefda", "#704818"),
+    "保留 · 待判断": ("#e8effa", "#204975"),
+    "正确配对 · 误筛": ("#fae0e1", "#861e25"),
 }
 
 
 def describe_pair(pair):
     if pair["retained"]:
-        return "保留正例" if pair["truth"] else "留待模型判断"
+        return "正确配对 · 保留" if pair["truth"] else "保留 · 待判断"
     if pair["truth"]:
-        return "误筛正例"
-    return "不同公司" if pair["removed_by"] == "company" else "不同编号"
+        return "正确配对 · 误筛"
+    return "排除 · 公司不同" if pair["removed_by"] == "company" else "排除 · 编号不同"
 
 
 def cell_style(value):
@@ -36,7 +36,6 @@ def cell_style(value):
 
 
 def show_model_comparison(config, report, labels):
-    st.subheader("带标注的模型运行记录")
     experiment = latest_benchmark(
         config.runtime / "experiments",
         snapshot=report["snapshot_sha256"],
@@ -80,7 +79,7 @@ def show_pair_evaluation(config: Settings):
         st.error(f"本机评测数据校验失败。{exc}")
         return
     companies = {company.symbol: company.name for company in snapshot.companies}
-    st.caption(f"{' · '.join(companies.values())} · 真实公开公告")
+    st.caption("检查先筛选公告，能减少多少候选，会不会排除原文已核对的正确配对。")
     as_of = st.selectbox("截至日（上海 15:00）", manifest.cutoffs, index=len(manifest.cutoffs) - 1)
     try:
         labels = build_labels(manifest, snapshot, as_of)
@@ -91,18 +90,18 @@ def show_pair_evaluation(config: Settings):
     counts = result["counts"]
     for column, label, key in zip(
         st.columns(4),
-        ("候选公告对", "按公司筛后", "按方案编号筛后", "误筛正例"),
+        ("全部候选对", "留下同公司", "再按方案编号筛选", "误筛的正确配对"),
         ("initial", "after_company", "after_plan_key", "positive_removed"),
     ):
         column.metric(label, counts[key])
-    st.caption(
-        f"原文确认的配对 {counts['labelled_positive']} 对 · 仍保留的负例 {counts['negative_retained']} 对"
-        f" · JEVDB 筛选查询 {result['sql_elapsed_ms']:.3f} ms · 快照 {snapshot.digest[:12]}"
-    )
-    st.subheader("逐对看筛选结果")
-    st.caption(
-        "行是回购方案，列是后续公告。编号没有明确证据时保留该候选。保留下来的配对可以继续交给模型判断。"
-    )
+    if counts["positive_removed"]:
+        st.warning(f"筛选丢掉了 {counts['positive_removed']} 个已核对的正确配对。")
+    elif counts["labelled_positive"]:
+        st.success(
+            f"排除了 {counts['initial'] - counts['after_plan_key']} 对候选，保留了全部 {counts['labelled_positive']} 对正确配对。"
+        )
+    st.subheader("筛选结果矩阵")
+    st.caption("每格是一份方案与一份后续公告的组合。用下方的公告选择框查看原文依据。")
     docs = {doc["id"]: doc for doc in result["documents"]}
 
     def short_title(doc):
@@ -122,39 +121,58 @@ def show_pair_evaluation(config: Settings):
         height=(len(plans) + 1) * 35 + 2,
         column_config={
             "_index": st.column_config.Column(width=140),
-            **{column: st.column_config.Column(width=100) for column in matrix},
+            **{column: st.column_config.Column(width=123) for column in matrix},
         },
     )
-    pairs = result["pairs"]
-    example = next((i for i, pair in enumerate(pairs) if pair["removed_by"] == "plan_key"), 0)
-    selected = st.selectbox(
-        "查看某一对公告",
-        range(len(pairs)),
-        index=example,
-        format_func=lambda i: (
-            f"{docs[pairs[i]['plan_id']]['title']} → {docs[pairs[i]['update_id']]['title']}"
-        ),
-    )
-    pair = pairs[selected]
-    reason = pair["reason"]
-    for plan in plans:
-        reason = reason.replace(plan["id"], plan["title"])
-    st.write(f"**{describe_pair(pair)}** · {reason}")
-    for col, title, doc in zip(
-        st.columns(2), ("方案原文", "更新原文"), (docs[pair["plan_id"]], docs[pair["update_id"]])
-    ):
-        with col:
-            st.link_button(title, doc["source_url"])
-            st.caption(f"披露 {doc['published_at']} · 可见 {doc['available_at'][:10]}")
-            st.write(doc["key_evidence"] or "未确认可直接使用的方案编号")
-    with st.expander("查看筛选公式与 SQL"):
+    if updates:
+        st.subheader("同一份公告，对照不同轮次")
+        options = [doc["id"] for doc in updates]
+        example = next(
+            (pair["update_id"] for pair in result["pairs"] if pair["removed_by"] == "plan_key"), options[0]
+        )
+        selected = st.selectbox(
+            "选择要核对的更新公告",
+            options,
+            index=options.index(example),
+            format_func=lambda doc_id: docs[doc_id]["title"],
+        )
+        update = docs[selected]
+        st.link_button("打开这份更新公告 PDF", update["source_url"])
+        st.write(update["key_evidence"] or "这份公告缺少明确编号，无法靠编号排除方案。")
+        same_company = [
+            pair
+            for pair in result["pairs"]
+            if pair["update_id"] == selected and docs[pair["plan_id"]]["symbol"] == update["symbol"]
+        ]
+        if not same_company:
+            st.info("截至当日，资料里没有这家公司的可见方案。")
+        else:
+            columns = st.columns(2) if len(same_company) > 1 else [st.container()]
+            for index, pair in enumerate(same_company):
+                plan = docs[pair["plan_id"]]
+                with columns[index % len(columns)], st.container(border=True):
+                    st.markdown(f"**{describe_pair(pair)}**")
+                    st.write(plan["title"])
+                    st.caption(plan["key_evidence"] or "方案编号未核对")
+                    st.link_button("打开方案 PDF", plan["source_url"])
+
+    with st.expander("V1.1、V1.2、V1.3 各做了什么"):
+        st.markdown(
+            "- **V1.1 · 准备真实样本**　从原文核对正确配对，给后续评测一个答案。\n"
+            "- **V1.2 · 检查筛选有没有漏掉正确配对**　查看本页的数量和矩阵。\n"
+            "- **V1.3 · 从正文找方案，按日回放**　到回购事件回放查看原文和状态变化。"
+        )
+        st.link_button("打开回购事件回放", "?view=replay")
+    with st.expander("筛选查询与报告下载"):
+        st.caption(f"JEVDB 查询 {result['sql_elapsed_ms']:.3f} ms · 快照 {snapshot.digest[:12]}")
         st.latex(r"M=A\odot C\odot K,\qquad \mathrm{miss}=\sum_{i,j}Y_{ij}(1-M_{ij})")
         st.caption("A 是候选矩阵，C 和 K 分别是公司和方案编号的保留条件，Y 是按原文核对的标注。")
         st.code(result["sql"], language="sql")
-    st.download_button(
-        "下载本次筛选报告",
-        json.dumps(result, ensure_ascii=False, indent=2),
-        f"pruning-{as_of.isoformat()}.json",
-        "application/json",
-    )
-    show_model_comparison(config, result, labels)
+        st.download_button(
+            "下载本次筛选报告",
+            json.dumps(result, ensure_ascii=False, indent=2),
+            f"pruning-{as_of.isoformat()}.json",
+            "application/json",
+        )
+    with st.expander("已保存的真实模型对照"):
+        show_model_comparison(config, result, labels)

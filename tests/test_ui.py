@@ -20,8 +20,8 @@ def test_research_evidence_and_manual_account_pages(monkeypatch, snapshot, serve
         monkeypatch.setattr(config_module, "ROOT", config.root)
         app = AppTest.from_file(str(app_path), default_timeout=40).run()
         assert not app.exception
-        assert app.title[0].value == "把回购公告，整理成可核验的事件。"
-        next(b for b in app.button if b.label == "运行回购研究 →").click().run()
+        assert app.title[0].value == "研究工作台"
+        next(b for b in app.button if b.label == "运行回购研究").click().run()
         assert not app.exception
         assert app.session_state["result"]["status"] == "completed"
         saved_id = app.session_state["result"]["id"]
@@ -31,10 +31,10 @@ def test_research_evidence_and_manual_account_pages(monkeypatch, snapshot, serve
         assert app.session_state["result"]["id"] == saved_id
         assert any("已载入本地保存" in info.value for info in app.info)
         assert "核验状态" in app.dataframe[0].value.columns
-        assert any(button.label == "查看公告原文与核验差异 →" for button in app.button)
+        assert any(button.label == "查看公告证据" for button in app.button)
         app.sidebar.radio[0].set_value("公告证据").run()
         assert not app.exception
-        next(b for b in app.button if b.label == "带入模拟委托 →").click().run()
+        next(b for b in app.button if b.label == "用这份证据开始模拟").click().run()
         assert not app.exception
         assert app.sidebar.radio[0].value == "模拟账户"
         next(b for b in app.button if b.label == "创建账户 · 初始 100,000 元").click().run()
@@ -53,8 +53,9 @@ def test_research_evidence_and_manual_account_pages(monkeypatch, snapshot, serve
         assert len(ledger.state(account)["orders"]) == 2
         next(b for b in app.button if b.label == "撤销所选委托").click().run()
         assert ledger.state(account)["orders"][0]["state"] == "cancelled"
-        next(b for b in app.button if b.label == "推进到下一交易日 →").click().run()
+        app.button(key="advance-day").click().run()
         assert not app.exception and not app.error
+        assert any("成交" in item.value for item in app.success)
         for page in ["JEVDB 诊断", "运行记录", "研究工作台"]:
             app.sidebar.radio[0].set_value(page).run()
             assert not app.exception
@@ -66,7 +67,7 @@ def test_diagnostics_compare_current_research_and_clear_stale_scope(monkeypatch,
         monkeypatch.setattr(config_module, "ROOT", config.root)
         engine = ResearchEngine(config)
         first_task = compile_task("整理回购进展", ["600100"], date(2026, 10, 14), snapshot)
-        engine.run(snapshot, first_task)
+        first_report = engine.run(snapshot, first_task)
         app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=40).run()
         app.sidebar.radio[0].set_value("JEVDB 诊断").run()
         assert app.checkbox[0].value
@@ -110,6 +111,14 @@ def test_diagnostics_compare_current_research_and_clear_stale_scope(monkeypatch,
             symbols=["600101"],
         )
         assert report["symbols"] == ["600101"] and report["as_of"] == "2026-10-15"
+        app.sidebar.radio[0].set_value("运行记录").run()
+        archive = next(s for s in app.selectbox if s.label == "选择历史报告")
+        index = next(i for i, option in enumerate(archive.options) if first_report["id"][:8] in option)
+        archive.set_value(index).run()
+        next(b for b in app.button if b.label == "查看公告证据").click().run()
+        assert not app.exception
+        assert app.sidebar.radio[0].value == "公告证据"
+        assert app.session_state["result"]["id"] == first_report["id"]
 
 
 def test_saic_demo_restores_two_reports_and_opens_replay_when_model_is_offline(monkeypatch, tmp_path):
@@ -172,7 +181,7 @@ def test_saic_demo_restores_two_reports_and_opens_replay_when_model_is_offline(m
     assert not app.exception
     assert app.title[0].value == "上汽集团回购案例"
     assert [m.value for m in app.metric] == ["2", "3"]
-    assert [s.value for s in app.success] == ["进行中", "进行中、已完成"]
+    assert [s.value for s in app.success] == ["进行中", "已完成"]
     assert all(app.button(key=f"saic-run-{day}").disabled for day in ["2024-06-07", "2024-06-14"])
 
     app.button(key="saic-evidence-2024-06-07").click().run()
@@ -190,3 +199,10 @@ def test_saic_demo_restores_two_reports_and_opens_replay_when_model_is_offline(m
     assert app.query_params["run"] == "b" * 32
     assert app.sidebar.radio[0].value == "模拟账户"
     assert next(s for s in app.selectbox if s.label == "开始日期").value == date(2024, 6, 14)
+    next(b for b in app.button if b.label.startswith("创建账户")).click().run()
+    assert app.button(key="advance-day").label == "推进到 2024-06-17"
+    next(b for b in app.button if b.label.startswith("填入示例买单")).click().run()
+    assert next(t for t in app.text_input if t.label == "限价（元）").value == "15.00"
+    assert not Ledger(config.runtime / "ledger.sqlite", source).state(app.session_state["selected_account"])[
+        "orders"
+    ]
