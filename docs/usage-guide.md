@@ -4,6 +4,47 @@ JEVStock 面向研究上市公司回购的个人研究者和课程演示者。�
 
 课程题目二要求给出可演示的「用户需求 → 工具调用 → 结果展示」，说明组件、数据和权限，并交付可运行原型、源码和运行说明。包含交易时还要交代现金与持仓、订单有效性、成交价、手续费与滑点。可以用上汽案例走完这条链，用真实公告评测解释公司和方案编号怎样减少候选，再用模拟买卖展示费用与 T+1。组件的输入、输出和权限见[组件审查](components.md)和仓库的 [Skills](../skills)，交易假设见[模拟市场规则](market-rules.md)。
 
+## 开始运行
+
+### 先用合成样本
+
+在 Ubuntu 24.04 的项目根目录运行原有启动命令。[开发环境说明](development.md)
+
+```bash
+bash scripts/bootstrap.sh
+bash scripts/start.sh fixture
+```
+
+在 Windows PowerShell 中可用下面的方式启动同一套服务。
+
+```powershell
+wsl.exe -d Ubuntu-24.04 --exec bash scripts/bootstrap.sh
+.\run-wsl.ps1 fixture
+```
+
+启动后打开 [研究工作台](http://localhost:8501/?view=research)，在左栏 **研究资料** 选 **合成测试样本**。已有依赖的环境可直接执行启动命令。若之前手动安装的 Streamlit 或 Altair 版本过旧，先执行上面的 `bootstrap.sh` 安装锁定版本。
+
+### 查看真实案例或运行模型
+
+以前导入过的公告、日线和本地研究报告可以直接打开。首次准备上汽资料时，在 **Ubuntu 的项目根目录** 执行下列命令。`prepare_real_demo.py` 默认准备上汽集团。
+
+```bash
+.venv/bin/python -m pip install pypdf==6.1.3
+.venv/bin/python scripts/prepare_real_demo.py
+```
+
+需要其他案例时，按演示所需执行对应命令。
+
+| 要演示的内容 | 准备命令 |
+| --- | --- |
+| 药明康德第二轮的行情与模拟买卖 | `.venv/bin/python scripts/prepare_real_demo.py --case wuxi-second` |
+| 上汽与药明的配对评测、药明第三轮回放 | `.venv/bin/python -m jevstock.cli prepare-evaluation` |
+| 海尔智家的公告回放与配对评测 | `.venv/bin/python -m jevstock.cli prepare-evaluation --study haier-2025-2026` |
+
+导入后打开 [案例演示](http://localhost:8501/?view=cases)，或到 **运行记录** 载入已有报告。要发起新的真实模型研究，按 README 准备模型和 Codex 登录，然后用 `bash scripts/start.sh live` 启动。Windows PowerShell 对应命令为 `.\run-wsl.ps1 live`。[真实模型启动步骤](../README.md#快速开始)
+
+案例账本和策略结果保存在 `runtime/cases/`，独立模拟账户保存在 `runtime/ledger.sqlite`。药明康德第二轮的行情来源和校验值在 `data/local/raw/wuxi-second-provenance.json`。
+
 ## 顶部栏和工作区
 
 五个工作区固定在 JEVStock 标识下方。研究工作台、模拟账户和运行记录在工作区下方选资料。案例演示和真实公告评测在正文选择案例或评测公告组。要重新检查服务，展开左下 **推理服务详情 → 刷新连接**。
@@ -196,21 +237,12 @@ flowchart LR
 
 **图 15　按日期找回旧报告。** 搜索框过滤当前资料的记录，选中后可读证据或恢复研究条件。
 
-## 开始运行
+### 已导入药明康德，为什么还没有报告
 
-准备好 WSL 的 Ubuntu-24.04 后，在项目根目录打开 PowerShell。首行安装项目依赖，后面准备课堂数据并启动。[原仓库的开发环境说明](development.md)
+导入资料后，可以用公告和行情做案例演示。**运行记录** 显示在当前资料上完成并保存的研究报告。用 `fixture` 打开真实资料时，**运行回购研究** 会置灰，页面仍可恢复已有报告。
 
-```powershell
-wsl.exe -d Ubuntu-24.04 --exec bash scripts/bootstrap.sh
-wsl.exe -d Ubuntu-24.04 --exec .venv/bin/python -m pip install pypdf==6.1.3
-wsl.exe -d Ubuntu-24.04 --exec .venv/bin/python -m jevstock.cli prepare-evaluation
-wsl.exe -d Ubuntu-24.04 --exec .venv/bin/python -m jevstock.cli prepare-evaluation --study haier-2025-2026
-wsl.exe -d Ubuntu-24.04 --exec .venv/bin/python scripts/prepare_real_demo.py
-wsl.exe -d Ubuntu-24.04 --exec .venv/bin/python scripts/prepare_real_demo.py --case wuxi-second
-.\run-wsl.ps1 fixture
-```
-
-打开 [案例演示](http://localhost:8501/?view=cases)。已导入的资料可以复用。首次克隆后运行记录可能为空。要生成自己的真实报告，按 [README 的 live 启动步骤](../README.md#快速开始)准备模型并重启，再按第 1 节执行。第二轮行情来源与哈希在 `data/local/raw/wuxi-second-provenance.json`，案例的练习账本与规则结果在 `runtime/cases/`，独立模拟账户在 `runtime/ledger.sqlite`。
+- **看已导入的案例**。选 **案例演示 → 药明康德第二轮**，观察日选 **2024-05-27**。可以查看完成公告，再切到 **模拟买卖** 或 **策略对照**。
+- **生成一份研究报告**。按[开始运行](#开始运行)中的说明启动 `live`，确认推理服务已连接。进入 **研究工作台**，选 **药明康德 · 真实历史**、**603259** 和 **2024-05-27**，点 **运行回购研究**。执行后在 **运行记录** 选择同一份研究资料，即可找回保存的报告。
 
 ## 从首次 clone 到当前界面
 
@@ -234,37 +266,4 @@ wsl.exe -d Ubuntu-24.04 --exec .venv/bin/python scripts/prepare_real_demo.py --c
 - **功能**。恢复上汽 6 月 7 日与 6 月 14 日的真实报告，使用真实日线走完模拟买卖与策略对照。修复推进日期时可能切换账户的问题。两组真实公告分别演示如何排除错配、如何保留待核验候选。新执行的四组配对对照使用合成样本。
 - **验收**。82 项软件测试通过。浏览器核对了英文图表、三种外观、报告恢复、案例买卖、配对对照和多账户下单。推进、卖出和刷新后均能恢复正在操作的账户。
 
-改动入口见 [工作区与报告路由](../app.py)、[界面翻译](../src/jevstock/i18n.py)、[顶栏与服务状态](../src/jevstock/workspace.py)、[独立账户](../src/jevstock/account_page.py)、[账户曲线与订单表](../src/jevstock/paper_view.py)、[案例](../src/jevstock/case_page.py)、[评测](../src/jevstock/evaluation_page.py) 和 [界面样式](../src/jevstock/presentation.py)。用 `git diff --stat 81a0caa..HEAD` 对照首版，或用 `git diff --stat bc37cec..HEAD` 看这次图表与指南的改动。
-
-## 推送与 PR
-
-1. 本地验收后，在项目根目录查看分支和文件范围，再推送当前开发分支。已核对当前登录账号有原仓库写权限，可以直接推送该分支。
-
-   ```powershell
-   git status --short --branch
-   git diff --stat origin/main...dev/course-improvements
-   git push -u origin dev/course-improvements
-   ```
-
-2. 打开 [GitHub 比较页面](https://github.com/ruaruarua111/JEVStock/compare/main...dev/course-improvements?expand=1)，确认目标分支 `base` 为 `main`，来源分支 `compare` 为 `dev/course-improvements`。在 **Files changed** 核对最终差异，填写下方标题和说明，然后点 **Create pull request**。[GitHub 创建 PR](https://docs.github.com/en/pull-requests/how-tos/create-pull-requests/creating-a-pull-request)
-3. 发出后在 **Reviewers** 选择维护者，把链接发给组员，请大家按指南复现。需要给其他组员增加仓库权限时，请仓库所有者在 **Settings → Collaborators** 发出邀请。[GitHub 邀请协作者](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/repository-access-and-collaboration/inviting-collaborators-to-a-personal-repository)
-
-### 可复制的 PR 说明
-
-**标题**　`完善回购研究台的真实案例、配对评测和模拟交易演示`
-
-```markdown
-## 做了什么
-
-- 把案例、研究、模拟账户、公告评测和运行记录放到固定入口，方便按公司和日期查看证据。
-- 增加药明康德与海尔智家的案例和真实公告配对评测。可回放不同轮次，并看到哪些公告对被筛掉、哪些需要读原文核验。
-- 完善模拟买卖、订单与持仓查看，修复推进时偶尔跳到其他账户的问题，提供五种交易规则对照。
-- 补齐中英文图表和悬停提示，支持深色、浅色和跟随系统。
-
-## 怎么验收
-
-- 对照上汽 6 月 7 日和 6 月 14 日的报告，核对进行中和已完成的公告。
-- 用上汽日线做一买一卖，核对次日才可卖与扣费后 −3.74 元的结果。
-- 用公告矩阵核对上汽与药明组 18 → 10 → 6 的筛选结果，再切换海尔查看保留待核验的公告对。
-- 操作步骤、预期结果和截图见 [使用指南](https://github.com/ruaruarua111/JEVStock/blob/dev/course-improvements/docs/usage-guide.md)。
-```
+主要改动对应[工作区与报告路由](../app.py)、[界面翻译](../src/jevstock/i18n.py)、[顶栏与服务状态](../src/jevstock/workspace.py)、[独立账户](../src/jevstock/account_page.py)、[账户曲线与订单表](../src/jevstock/paper_view.py)、[案例演示](../src/jevstock/case_page.py)和[公告配对评测](../src/jevstock/evaluation_page.py)。
