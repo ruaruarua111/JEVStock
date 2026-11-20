@@ -17,6 +17,7 @@ from .config import Settings
 from .data import SHANGHAI, Snapshot, load_snapshot
 from .i18n import app_url, localized_key, tr
 from .paper_view import ADVANCE_LABEL, show_account_chart, show_order_table, trading_day_axis
+from .presentation import show_section_intro
 from .replay_page import show_repurchase_replay
 from .research import compile_task, latest_workspace_report
 from .strategies import compare_rules, completion_signal
@@ -28,6 +29,20 @@ STEPS = {
     "replay": ("公告回放", "Filing replay"),
     "trade": ("模拟买卖", "Guided trades"),
     "rules": ("策略对照", "Strategy comparison"),
+}
+STEP_DESCRIPTIONS = {
+    "replay": (
+        "按观察日查看当时已披露的公告，核对本轮回购进度和原文。",
+        "See which filings were available on the replay date and check the buyback status against the source text.",
+    ),
+    "trade": (
+        "用案例的历史行情演练一买一卖，查看可卖数量、成交和费用。",
+        "Use the case's historical prices to practice a buy and a sell and check settlement, fills and fees.",
+    ),
+    "rules": (
+        "在同一段历史行情中比较五种规则的交易、扣费后盈亏和权益走势。",
+        "Compare trades, net results and equity across five rules using the same historical prices.",
+    ),
 }
 CASE_TITLES_EN = {
     "saic": "SAIC Motor · Third buyback",
@@ -99,11 +114,10 @@ def show_cases(config: Settings, *, default_case: str = "saic", default_step: st
                 if step_key not in st.session_state:
                     st.session_state[step_key] = requested_step if requested_step in STEPS else "replay"
                 step = st.segmented_control(
-                    tr("案例内操作", "Case actions"),
+                    tr("案例内容", "Case view"),
                     list(STEPS),
                     format_func=lambda key: tr(*STEPS[key]),
                     key=step_key,
-                    label_visibility="collapsed",
                     required=True,
                     width="stretch",
                     wrap=False,
@@ -121,10 +135,10 @@ def show_cases(config: Settings, *, default_case: str = "saic", default_step: st
             </script><!-- {slug}/{as_of}/{step} -->""",
             unsafe_allow_javascript=True,
         )
-    st.caption(
-        f"{case.symbol} · "
-        + tr(case.purpose, "Verified daily prices" if case.trade else "Replay filings and source evidence")
+    description = (
+        tr(*STEP_DESCRIPTIONS[step]) if case.trade else tr(case.purpose, STEP_DESCRIPTIONS["replay"][1])
     )
+    show_section_intro(tr(*STEPS[step]), f"{case.symbol} · {description}")
     preferences[slug] = (as_of.isoformat(), step)
     st.query_params.update(case=slug, on=as_of.isoformat(), step=step)
     if (not same_case or step != "trade") and "demo" in st.query_params:

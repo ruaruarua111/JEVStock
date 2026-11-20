@@ -7,6 +7,7 @@ import re
 import time
 import uuid
 from collections import defaultdict
+from collections.abc import Iterator
 from datetime import date, datetime
 from datetime import time as daytime
 from pathlib import Path
@@ -537,22 +538,33 @@ class ResearchEngine:
         return rows
 
 
-def history(folder: Path) -> list[dict]:
-    if not folder.exists():
-        return []
-    reports = []
+def _read_report(path: Path) -> dict | None:
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        # A partially written run must not prevent opening the workspace.
+        return None
+    if isinstance(report, dict) and {"id", "task", "snapshot", "profile", "mode", "status"} <= report.keys():
+        return report
+    return None
+
+
+def _recent_reports(folder: Path, run_id: str | None = None) -> Iterator[dict]:
+    preferred = None
+    if run_id and re.fullmatch(r"[0-9a-f]{32}", run_id):
+        preferred = folder / f"{run_id}.json"
+        report = _read_report(preferred)
+        if report and report["id"] == run_id:
+            yield report
+        else:
+            preferred = None
     for path in sorted(folder.glob("*.json"), key=lambda x: x.stat().st_mtime, reverse=True):
-        try:
-            report = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            # A partially written run must not prevent opening the workspace.
-            continue
-        if (
-            isinstance(report, dict)
-            and {"id", "task", "snapshot", "profile", "mode", "status"} <= report.keys()
-        ):
-            reports.append(report)
-    return reports
+        if path != preferred and (report := _read_report(path)) is not None:
+            yield report
+
+
+def history(folder: Path) -> list[dict]:
+    return list(_recent_reports(folder))
 
 
 def latest_workspace_report(
@@ -569,9 +581,10 @@ def latest_workspace_report(
     statuses = {"completed"} if completed_only else {"completed", "partial"}
     if run_id and not completed_only:
         statuses.add("failed")
-    for report in history(folder):
+    snapshot_digest = snapshot.digest
+    for report in _recent_reports(folder, run_id):
         if (
-            report["snapshot"].get("sha256") != snapshot.digest
+            report["snapshot"].get("sha256") != snapshot_digest
             or report["profile"] != profile
             or report["mode"] != "full"
             or report["status"] not in statuses

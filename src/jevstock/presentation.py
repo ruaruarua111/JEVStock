@@ -30,17 +30,30 @@ APP_STYLE = """
     background: light-dark(#17479f, #a6c5ff);
     border-color: transparent;
 }
-[data-testid="stSidebar"] [data-testid="stVerticalBlock"]:has(> [data-testid="stLayoutWrapper"] > .st-key-sidebar-footer) {
-    min-height: calc(100dvh - 5rem);
+[data-testid="stSidebarContent"] {
+    display: flex; flex-direction: column; overflow: hidden;
 }
-[data-testid="stSidebar"] [data-testid="stLayoutWrapper"]:has(> .st-key-sidebar-footer) {
-    margin-top: auto;
+[data-testid="stSidebarHeader"] { flex-shrink: 0; }
+[data-testid="stSidebarUserContent"] {
+    display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding-bottom: 1rem;
+}
+[data-testid="stSidebarUserContent"] > div:has(> [data-testid="stVerticalBlock"]) {
+    display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;
+}
+[data-testid="stSidebarUserContent"] > div > [data-testid="stVerticalBlock"] {
+    flex: 1 1 auto; min-height: 0;
+}
+[data-testid="stSidebarUserContent"] [data-testid="stLayoutWrapper"]:has(> .st-key-sidebar-controls) {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain;
+    scrollbar-width: thin; padding-bottom: .25rem;
+}
+[data-testid="stSidebarUserContent"] [data-testid="stLayoutWrapper"]:has(> :is(.st-key-sidebar-brand, .st-key-sidebar-footer)) {
+    flex-shrink: 0;
 }
 .jev-brand { display: flex; align-items: center; gap: .55rem; font-size: 1.18rem; font-weight: 680; }
 .jev-brand .jev-icon { color: white; background: #27528f; }
 .st-key-service-status { border-top: 1px solid var(--jev-edge); padding-top: .6rem; }
-.st-key-service-status [data-testid="stExpander"] details { border: 0; }
-.st-key-service-status [data-testid="stExpander"] summary { padding-inline: 0; }
+.st-key-service-status [data-testid="stPopoverButton"] { justify-content: space-between; padding-inline: 0; }
 .st-key-sidebar-source :is([data-testid="stWidgetLabel"], summary, [data-testid="stCaptionContainer"]) {
     min-width: 0; overflow-wrap: anywhere;
 }
@@ -80,38 +93,41 @@ APP_STYLE = """
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--jev-accent) 28%, var(--jev-edge));
     font-weight: 650;
 }
-.st-key-research-navigation {
-    border-bottom: 1px solid var(--jev-edge); padding: .5rem 0;
-    background: light-dark(#f6f7fa, #101115);
-}
-.st-key-research-navigation button { min-height: 2.5rem; padding-inline: .82rem; }
-.st-key-research-navigation button[kind="secondary"] { background: var(--jev-panel); }
-.st-key-research-navigation button[kind="secondary"]:hover { background: var(--jev-soft); }
-[data-testid="stApp"] .st-key-research-navigation button[kind="primary"]:not(:disabled) {
-    background: color-mix(in srgb, var(--jev-accent) 10%, var(--jev-panel));
-    color: var(--jev-accent);
-    border-color: color-mix(in srgb, var(--jev-accent) 52%, var(--jev-edge));
-}
 [data-testid="stMain"] [data-testid="stLayoutWrapper"]:has(> :is(.st-key-case-controls, .st-key-research-navigation)) {
     position: sticky; top: 3.75rem; z-index: 12; background: light-dark(#f6f7fa, #101115);
 }
-[data-testid="stMain"]:has(.st-key-research-navigation) { scroll-padding-top: 7.5rem; }
-[data-testid="stMain"]:has(.st-key-case-controls) { scroll-padding-top: 12rem; }
+[data-testid="stMain"]:has(.st-key-research-navigation) { scroll-padding-top: 10.5rem; }
+[data-testid="stMain"]:has(.st-key-case-controls) { scroll-padding-top: 13rem; }
+@supports (container-type: scroll-state) {
+    /* The case toolbar shrinks at the sticky threshold. Scroll anchoring
+       otherwise offsets that shrink and pulls a slow scroll back across it. */
+    [data-testid="stMain"]:has(.st-key-case-controls) { overflow-anchor: none; }
+}
 [data-testid="stLayoutWrapper"]:has(> .st-key-case-controls) {
     container-name: case-navigation; container-type: scroll-state;
 }
 .st-key-case-filters [data-testid="stColumn"] { min-width: 0; }
-.st-key-case-actions [data-testid="stButtonGroup"] button {
+:is(.st-key-case-actions, .st-key-research-navigation) [data-testid="stButtonGroup"] button {
     flex: 1 1 0; min-width: 0; min-height: 3rem; padding: .36rem .5rem;
     justify-content: center; font-weight: 650; text-align: center; touch-action: manipulation;
 }
-.st-key-case-actions [data-testid="stButtonGroup"] button p { white-space: normal; line-height: 1.25; }
-.st-key-case-actions [data-testid="stButtonGroup"] button:focus-visible {
+:is(.st-key-case-actions, .st-key-research-navigation) [data-testid="stButtonGroup"] button p {
+    white-space: normal; overflow-wrap: anywhere; line-height: 1.25;
+}
+:is(.st-key-case-actions, .st-key-research-navigation) [data-testid="stButtonGroup"]
+    button:is([aria-checked="true"], [aria-pressed="true"]) {
+    background: color-mix(in srgb, var(--jev-accent) 12%, var(--jev-panel)); color: var(--jev-accent);
+}
+:is(.st-key-case-actions, .st-key-research-navigation) [data-testid="stButtonGroup"] button:focus-visible {
     outline: 2px solid var(--jev-accent); outline-offset: -2px;
 }
+.st-key-section-intro { gap: .35rem; }
+.st-key-section-intro [data-testid="stHeading"] [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
+.st-key-section-intro :is(h2, h3) { font-size: 1.34rem; margin: 0; padding: 0; line-height: 1.4; }
+.st-key-section-intro [data-testid="stCaptionContainer"] { color: var(--jev-muted); }
 @container case-navigation scroll-state(stuck: top) {
     .st-key-case-controls { padding: .52rem .62rem; gap: .38rem; border-radius: .76rem; }
-    .st-key-case-controls .st-key-case-filters [data-testid="stWidgetLabel"] {
+    .st-key-case-controls [data-testid="stWidgetLabel"] {
         position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%);
     }
     .st-key-case-controls .st-key-case-actions [data-testid="stButtonGroup"] button { min-height: 2.75rem; }
@@ -141,7 +157,7 @@ APP_STYLE = """
 .jev-account-dock-links a:hover { background: var(--jev-soft); }
 .jev-account-dock-links a:focus-visible { outline: 2px solid var(--jev-accent); outline-offset: -2px; }
 :is(.st-key-manual-account, .st-key-account-clock, .st-key-paper-chart,
-    .st-key-order-entry, .st-key-case-controls, .st-key-case-summary, .st-key-case-stage,
+    .st-key-order-entry, .st-key-case-controls, .st-key-research-navigation, .st-key-case-summary, .st-key-case-stage,
     .st-key-case-settlement, .st-key-case-orders, .st-key-replay-overview,
     .st-key-sidebar-source, .st-key-account-positions, .st-key-account-orders, .st-key-research-controls,
     .st-key-research-result, .st-key-saved-research, .st-key-evaluation-controls,
@@ -242,15 +258,27 @@ APP_STYLE = """
     border-color: var(--jev-edge);
 }
 .st-key-settlement-result [data-testid="stMetricValue"] { font-size: 1.85rem; }
-.jev-document { max-width: 78ch; margin-inline: auto; padding: .75rem 0; line-height: 1.82; font-size: 1rem; }
-.jev-document p { margin: 0 0 .9em; white-space: pre-wrap; overflow-wrap: anywhere; }
-.jev-document h4 { font-size: 1rem; margin: 1.3rem 0 .48rem; font-weight: 680; line-height: 1.5; }
+.jev-document {
+    max-width: 46rem; margin-inline: auto; padding: clamp(.85rem, 2vw, 1.55rem);
+    border: 1px solid var(--jev-edge); border-radius: .78rem; background: var(--jev-panel);
+    line-height: 1.8; font-size: .95rem;
+}
+.jev-document p {
+    margin: 0 0 .75em; white-space: pre-line; overflow-wrap: anywhere; line-height: inherit;
+}
+.jev-document p:last-child { margin-bottom: 0; }
+.jev-document h4 {
+    font-size: 1rem; margin: 1.35rem 0 .5rem; padding: 0 0 0 .65rem;
+    border-left: 2px solid var(--jev-accent); font-weight: 680; line-height: 1.5;
+}
 .jev-document h4:first-child { margin-top: 0; }
+.jev-document .jev-document-point { padding-inline-start: .65rem; }
 .jev-evidence-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
 .jev-evidence-item { background: var(--jev-soft); border: 1px solid var(--jev-edge);
     border-radius: .78rem; padding: .8rem .95rem; }
 .jev-evidence-item h4 { margin: 0 0 .45rem; font-size: .93rem; font-weight: 680; }
-.jev-evidence-item blockquote { margin: .42rem 0; line-height: 1.72; white-space: pre-wrap;
+.jev-evidence-item blockquote { margin: .42rem 0; line-height: 1.72; white-space: pre-line;
+    padding-inline-start: .6rem; border-inline-start: 2px solid var(--jev-edge);
     overflow-wrap: anywhere; }
 .jev-evidence-item p { margin: .35rem 0 0; font-size: .82rem; color: var(--jev-muted); }
 .jev-quote {
@@ -278,7 +306,7 @@ APP_STYLE = """
     .block-container { padding-top: 4.1rem; }
     .st-key-case-filters [data-testid="stHorizontalBlock"] { flex-wrap: nowrap; gap: .4rem; }
     .st-key-case-filters [data-testid="stColumn"] { flex-shrink: 1; }
-    .st-key-case-actions [data-testid="stButtonGroup"] button { font-size: .81rem; }
+    :is(.st-key-case-actions, .st-key-research-navigation) [data-testid="stButtonGroup"] button { font-size: .81rem; }
     .st-key-account-dock { grid-template-columns: minmax(0, 1fr); gap: .2rem; padding: .35rem .5rem; }
     .jev-account-dock-links { justify-content: flex-start; gap: 0 .38rem; font-size: .75rem; }
     :is(.st-key-paper-panels,.st-key-evidence-pair) { flex-direction: column; }
@@ -292,7 +320,16 @@ APP_STYLE = """
 """
 
 _ANNOUNCEMENT_HEADING = r"(?:[一二三四五六七八九十]+[、．.]|重要内容提示[：:])"
-_ANNOUNCEMENT_BREAK = re.compile(rf"\n[ \t\u3000]*\n+|\n(?=[ \t\u3000]*{_ANNOUNCEMENT_HEADING})")
+_ANNOUNCEMENT_POINT = r"(?:[●•□√]|[（(][一二三四五六七八九十\d]+[）)]|\d{1,2}、)"
+_ANNOUNCEMENT_BREAK = re.compile(
+    rf"\n[ \t\u3000]*\n+|\n(?=[ \t\u3000]*(?:{_ANNOUNCEMENT_HEADING}|{_ANNOUNCEMENT_POINT}))"
+)
+
+
+def show_section_intro(title: str, description: str):
+    with st.container(gap=None, key="section-intro"):
+        st.subheader(title)
+        st.caption(description)
 
 
 def show_quote(text: str):
@@ -301,12 +338,14 @@ def show_quote(text: str):
 
 def show_document_text(text: str):
     blocks = []
-    for part in _ANNOUNCEMENT_BREAK.split(text.strip()):
+    for part in _ANNOUNCEMENT_BREAK.split(text.strip().replace("\r\n", "\n")):
         heading, _, body = part.strip().partition("\n")
         if re.match(_ANNOUNCEMENT_HEADING, heading):
             blocks.append(f"<h4>{escape(heading)}</h4>")
             if body.strip():
                 blocks.append(f"<p>{escape(body.strip())}</p>")
-        elif part.strip():
+        elif re.match(_ANNOUNCEMENT_POINT, heading):
+            blocks.append(f'<p class="jev-document-point">{escape(part.strip())}</p>')
+        elif heading:
             blocks.append(f"<p>{escape(part.strip())}</p>")
     st.html('<article class="jev-document">' + "".join(blocks) + "</article>")

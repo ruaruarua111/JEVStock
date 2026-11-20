@@ -37,7 +37,7 @@ def show_service(config: Settings) -> bool:
             st.badge(tr("服务模式不匹配", "Mode mismatch"), color="orange")
         else:
             st.badge(tr("推理服务未连接", "Inference offline"), color="orange")
-        with st.expander(tr("推理服务详情", "Inference details")):
+        with st.popover(tr("推理服务详情", "Inference details"), type="tertiary", width="stretch"):
             st.caption(
                 "Laya + Codex"
                 if config.profile == "live"

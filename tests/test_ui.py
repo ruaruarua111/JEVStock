@@ -150,7 +150,8 @@ def test_diagnostics_compare_current_research_and_clear_stale_scope(monkeypatch,
         next(b for b in app.button if b.label == "查看公告证据").click().run()
         assert not app.exception
         assert app.sidebar.radio[0].value == "研究工作台"
-        assert app.title[0].value == "公告证据"
+        assert app.title[0].value == "研究工作台"
+        assert app.subheader[0].value == "公告证据"
         assert app.session_state["result"]["id"] == first_report["id"]
 
 
@@ -202,10 +203,11 @@ def test_language_switch_keeps_filters_and_research_route(monkeypatch, snapshot,
         assert app.selectbox(key=cutoff.key).value == day
         assert app.text_area[0].value == question
         assert app.sidebar.radio(key="workspace-control-en").value == "研究工作台"
-        app.button(key="research-nav-evidence").click().run()
-        assert app.title[0].value == "Filing Evidence"
-        app.button(key="research-nav-diagnostics").click().run()
-        assert app.title[0].value == "Pairing Benchmark"
+        section = "research-section-en"
+        app.segmented_control(key=section).set_value("公告证据").run()
+        assert app.subheader[0].value == "Filing Evidence"
+        app.segmented_control(key=section).set_value("JEVDB 诊断").run()
+        assert app.subheader[0].value == "Pairing Benchmark"
         assert not app.button(key="run-benchmark").disabled
         assert app.sidebar.selectbox(key="source-selection-en").value == snapshot.id
 

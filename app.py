@@ -17,7 +17,7 @@ from jevstock.evaluation_page import EVALUATION_PAGE, show_pair_evaluation
 from jevstock.experiments import benchmark, latest_benchmark
 from jevstock.i18n import app_url, event_label, localized_key, tr
 from jevstock.paper_view import trading_day_axis
-from jevstock.presentation import APP_STYLE, show_document_text
+from jevstock.presentation import APP_STYLE, show_document_text, show_section_intro
 from jevstock.research import ResearchEngine, compile_task, history, latest_workspace_report
 from jevstock.trading import Ledger
 from jevstock.workspace import show_service, show_snapshot_details, show_topbar
@@ -91,31 +91,35 @@ if "workspace" not in st.session_state:
 page = st.session_state["page"]
 st.query_params["view"] = views[page]
 with st.sidebar:
-    st.html(
-        '<div class="jev-brand" translate="no"><span class="jev-icon" aria-hidden="true">◈</span>JEVStock</div>'
-    )
-    with st.container(key="sidebar-navigation", gap="small"):
-        nav_key = localized_key("workspace-control")
-        current_workspace = st.session_state["workspace"]
-        if st.session_state.get(nav_key) != current_workspace:
-            st.session_state[nav_key] = current_workspace
-        st.radio(
-            tr("工作区", "Workspaces"),
-            workspaces,
-            index=None,
-            key=nav_key,
-            on_change=switch_workspace,
-            args=(nav_key,),
-            format_func=page_labels.__getitem__,
+    with st.container(key="sidebar-brand"):
+        st.html(
+            '<div class="jev-brand" translate="no"><span class="jev-icon" aria-hidden="true">◈</span>JEVStock</div>'
         )
-    source_area = (
-        st.container(border=True, key="sidebar-source") if page not in {CASE_PAGE, EVALUATION_PAGE} else None
-    )
+    with st.container(key="sidebar-controls"):
+        with st.container(key="sidebar-navigation", gap="small"):
+            nav_key = localized_key("workspace-control")
+            current_workspace = st.session_state["workspace"]
+            if st.session_state.get(nav_key) != current_workspace:
+                st.session_state[nav_key] = current_workspace
+            st.radio(
+                tr("工作区", "Workspaces"),
+                workspaces,
+                index=None,
+                key=nav_key,
+                on_change=switch_workspace,
+                args=(nav_key,),
+                format_func=page_labels.__getitem__,
+            )
+        source_area = (
+            st.container(border=True, key="sidebar-source")
+            if page not in {CASE_PAGE, EVALUATION_PAGE}
+            else None
+        )
     service_area = st.container(key="sidebar-footer")
 
 with service_area:
     inference_ready = show_service(config)
-show_topbar(page_labels[page], views[page])
+show_topbar(page_labels["研究工作台" if page in research_pages else page], views[page])
 
 if page == CASE_PAGE:
     clear_query("dataset", "account", "run", "as_of", "order_symbol", "study")
@@ -314,17 +318,27 @@ def header(title, subtitle):
     st.caption(subtitle)
 
 
+def select_research_section(key):
+    open_page(st.session_state[key])
+
+
 def show_research_nav():
-    labels = (tr("研究条件", "Research setup"), page_labels["公告证据"], page_labels["JEVDB 诊断"])
-    with st.container(horizontal=True, gap="small", key="research-navigation"):
-        for target, label in zip(research_pages, labels):
-            st.button(
-                label,
-                key=f"research-nav-{views[target]}",
-                type="primary" if target == page else "secondary",
-                on_click=open_page,
-                args=(target,),
-            )
+    labels = {**page_labels, "研究工作台": tr("研究条件", "Research setup")}
+    key = localized_key("research-section")
+    if st.session_state.get(key) != page:
+        st.session_state[key] = page
+    with st.container(border=True, gap="small", key="research-navigation"):
+        st.segmented_control(
+            tr("工作台内容", "Workbench view"),
+            research_pages,
+            format_func=labels.__getitem__,
+            key=key,
+            width="stretch",
+            wrap=False,
+            required=True,
+            on_change=select_research_section,
+            args=(key,),
+        )
 
 
 def to_order(symbol, report_id):
@@ -612,12 +626,15 @@ def run_benchmark_with_progress(day, symbols):
     return benchmark(snapshot, config, day, repeats=repeats, symbols=symbols, progress=advance)
 
 
+if page in research_pages:
+    st.title(page_labels["研究工作台"])
+    show_research_nav()
+
 if page == "研究工作台":
-    header(
-        page_labels[page],
+    show_section_intro(
+        tr("研究条件", "Research setup"),
         tr("按历史日期查询回购进展与对应公告。", "Link buyback filings as of a historical date."),
     )
-    show_research_nav()
     saved_task = current_result["task"] if current_result else {}
     companies = {company.symbol: company.name for company in snapshot.companies}
     form_key = f"{snapshot.digest[:12]}-{current_result['id'] if current_result else requested_day}"
@@ -811,11 +828,10 @@ if page == "研究工作台":
     ):
         show_snapshot_details(snapshot)
 elif page == "公告证据":
-    header(
+    show_section_intro(
         page_labels[page],
         tr("并排核对一份回购方案及对应公告。", "Read a buyback plan and its matched update side by side."),
     )
-    show_research_nav()
     if not current_result or not current_result["events"]:
         if current_result:
             st.info(tr("当前报告没有返回可查看的公告配对。", "The selected report returned no filing pairs."))
@@ -915,11 +931,10 @@ elif page == "公告证据":
             st.dataframe(pd.DataFrame(current_result["pending"]))
 
 elif page == "JEVDB 诊断":
-    header(
+    show_section_intro(
         page_labels[page],
         tr("在同一份资料上比较四种 JEVDB 判断路径。", "Compare four JEVDB execution modes on the same data."),
     )
-    show_research_nav()
     with st.container(border=True, key="contrast-controls"):
         st.badge(source_label(source_key), color="blue" if snapshot.kind == "source" else "gray")
         use_report = current_result and st.checkbox(

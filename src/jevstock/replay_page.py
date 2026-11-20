@@ -151,6 +151,11 @@ def _show_candidate_decisions(replay: Replay, update_id: str, docs: dict[str, An
         st.dataframe(rows, hide_index=True, width="stretch")
 
 
+@st.cache_data(max_entries=32, show_spinner=False, hash_funcs={Snapshot: lambda snapshot: snapshot.digest})
+def _replay_for_display(snapshot: Snapshot, as_of: date, symbol: str) -> Replay:
+    return replay_announcements(snapshot, as_of, [symbol])
+
+
 def show_repurchase_replay(config: Settings, case: Case, as_of: date):
     symbol = case.symbol
     try:
@@ -165,8 +170,9 @@ def show_repurchase_replay(config: Settings, case: Case, as_of: date):
 
     earlier = max((day for day in case.days if day < as_of), default=None)
     try:
-        replay = replay_announcements(snapshot, as_of, [symbol])
-        before = replay_announcements(snapshot, earlier, [symbol]) if earlier is not None else None
+        with st.spinner(tr("正在加载公告回放…", "Loading filing replay…")):
+            replay = _replay_for_display(snapshot, as_of, symbol)
+            before = _replay_for_display(snapshot, earlier, symbol) if earlier is not None else None
     except (RuntimeError, ValueError, OSError) as exc:
         st.error(f"回放未完成。{exc}")
         return
