@@ -80,6 +80,7 @@ def show_order_table(orders: list[dict], *, show_research: bool = False):
 
 
 def equity_series(state: dict) -> pd.DataFrame:
+    # 图上的买卖标记按实际成交日汇总，与账本的开盘撮合日期一致。
     fills = defaultdict(Counter)
     for order in state["orders"]:
         if order["state"] == "filled":

@@ -30,6 +30,7 @@ def _excerpt(title: str, quotes: list[str], fallback: str, notes: tuple[str, ...
 
 
 def _show_evidence(replay: Replay, doc: Announcement, snapshot: Snapshot, *, pending=False):
+    # 归属明确、状态待核验的公告会出现在两个页签，组件键需包含页签。
     section = "review" if pending else "timeline"
     with st.container(border=True, key=f"announcement-sheet-{section}-{doc.id}"):
         heading, action = st.columns([4, 1.2], vertical_alignment="center")
@@ -152,6 +153,7 @@ def _show_candidate_decisions(replay: Replay, update_id: str, docs: dict[str, An
         st.dataframe(rows, hide_index=True, width="stretch")
 
 
+# 切换页签或证据卡片可复用回放。资料内容、观察日或证券变了才重新计算。
 @st.cache_data(max_entries=32, show_spinner=False, hash_funcs={Snapshot: lambda snapshot: snapshot.digest})
 def _replay_for_display(snapshot: Snapshot, as_of: date, symbol: str) -> Replay:
     return replay_announcements(snapshot, as_of, [symbol])

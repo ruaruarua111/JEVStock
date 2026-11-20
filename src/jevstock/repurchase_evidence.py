@@ -80,6 +80,7 @@ def _disclosure_date(doc: Announcement) -> date:
 
 def _status(doc: Announcement, text: str) -> tuple[str, str]:
     findings = {}
+    # 标题限定要核对的状态，正文证据则要明确描述已经发生的事项。
     for label, pattern in STATUS_PATTERNS.items():
         if not any(heading in doc.title for heading in STATUS_HEADINGS[label]):
             continue
@@ -117,6 +118,7 @@ def _update_evidence(
         elif PLAN_TITLE.search(title):
             citations.append(_citation(match))
 
+    # 归属和状态分别核对。识别出属于哪一轮后，状态仍可能需要人工确认。
     disclosure_matches = list(FIRST_DISCLOSURE.finditer(text))
     status, quote = _status(doc, text)
     plan_id = None

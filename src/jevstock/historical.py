@@ -73,6 +73,7 @@ def reconcile_quotes(
         raise ValueError("行情源证券代码不符")
     left = tencent["data"][f"sh{symbol}"]["day"]  # `day`, not qfqday/hfqday
     right = sohu[0]["hq"]
+    # 多取的第一条行情提供首个回放日的前收盘，导入从 sessions 的第一天起。
     expected = [previous_day, *(trading_calendar() if sessions is None else sessions)]
     if [date.fromisoformat(r[0]) for r in left] != expected or [
         date.fromisoformat(r[0]) for r in right
@@ -128,6 +129,7 @@ def reconcile_quotes(
 def fetch_artifact(
     root: Path, name: str, url: str, *, refresh: bool, expected_hash: str | None = None
 ) -> tuple[bytes, dict]:
+    # 不论从哪里读取，原始资料都要校验大小。有固定哈希的文件还要核对内容。
     path = root / "data/local/raw" / name
     cached = path.is_file() and not refresh
     max_bytes = 25 * 1024 * 1024

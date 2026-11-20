@@ -10,6 +10,7 @@ from .data import Snapshot
 from .experiments import validate_labels
 from .research import COMPANY_KEY_OVERLAP, PLAN_KEY_OVERLAP, compile_task, open_jevdb
 
+# 保留每一对候选及两条筛选条件的结果，矩阵才能标出候选在哪一步被排除。
 SCREENING_SQL = f"""
 WITH plans AS (SELECT * FROM audit_documents WHERE role='plan'),
      updates AS (SELECT * FROM audit_documents WHERE role='update')
@@ -51,6 +52,7 @@ def audit_pruning(
         decisions = con.execute(SCREENING_SQL).fetchall()
         elapsed_ms = (perf_counter() - started) * 1000
 
+    # 筛选完成后再接人工标签，统计正确配对有没有被误删。
     references = {(row["plan_id"], row["update_id"]): row for row in labels["labels"]}
     rows = []
     for plan_id, update_id, same_company, compatible_key in decisions:

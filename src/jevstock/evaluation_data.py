@@ -73,6 +73,7 @@ class EvaluationManifest(StrictModel):
         docs = {doc.id: doc for doc in self.documents}
         if len(docs) != len(self.documents) or any(doc.symbol not in companies for doc in self.documents):
             raise ValueError("评测公告必须有唯一 ID 与登记证券")
+        # 一份更新只登记一个正确方案，同一方案可以对应多份更新。
         updates = {doc.id for doc in self.documents if doc.role == "update"}
         if {ref.update_id for ref in self.references} != updates or len(self.references) != len(updates):
             raise ValueError("每份更新公告需要一条原文支持的正确配对")
@@ -106,6 +107,7 @@ def read_manifest(root: Path, study_id: str = STUDY_ID) -> EvaluationManifest:
 def load_study(root: Path, study_id: str = STUDY_ID) -> tuple[EvaluationManifest, Snapshot]:
     manifest = read_manifest(root, study_id)
     snapshot = load_snapshot(study_folder(root, study_id) / "snapshot.json")
+    # 本地快照可能来自较早的导入，先与当前清单核对公告和交易日历。
     docs = {doc.id: doc for doc in snapshot.announcements}
     if (
         snapshot.id != manifest.id
@@ -138,6 +140,7 @@ def build_labels(manifest: EvaluationManifest, snapshot: Snapshot, as_of: date) 
     plan_ids = {doc.id for doc in plans}
     if any(references[update.id].plan_id not in plan_ids for update in updates):
         raise ValueError("存在已可见的更新公告，其标注方案在截至日仍不可见")
+    # 每个截止日重新展开正例和负例，尚未可见的公告不进入评测。
     rows = []
     for plan in plans:
         for update in updates:

@@ -112,6 +112,7 @@ def show_matrix(matrix: pd.DataFrame, result: dict, docs: dict, short_title):
 
 
 def show_model_comparison(config, report, labels):
+    # 模型对照读取已保存的结果，连人工标签也要与当前筛选评测一致。
     experiment = latest_benchmark(
         config.runtime / "experiments",
         snapshot=report["snapshot_sha256"],

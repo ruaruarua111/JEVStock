@@ -81,6 +81,7 @@ def sql_string(text: str) -> str:
 
 
 def open_jevdb():
+    # 这里仅打开 JEVDB。回放和筛选评测直接使用，需要模型判断的查询再配置推理端点。
     try:
         import jevdb
     except ImportError as exc:
@@ -165,6 +166,7 @@ def plan_ids_for_updates(
     for doc in documents:
         if doc.role != "update":
             continue
+        # 引用唯一时用原文指向的方案，其余更新排除当时尚不可见的方案。
         if doc.id in references:
             restrictions[doc.id] = [references[doc.id]]
             continue
@@ -284,12 +286,14 @@ class ResearchEngine:
                         continue
                     a, plan = usable[update_id], usable[plan_id]
                     if a.plan_keys and plan.plan_keys and set(a.plan_keys).isdisjoint(plan.plan_keys):
+                        # 写入临时表时清空该更新的登记编号，把这个冲突留给后续核验。
                         conflicting_keys.add(update_id)
                         result["pending"].append(
                             {"id": update_id, "reason": "正文识别的方案与已登记编号冲突，保留候选以供核验"}
                         )
                     else:
                         references[update_id] = plan_id
+                # 保留命中的编号和原句，方便从研究报告回查筛选依据。
                 result["source_references"] = {
                     update_id: {
                         "plan_id": plan_id,
@@ -551,6 +555,7 @@ def _read_report(path: Path) -> dict | None:
 
 def _recent_reports(folder: Path, run_id: str | None = None) -> Iterator[dict]:
     preferred = None
+    # 优先按运行编号直接读文件。导入时改过名的报告仍可通过遍历找回。
     if run_id and re.fullmatch(r"[0-9a-f]{32}", run_id):
         preferred = folder / f"{run_id}.json"
         report = _read_report(preferred)

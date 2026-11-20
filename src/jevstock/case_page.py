@@ -85,6 +85,7 @@ def show_cases(config: Settings, *, default_case: str = "saic", default_step: st
             case = CASES[slug]
             dates = [day.isoformat() for day in case.days]
             same_case = slug == requested
+            # URL 里的日期和步骤属于链接中的案例。切换案例时恢复各自的选择。
             saved_day, saved_step = preferences.get(slug, (None, "replay"))
             requested_day = st.query_params.get("on", saved_day) if same_case else saved_day
             requested_step = (
@@ -251,6 +252,7 @@ def _market_snapshot(config: Settings, trade: TradeSetup) -> Snapshot:
 def _model_report(config: Settings, snapshot: Snapshot, symbol: str, as_of: date):
     if as_of not in snapshot.calendar:
         return None
+    # 只取本案例、当前观察日已经完成的真实报告。
     task = compile_task("整理回购", [symbol], as_of, snapshot)
     return latest_workspace_report(
         config.runtime / "runs",
@@ -272,6 +274,7 @@ def _research_link(snapshot: Snapshot, report: dict | None = None, *, as_of: dat
 
 def show_case_trading(case: Case, trade: TradeSetup, snapshot: Snapshot, signal: dict, folder: Path):
     try:
+        # 案例练习单独存账本，可以从信号日重开，独立账户的委托仍归原账户。
         ledger = Ledger(folder / "practice.sqlite", snapshot)
         accounts = ledger.accounts()
         account_key = f"practice-{snapshot.id}"
@@ -391,6 +394,7 @@ def _show_trade_action(ledger, case, signal, state, next_day, orders, position):
         if st.button(tr("重新开始演示", "Restart practice"), type="primary"):
             start_again()
         return
+    # 有委托就推进开盘撮合。已买入且不可卖时，也先推进一天满足 T+1。
     if pending or (position and not position["available"]):
         if pending:
             st.markdown(tr("**等待下一交易日开盘**", "**Waiting for the next open**"))
@@ -449,6 +453,7 @@ def show_case_rules(
             "Compare 2-, 3-, and 4-session holds, buy and hold, and cash over the same dates and starting cash.",
         )
     )
+    # 原文和模型报告各有信号编号，策略账本与结果按编号分别保存。
     run_dir = folder / "strategies" / signal["research"]["run_id"]
     report = run_dir / "results.json"
     label = (
@@ -498,6 +503,7 @@ def show_case_rules(
     try:
         result = json.loads(report.read_text(encoding="utf-8"))
         if legacy:
+            # 旧脚本的结果以研究编号关联。匹配后再补上当前页面要显示的字段。
             if result["research_id"] != signal["research"]["run_id"]:
                 st.caption("先按当前报告运行规则对照，历史账本对应另一份研究报告。")
                 return

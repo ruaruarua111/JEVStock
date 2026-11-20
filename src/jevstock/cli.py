@@ -179,6 +179,7 @@ def main():
         manifest, snapshot = load_study(ROOT, args.study)
         as_of = args.as_of or manifest.cutoffs[-1]
         labels = build_labels(manifest, snapshot, as_of)
+        # 两种评测用同一批标注。--replay 检查正文引用和可见顺序带来的筛选效果。
         if args.replay:
             report = audit_source_replay(snapshot, as_of, labels)
         else:

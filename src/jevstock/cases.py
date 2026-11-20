@@ -93,6 +93,7 @@ def case_signal(case: Case, snapshot: Snapshot) -> dict:
     day = trade.signal_day
     if day not in snapshot.calendar or sum(on > day for on in snapshot.calendar) < 5:
         raise ValueError("完成公告之后需要足够交易日才能完成五种规则对照。")
+    # 在案例设定的信号日重放公告，核对完成公告确实在当天首次可见。
     replay = replay_announcements(snapshot, day, [case.symbol])
     evidence = replay.updates.get(trade.completion_id)
     document = next((doc for doc in replay.visible if doc.id == trade.completion_id), None)
@@ -106,6 +107,7 @@ def case_signal(case: Case, snapshot: Snapshot) -> dict:
     ):
         raise ValueError("完成公告归属、完成状态或首次可见日与案例设置不符。")
     available = document.available_at(snapshot.calendar).isoformat()
+    # 原文信号使用稳定的内容哈希，便于按同一证据和行情恢复策略结果。
     proof = sha256(
         f"{snapshot.digest}:{case.plan_id}:{document.id}:{document.sha256}:{available}".encode()
     ).hexdigest()

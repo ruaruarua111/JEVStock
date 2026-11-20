@@ -58,6 +58,7 @@ def build_wuxi_case(root: Path, *, refresh: bool = False) -> tuple[Snapshot, dic
         previous_day=FIRST_QUOTE,
         sources=(TENCENT, SOHU),
     )
+    # 前段日线用于两源对账和首日的前收盘，交易快照从完成公告可见日开始。
     trading_days = [day for day in sessions if day >= case.trade.signal_day]
     trading_bars = [row for row in bars if row["date"] >= case.trade.signal_day.isoformat()]
     snapshot = Snapshot(

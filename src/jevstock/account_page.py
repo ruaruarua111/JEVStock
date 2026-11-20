@@ -166,6 +166,7 @@ def _show_clock(ledger: Ledger, state: dict, next_day: date | None, pending: int
 
 
 def _show_receipt(state: dict):
+    # 刷新后也从账本恢复撮合回执，提示只显示当前交易日的那一份。
     receipt = state["last_advance"]
     if receipt is None or receipt["date"] != state["day"]:
         return
@@ -223,6 +224,7 @@ def _show_order_form(
         key=symbol_key,
         on_change=reset_limit,
     )
+    # 研究证据只关联对应证券。账户尚未走到报告截止日时，这份证据还不可用。
     order_context = context if context and context["symbol"] == symbol else None
     future_context = bool(order_context and order_context["as_of"] > state["day"])
     if future_context:
@@ -280,6 +282,7 @@ def _show_order_form(
         try:
             if not limit:
                 raise TradingError("请填写限价。")
+            # 同一笔请求重复提交时复用订单。明确准备另一笔才更换 nonce。
             signature = json.dumps(
                 [account, state["day"], symbol, side, int(quantity), limit, order_context, nonce],
                 sort_keys=True,

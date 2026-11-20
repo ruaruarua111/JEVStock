@@ -23,6 +23,7 @@ def main():
     protocol = json.loads(protocol_file.read_text(encoding="utf-8"))
     signal = completion_signal(snapshot, report)
     args.output.mkdir(parents=True, exist_ok=True)
+    # 和网页共用策略执行，命令行仍按原方案指定数量和持有期顺序。
     results = compare_rules(
         snapshot,
         args.output / "ledger.sqlite",

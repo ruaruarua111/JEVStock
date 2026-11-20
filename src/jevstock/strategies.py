@@ -153,6 +153,7 @@ def compare_rules(
     quantity: int = 100,
     holding_periods: tuple[int, ...] = (3, 2, 4),
 ) -> list[dict]:
+    # 各组用同一段行情，每次 simulate 独立开户，委托和持仓也各自记录。
     rows = [
         simulate(snapshot, db, f"完成公告-持有{days}日", quantity, signal=signal, holding_sessions=days)
         for days in holding_periods

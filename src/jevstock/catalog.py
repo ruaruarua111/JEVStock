@@ -15,6 +15,7 @@ def snapshot_catalog(root: Path) -> tuple[list[tuple[Path, Snapshot]], list[str]
             entries.append((path, load_snapshot(path)))
         except (OSError, ValueError) as exc:
             errors.append(f"{path.name}：{exc}")
+    # 同一资料 ID 优先用以 ID 命名的快照，让已有链接继续指向原资料。
     entries.sort(key=lambda item: (item[1].kind != "source", item[1].id, item[0].stem != item[1].id))
     return entries, errors
 

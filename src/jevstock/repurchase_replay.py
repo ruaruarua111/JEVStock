@@ -57,6 +57,7 @@ class Replay:
 
     @property
     def assigned(self) -> set[tuple[str, str]]:
+        # 这里只确认方案归属，事件状态从 updates 单独读取。
         return {
             (pair.plan_id, pair.update_id)
             for pair in self.pairs
@@ -82,6 +83,7 @@ def replay_announcements(snapshot: Snapshot, as_of: date, symbols: list[str]) ->
             )
         """)
         rows = []
+        # 正文归属未确定时把候选键留空，保留同公司且可见顺序合适的方案。
         for doc in usable:
             plan_id = doc.id if doc.role == "plan" else evidence[doc.id].plan_id
             rows.append(

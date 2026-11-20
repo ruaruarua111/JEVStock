@@ -29,6 +29,7 @@ def show_service(config: Settings) -> bool:
     health_url = config.fast_url.rstrip("/").removesuffix("/v1") + "/health"
     health, checked_at = _read_service(health_url)
     online = health is not None
+    # 测试服务也会返回 OK。页面和服务的模式一致才开放研究与对照。
     ready = online and health["profile"] == config.profile
     with st.container(key="service-status", gap="small"):
         if ready:

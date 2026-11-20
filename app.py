@@ -135,6 +135,7 @@ clear_query("study")
 
 datasets, dataset_errors = snapshot_catalog(config.root)
 sources = {}
+# ID 和内容都相同的快照合并成一个选项。同 ID 的不同版本用摘要区分。
 for _, item in datasets:
     if item.id in sources:
         if sources[item.id].digest != item.digest:
@@ -199,6 +200,7 @@ with source_area:
     if requested_dataset and requested_dataset not in sources:
         st.caption(tr("链接中的资料在此页不可用。", "The linked dataset is unavailable on this page."))
 if requested_dataset and requested_dataset != source_key:
+    # 报告、账户和委托参数都带着旧资料的上下文，切换后要一起清理。
     clear_query("run", "as_of", "account", "order_symbol")
 st.session_state["active_source"] = source_key
 st.query_params["dataset"] = source_key
@@ -229,6 +231,7 @@ if page == "模拟账户":
     with st.bottom.container(horizontal=True, gap="small", vertical_alignment="center", key="account-dock"):
         with st.container(key="account-dock-picker"):
             if account_ids:
+                # 创建账户后下一轮优先选新账户，其他操作沿用该行情的选择。
                 new_account = st.session_state.pop("next_account", None)
                 chosen = new_account or saved_account or st.session_state.get("selected_account")
                 if chosen not in account_ids:
@@ -283,6 +286,7 @@ sample_key = next((key for key, item in sources.items() if item.kind == "synthet
 requested_day = next(
     (day for day in snapshot.calendar if day.isoformat() == st.query_params.get("as_of")), None
 )
+# 预览也可以读已有的真实报告。运行新研究仍受上面的服务检查约束。
 report_profile = "live" if snapshot.kind == "source" else config.profile
 current_result = None
 if page in research_pages:
@@ -952,6 +956,7 @@ elif page == "JEVDB 诊断":
         days = [day for day in snapshot.calendar if day <= last_day]
         scope_key = f"{snapshot.digest}-{last_day}"
         if use_report:
+            # 沿用报告时锁定证券池和截止日，让对照沿用原来的公告范围。
             cutoff_default = date.fromisoformat(current_result["task"]["as_of"])
             initial_symbols = current_result["task"]["symbols"]
             scope_key += f"-{current_result['id']}"
@@ -1193,6 +1198,7 @@ elif page == "运行记录":
                 target = config.root / "data" / "local" / f"snapshot-{imported.digest[:16]}.json"
                 write_snapshot(imported, target)
                 st.session_state["snapshot-imported"] = True
+                # 资料列表在页首扫描。重新运行后刚保存的快照就能出现在左栏。
                 st.rerun()
             except (OSError, ValueError) as exc:
                 st.error(f"导入失败：{exc}")

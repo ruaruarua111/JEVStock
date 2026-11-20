@@ -421,6 +421,7 @@ class Ledger:
 
     def state(self, account: str) -> dict:
         with self.connection() as conn:
+            # 合在一个读事务里，防止并行推进时把旧的交易日和新的撮合回执混在一起。
             conn.execute("BEGIN")
             a = dict(self._account(conn, account))
             last_advance = conn.execute(

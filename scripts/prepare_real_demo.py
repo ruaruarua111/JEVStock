@@ -10,6 +10,7 @@ from jevstock.wuxi_case import build_wuxi_case
 
 def main():
     parser = argparse.ArgumentParser()
+    # 保留首版的无参数调用，仍然准备上汽资料。
     parser.add_argument("--case", choices=("saic", "wuxi-second"), default="saic")
     parser.add_argument("--refresh", action="store_true", help="重新下载并核对所有来源；失败不会覆盖快照")
     args = parser.parse_args()

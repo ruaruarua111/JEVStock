@@ -38,6 +38,7 @@ def fetch_announcement(
     max_bytes = 25 * 1024 * 1024
     if expected_pdf_sha256 and not re.fullmatch(r"[0-9a-f]{64}", expected_pdf_sha256):
         raise ValueError("PDF SHA256 格式无效")
+    # 清单给出原件哈希时可复用本地 PDF，读出后仍须校验内容。
     cached = raw_dir / f"{expected_pdf_sha256}.pdf" if expected_pdf_sha256 else None
     from_cache = cached is not None and cached.is_file() and not refresh
     if from_cache:

@@ -33,6 +33,7 @@ def load_labels(path: Path, snapshot: Snapshot, as_of: date, *, symbols: list[st
 def validate_labels(
     labels: dict, snapshot: Snapshot, as_of: date, *, symbols: list[str] | None = None
 ) -> dict:
+    # 标签须覆盖本次可见的全部候选，包括本该被筛掉的组合。
     if labels["snapshot_sha256"] != snapshot.digest or labels["as_of"] != as_of.isoformat():
         raise ValueError("标注必须绑定同一数据快照与截止日")
     watchlist = [c.symbol for c in snapshot.companies] if symbols is None else symbols
@@ -75,6 +76,7 @@ def benchmark(
         modes = ["slow", "fast", "cascade", "full"]
         generator.shuffle(modes)
         for mode in modes:
+            # 四组沿用同一份任务，把状态分类和证据评分等展示查询留给研究页。
             report = ResearchEngine(config).run(snapshot, task, mode, enrich=False)
             join = report["queries"][0] if report["queries"] else {}
             native = next(iter(join.get("stats", [])), {})
@@ -126,6 +128,7 @@ def benchmark(
         if row["mode"] == "full":
             cascade = cascade_runs[row["repeat"]]
             only_cascade, only_pruned = None, None
+            # 两组都跑完才比较公告 ID。配对数相同也可能匹配到不同的公告。
             if cascade["status"] == row["status"] == "completed":
                 cascade_matches = set(cascade["pairs_returned"])
                 pruned_matches = set(row["pairs_returned"])

@@ -337,6 +337,7 @@ def show_quote(text: str):
 
 
 def show_document_text(text: str):
+    # 展示时按标题和条目拆段，转义后按原句显示。资料快照仍保存完整正文。
     blocks = []
     for part in _ANNOUNCEMENT_BREAK.split(text.strip().replace("\r\n", "\n")):
         heading, _, body = part.strip().partition("\n")
