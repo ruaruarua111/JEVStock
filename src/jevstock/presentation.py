@@ -23,24 +23,65 @@ APP_STYLE = """
 [data-testid="stApp"] button[kind="primary"]:not(:disabled) {
     color: light-dark(#ffffff, #101115);
 }
+[data-testid="stApp"] button[kind="primary"]:not(:disabled):hover {
+    background: light-dark(#17479f, #a6c5ff);
+    border-color: transparent;
+}
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"]:has(> [data-testid="stLayoutWrapper"] > .st-key-sidebar-footer) {
+    min-height: calc(100dvh - 5rem);
+}
+[data-testid="stSidebar"] [data-testid="stLayoutWrapper"]:has(> .st-key-sidebar-footer) {
+    margin-top: auto;
+}
+.jev-brand { display: flex; align-items: center; gap: .55rem; font-size: 1.18rem; font-weight: 680; }
+.st-key-sidebar-source .st-key-source-selection [data-testid="stWidgetLabel"] p { font-weight: 660; }
+.st-key-source-selection .react-aria-ComboBox > div:has([role="combobox"]),
+.st-key-research-controls .react-aria-ComboBox > div:has([role="combobox"]),
+.st-key-research-controls [data-testid="stTextAreaRootElement"] {
+    border-radius: .65rem;
+    background: var(--jev-soft);
+    box-shadow: inset 0 0 0 1px var(--jev-edge);
+}
+.st-key-source-selection .react-aria-ComboBox > div:has([role="combobox"]) {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--jev-accent) 45%, var(--jev-edge));
+}
+.st-key-source-selection .react-aria-ComboBox > div:focus-within,
+.st-key-research-controls .react-aria-ComboBox > div:focus-within,
+.st-key-research-controls [data-testid="stTextAreaRootElement"]:focus-within {
+    box-shadow: inset 0 0 0 1px var(--jev-accent);
+}
+.st-key-sidebar-navigation [data-testid="stWidgetLabel"] p { color: var(--jev-muted); font-size: .8rem; }
+.st-key-workspace [role="radiogroup"] { align-items: stretch; width: 100%; }
 .st-key-workspace [role="radiogroup"] label {
-    min-height: 2.5rem; padding: .4rem .6rem; border-radius: .75rem; width: 100%;
+    min-height: 2.38rem; padding: .33rem .55rem; border-radius: .65rem; width: 100%;
 }
 .st-key-workspace [role="radiogroup"] label:hover {
     background: color-mix(in srgb, currentColor 5%, transparent);
 }
 .st-key-workspace [role="radiogroup"] label:has(input:checked) {
-    background: var(--jev-soft);
+    background: color-mix(in srgb, var(--jev-accent) 10%, var(--jev-panel));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--jev-accent) 28%, var(--jev-edge));
+    font-weight: 650;
 }
 :is(.st-key-manual-account, .st-key-account-clock, .st-key-paper-chart,
     .st-key-order-entry, .st-key-case-controls, .st-key-case-summary, .st-key-case-stage,
     .st-key-case-settlement, .st-key-case-orders, .st-key-replay-overview,
+    .st-key-sidebar-source, .st-key-account-positions, .st-key-account-orders, .st-key-research-controls,
+    .st-key-research-result, .st-key-saved-research, .st-key-evaluation-controls,
     [class*="st-key-announcement-sheet-"], .st-key-service-status) {
     background: var(--jev-panel);
     border-color: var(--jev-edge);
     border-radius: 1rem;
     box-shadow: var(--jev-shadow);
 }
+.st-key-source-details p, .st-key-source-details a { overflow-wrap: anywhere; }
+.jev-order-quote {
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem .75rem;
+    padding: .55rem .72rem; border: 1px solid var(--jev-edge); border-radius: .65rem;
+    background: var(--jev-soft); color: var(--jev-muted); font-size: .83rem;
+    font-variant-numeric: tabular-nums;
+}
+.jev-order-quote strong { color: light-dark(#192338, #edf0f7); }
 :is(.st-key-account-clock, .st-key-account-metrics, .st-key-case-summary, .st-key-case-settlement)
     [data-testid="stMetricValue"] {
     font-variant-numeric: tabular-nums;
@@ -80,12 +121,13 @@ APP_STYLE = """
     font-family: "Segoe UI Symbol", system-ui, sans-serif; font-size: .94rem; line-height: 1;
 }
 .jev-progress { width: 100%; padding-top: .22rem; font-variant-numeric: tabular-nums; }
-.jev-progress-label { display: flex; justify-content: space-between; gap: .75rem; align-items: baseline;
+.jev-progress-label, .jev-progress-dates { display: flex; justify-content: space-between; gap: .6rem; align-items: baseline;
     color: var(--jev-muted); font-size: .8rem; margin-bottom: .32rem; }
 .jev-progress-value { font-weight: 650; color: inherit; }
-.jev-progress progress { display: block; width: 100%; height: .36rem; appearance: none;
-    border: 0; border-radius: 999px; overflow: hidden; background: var(--jev-soft); }
-.jev-progress progress::-webkit-progress-bar { background: var(--jev-soft); border-radius: 999px; }
+.jev-progress-dates { margin-top: .42rem; margin-bottom: 0; font-size: .74rem; }
+.jev-progress progress { display: block; width: 100%; height: .45rem; appearance: none;
+    border: 0; border-radius: 999px; overflow: hidden; background: var(--jev-edge); }
+.jev-progress progress::-webkit-progress-bar { background: var(--jev-edge); border-radius: 999px; }
 .jev-progress progress::-webkit-progress-value {
     background: linear-gradient(90deg, color-mix(in srgb, var(--jev-accent) 75%, var(--jev-panel)), var(--jev-accent));
     border-radius: 999px;

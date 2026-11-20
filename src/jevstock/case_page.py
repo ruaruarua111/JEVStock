@@ -21,6 +21,7 @@ from .replay_page import show_repurchase_replay
 from .research import compile_task, latest_workspace_report
 from .strategies import compare_rules, completion_signal
 from .trading import Ledger, TradingError
+from .workspace import show_snapshot_details
 
 CASE_PAGE = "案例演示"
 STEPS = {"replay": "公告回放", "trade": "模拟买卖", "rules": "策略对照"}
@@ -29,7 +30,7 @@ STEPS = {"replay": "公告回放", "trade": "模拟买卖", "rules": "策略对�
 def show_cases(config: Settings, *, default_case: str = "saic", default_step: str = "replay"):
     st.title(CASE_PAGE)
     st.caption("按历史日期查看回购证据与模拟结果。")
-    requested = st.query_params.get("case", default_case)
+    requested = st.query_params.get("case", st.session_state.get("active-case", default_case))
     slug = st.session_state.get("case-selection", requested)
     options = list(CASES)
     preferences = st.session_state.setdefault("case-preferences", {})
@@ -42,12 +43,17 @@ def show_cases(config: Settings, *, default_case: str = "saic", default_step: st
             format_func=lambda key: CASES[key].title,
             key="case-selection",
         )
+        st.session_state["active-case"] = slug
         case = CASES[slug]
         dates = [day.isoformat() for day in case.days]
         same_case = slug == requested
         saved_day, saved_step = preferences.get(slug, (None, "replay"))
         requested_day = st.query_params.get("on", saved_day) if same_case else saved_day
-        requested_step = st.query_params.get("step", default_step) if same_case else saved_step
+        requested_step = (
+            st.query_params.get("step", saved_step if saved_day else default_step)
+            if same_case
+            else saved_step
+        )
         day_key, step_key = f"case-date-{slug}", f"case-step-{slug}"
         if day_key not in st.session_state:
             st.session_state[day_key] = (
@@ -72,9 +78,11 @@ def show_cases(config: Settings, *, default_case: str = "saic", default_step: st
         )
     else:
         step = "replay"
-        st.caption("公告专题 · 时间线、原文与待核验项目")
+        st.caption("公告专题 · 资料覆盖时间线与原文，当前未配套已核验的交易日线。")
     preferences[slug] = (as_of.isoformat(), step)
     st.query_params.update(case=slug, on=as_of.isoformat(), step=step)
+    if (not same_case or step != "trade") and "demo" in st.query_params:
+        del st.query_params["demo"]
     if step == "replay":
         show_repurchase_replay(config, case, as_of)
         if case.trade:
@@ -116,8 +124,8 @@ def show_cases(config: Settings, *, default_case: str = "saic", default_step: st
         return
 
     st.caption(f"完成公告首次可见于 {signal['day']} · 信号来自公告原文")
-    with st.expander("数据范围与完成公告"):
-        st.write(snapshot.source_note)
+    with st.expander("行情来源与完成公告"):
+        show_snapshot_details(snapshot)
         st.link_button("打开完成公告 ↗", signal["source_url"])
     folder = config.runtime / "cases" / slug
     if step == "trade":

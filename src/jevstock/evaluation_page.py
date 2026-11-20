@@ -15,6 +15,10 @@ from .pruning_evaluation import audit_pruning
 
 EVALUATION_PAGE = "真实公告评测"
 STUDIES = {STUDY_ID: "上汽集团与药明康德", "haier-2025-2026": "海尔智家"}
+STUDY_PURPOSES = {
+    STUDY_ID: "两家公司放在同组，用于同时检查跨公司错配和药明康德不同轮次的错配。",
+    "haier-2025-2026": "单独核对同一公司多轮回购，查看编号缺失时哪些公告对仍需保留。",
+}
 PAIR_LABELS = {
     "正确归属，已保留": ("正确", "#24634b", "green"),
     "公司不同，已排除": ("跨公司", "#555f70", "gray"),
@@ -134,8 +138,18 @@ def show_model_comparison(config, report, labels):
 def show_pair_evaluation(config: Settings):
     st.title("真实公告配对评测")
     st.caption("一份进展或结果公告属于哪一轮回购？用原文核对答案，再检查筛选有没有留下正确归属。")
-    scope, cutoff = st.columns(2)
-    study = scope.selectbox("评测样本", list(STUDIES), format_func=STUDIES.__getitem__)
+    requested = st.query_params.get("study", st.session_state.get("active-study", STUDY_ID))
+    with st.container(border=True, key="evaluation-controls"):
+        scope, cutoff = st.columns(2)
+        study = scope.selectbox(
+            "评测公告组",
+            list(STUDIES),
+            index=list(STUDIES).index(requested) if requested in STUDIES else 0,
+            format_func=STUDIES.__getitem__,
+            key="evaluation-study",
+        )
+        st.caption(STUDY_PURPOSES[study])
+    st.session_state["active-study"] = st.query_params["study"] = study
     try:
         manifest, snapshot = load_study(config.root, study)
     except FileNotFoundError:
@@ -147,7 +161,7 @@ def show_pair_evaluation(config: Settings):
         return
     companies = {company.symbol: company.name for company in snapshot.companies}
     as_of = cutoff.selectbox(
-        "截至日（收盘 15:00）",
+        "评测截止日（收盘 15:00）",
         manifest.cutoffs,
         index=len(manifest.cutoffs) - 1,
         key=f"cutoff-{study}",

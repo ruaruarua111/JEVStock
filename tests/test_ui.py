@@ -39,7 +39,7 @@ def test_research_evidence_and_manual_account_pages(monkeypatch, snapshot, serve
         app = open_workspace(app_path, "research")
         assert not app.exception
         assert app.session_state["result"]["id"] == saved_id
-        assert any("已载入本地保存" in info.value for info in app.info)
+        assert any("已载入本地保存" in note.value for note in app.caption)
         assert "核验状态" in app.dataframe[0].value.columns
         assert any(button.label == "查看公告证据" for button in app.button)
         next(b for b in app.button if b.label == "查看公告证据").click().run()
@@ -143,6 +143,39 @@ def test_diagnostics_compare_current_research_and_clear_stale_scope(monkeypatch,
         assert app.sidebar.radio[0].value == "研究工作台"
         assert app.title[0].value == "公告证据"
         assert app.session_state["result"]["id"] == first_report["id"]
+
+
+def test_source_changes_and_manual_navigation_isolate_research(monkeypatch, snapshot, server_factory):
+    with server_factory() as config:
+        monkeypatch.setattr(config_module, "settings", lambda: config)
+        monkeypatch.setattr(config_module, "ROOT", config.root)
+        task = compile_task("整理回购进展", ["600100"], date(2026, 10, 14), snapshot)
+        report = ResearchEngine(config).run(snapshot, task)
+        ledger = Ledger(config.runtime / "ledger.sqlite", snapshot)
+        ledger.create_account("较早的独立账户", date(2026, 10, 13))
+        announcements = snapshot.model_copy(update={"id": "announcements-only", "bars": []})
+        write_snapshot(snapshot, config.root / "data/demo/snapshot.json")
+        write_snapshot(announcements, config.root / "data/local/announcements-only.json")
+        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=40)
+        app.query_params.update(view="research", dataset=snapshot.id, run=report["id"])
+        app.run()
+
+        app.sidebar.selectbox(key="source-selection").set_value(announcements.id).run()
+        assert not app.exception and "run" not in app.query_params
+        assert not any(button.label == "查看公告证据" for button in app.button)
+        app.sidebar.radio[0].set_value("模拟账户").run()
+        assert not app.exception
+        assert app.sidebar.selectbox(key="source-selection").value == snapshot.id
+        assert not next(b for b in app.button if b.label == "提交模拟委托").disabled
+        assert not any(button.label == "解除研究关联" for button in app.button)
+
+        app.sidebar.radio[0].set_value("研究工作台").run()
+        next(b for b in app.button if b.label == "查看公告证据").click().run()
+        next(b for b in app.button if b.label == "用这份证据开始模拟").click().run()
+        assert not app.exception and next(b for b in app.button if b.label == "提交模拟委托").disabled
+        next(b for b in app.button if b.label == "解除研究关联").click().run()
+        assert "run" not in app.query_params
+        assert not next(b for b in app.button if b.label == "提交模拟委托").disabled
 
 
 def test_case_demo_keeps_trade_in_the_case_and_restores_progress(monkeypatch, tmp_path):

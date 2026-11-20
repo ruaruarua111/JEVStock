@@ -84,7 +84,7 @@ def test_evaluation_page_switches_dates_from_the_same_source(prepared_evaluation
     assert app.get("vega_lite_chart")
     assert app.dataframe[0].value.shape == (3, 6)
     assert app.dataframe[1].value["漏配"].tolist() == [1]
-    next(box for box in app.selectbox if box.label.startswith("截至日")).set_value(date(2024, 9, 27)).run()
+    app.selectbox(key=f"cutoff-{manifest.id}").set_value(date(2024, 9, 27)).run()
     assert not app.exception and not app.error
     assert [m.value for m in app.metric] == ["15", "8", "5", "0"]
     assert app.dataframe[0].value.shape == (3, 5)

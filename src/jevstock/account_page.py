@@ -12,7 +12,7 @@ import streamlit as st
 from .catalog import default_research_day
 from .data import Snapshot
 from .paper_view import ADVANCE_LABEL, ORDER_STATUS, money, show_account_chart, show_order_table
-from .trading import Ledger, TradingError
+from .trading import Ledger, TradingError, fen
 
 
 def _prepare_order():
@@ -70,10 +70,11 @@ def show_independent_account(ledger: Ledger, state: dict | None, context: dict |
         with st.container(border=True, height="stretch", key="order-entry"):
             _show_order_form(ledger, state, day, next_day, context)
 
-    positions, orders = st.tabs(["持仓与可卖数量", "订单与成交"])
-    with positions:
+    with st.container(border=True, key="account-positions"):
+        st.subheader("持仓与可卖数量")
         _show_positions(state)
-    with orders:
+    with st.container(border=True, key="account-orders"):
+        st.subheader("订单与成交")
         _show_orders(ledger, state, pending)
 
     with st.expander("费用规则与账本导出"):
@@ -100,7 +101,7 @@ def _show_clock(ledger: Ledger, state: dict, next_day: date | None, pending: int
         upcoming.metric("下一交易日", next_day.isoformat() if next_day else "已到末日")
         with action:
             if pending:
-                st.badge(f"{pending} 笔委托待撮合", color="orange")
+                st.badge(f"{pending} 笔将在开盘撮合", color="orange")
             elif next_day:
                 st.caption("当前没有待成交委托")
             else:
@@ -125,6 +126,9 @@ def _show_clock(ledger: Ledger, state: dict, next_day: date | None, pending: int
                 <span>回放进度</span><span class="jev-progress-value">{elapsed} / {total} 个交易日</span>
               </div>
               <progress value="{elapsed}" max="{total}" aria-label="回放进度"></progress>
+              <div class="jev-progress-dates">
+                <span>{first:%Y-%m-%d} 起始</span><span>{ledger.snapshot.calendar[-1]:%Y-%m-%d} 窗口末日</span>
+              </div>
             </div>
             """
         )
@@ -161,19 +165,13 @@ def _show_order_form(
     snapshot: Snapshot = ledger.snapshot
     account = state["id"]
     nonce = st.session_state.setdefault("order_nonce", uuid.uuid4().hex)
-    future_context = bool(context and context["as_of"] > state["day"])
-    if context:
-        st.caption(f"关联研究 {context['run_id'][:8]} · 截至 {context['as_of']}")
-    if future_context:
-        st.warning(f"账户尚未到 {context['as_of']}。推进日期或新建同日账户后再提交。")
-    elif next_day is None:
-        st.caption("当前行情窗口已结束。")
-
-    companies = {company.symbol: company.name for company in snapshot.companies}
+    market_symbols = {bar.symbol for bar in snapshot.bars}
+    companies = {
+        company.symbol: company.name for company in snapshot.companies if company.symbol in market_symbols
+    }
     codes = list(companies)
     symbol_key, limit_key = f"order-symbol-{account}", f"order-limit-{account}"
-    selected = st.session_state.get("order_symbol", codes[0])
-    st.session_state.setdefault(symbol_key, selected if selected in companies else codes[0])
+    st.session_state.setdefault(symbol_key, context["symbol"] if context else codes[0])
 
     def default_limit() -> str:
         bar = snapshot.bar(st.session_state[symbol_key], day)
@@ -190,10 +188,20 @@ def _show_order_form(
         key=symbol_key,
         on_change=reset_limit,
     )
+    order_context = context if context and context["symbol"] == symbol else None
+    future_context = bool(order_context and order_context["as_of"] > state["day"])
+    if future_context:
+        st.warning(f"该研究截至 {order_context['as_of']}。先推进到这一天，或解除关联后再委托。")
+    elif next_day is None:
+        st.caption("行情窗口已结束。")
     quote = snapshot.bar(symbol, day)
     if quote:
         available = next((row["available"] for row in state["positions"] if row["symbol"] == symbol), 0)
-        st.caption(f"{day} 收盘 ¥{quote.close} · 当前可卖 {available} 股")
+        st.html(
+            '<div class="jev-order-quote">'
+            f"<span>当日收盘 <strong>{money(fen(quote.close))}</strong></span>"
+            f"<span>当前可卖 <strong>{available} 股</strong></span></div>"
+        )
     else:
         st.caption("当前交易日缺少这只证券的行情。")
     with st.form("order", border=False):
@@ -214,9 +222,11 @@ def _show_order_form(
             key=f"order-qty-{account}",
         )
         limit = price.text_input("限价（元）", value=None, key=limit_key, help="买入上限或卖出下限。")
+        st.caption("限价是买入上限或卖出下限。提交后，在下一个交易日开盘撮合。")
         submit = st.form_submit_button(
             "提交模拟委托",
             icon=":material/add:",
+            type="primary",
             width="stretch",
             disabled=future_context or next_day is None or quote is None,
         )
@@ -225,11 +235,13 @@ def _show_order_form(
             if not limit:
                 raise TradingError("请填写限价。")
             signature = json.dumps(
-                [account, state["day"], symbol, side, int(quantity), limit, context, nonce],
+                [account, state["day"], symbol, side, int(quantity), limit, order_context, nonce],
                 sort_keys=True,
             )
             request_key = "ui-" + sha256(signature.encode()).hexdigest()
-            order = ledger.submit(account, symbol, side, int(quantity), limit, request_key, research=context)
+            order = ledger.submit(
+                account, symbol, side, int(quantity), limit, request_key, research=order_context
+            )
             st.session_state["last_order"] = order["id"]
             st.rerun()
         except TradingError as exc:
@@ -266,8 +278,11 @@ def _show_positions(state: dict):
         hide_index=True,
         width="stretch",
         column_config={
-            key: st.column_config.NumberColumn(format="%.2f")
-            for key in ("持仓市值（元）", "持仓成本（元）", "浮动盈亏（元）")
+            "可卖（股）": st.column_config.NumberColumn(help="已交收且未被卖单冻结的股份"),
+            **{
+                key: st.column_config.NumberColumn(format="%.2f")
+                for key in ("持仓市值（元）", "持仓成本（元）", "浮动盈亏（元）")
+            },
         },
     )
     if any(row["qty"] > row["available"] + row["frozen_qty"] for row in state["positions"]):
@@ -279,9 +294,23 @@ def _show_orders(ledger: Ledger, state: dict, pending: list[dict]):
         st.info("暂无订单。提交后可在这里看到等待撮合状态。")
         return
     counts = {status: sum(order["state"] == status for order in state["orders"]) for status in ORDER_STATUS}
-    for status, color in (("open", "orange"), ("filled", "green"), ("cancelled", "gray"), ("expired", "red")):
-        st.badge(f"{ORDER_STATUS[status]} {counts[status]}", color=color)
-    show_order_table(state["orders"], show_research=True)
+    filter_box, guide = st.columns([1, 2], vertical_alignment="center")
+    status = filter_box.selectbox(
+        "按订单状态筛选",
+        ["all", *ORDER_STATUS],
+        key=f"order-filter-{state['id']}",
+        format_func=lambda item: (
+            f"全部订单（{len(state['orders'])}）"
+            if item == "all"
+            else f"{ORDER_STATUS[item]}（{counts[item]}）"
+        ),
+    )
+    guide.caption("成交价和费用在开盘撮合后写入。撤单或失效原因见表格最后一列。")
+    rows = [order for order in state["orders"] if status in ("all", order["state"])]
+    if rows:
+        show_order_table(rows, show_research=True)
+    else:
+        st.caption("此状态下暂无订单。")
     if pending:
         choices = {order["id"]: order for order in pending}
 

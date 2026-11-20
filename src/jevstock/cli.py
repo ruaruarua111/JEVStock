@@ -182,7 +182,7 @@ def main():
         if args.replay:
             report = audit_source_replay(snapshot, as_of, labels)
         else:
-            report = audit_pruning(snapshot, as_of, labels, max_document_chars=settings().max_document_chars)
+            report = audit_pruning(snapshot, as_of, labels)
         output = json.dumps(report, ensure_ascii=False, indent=2)
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)

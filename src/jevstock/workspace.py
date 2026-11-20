@@ -7,7 +7,7 @@ import httpx
 import streamlit as st
 
 from .config import Settings
-from .data import SHANGHAI
+from .data import SHANGHAI, Snapshot
 
 
 @st.cache_data(ttl=10, max_entries=16, show_spinner=False)
@@ -62,6 +62,20 @@ def show_service(config: Settings) -> bool:
             else:
                 st.caption(f"启动 {config.profile} 服务后，点上方刷新。")
     return ready
+
+
+def show_snapshot_details(snapshot: Snapshot):
+    with st.container(key="source-details"):
+        st.markdown("**资料覆盖**")
+        st.write(snapshot.description)
+        st.caption(
+            f"{len(snapshot.companies)} 家公司 · {len(snapshot.announcements)} 份公告"
+            f" · 历史日历 {snapshot.calendar[0]} 至 {snapshot.calendar[-1]}"
+        )
+        st.markdown("**来源与校验**")
+        for paragraph in snapshot.source_note.split("\n\n"):
+            st.markdown(paragraph)
+        st.caption(f"快照 {snapshot.id} · SHA256 {snapshot.digest[:12]}")
 
 
 def show_topbar(page: str):

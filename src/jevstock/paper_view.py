@@ -8,6 +8,7 @@ import pandas as pd
 import streamlit as st
 
 ORDER_STATUS = {"open": "待成交", "filled": "已成交", "cancelled": "已撤销", "expired": "已失效"}
+ORDER_COLORS = {"待成交": "#865019", "已成交": "#25634d", "已撤销": "#535e72", "已失效": "#913d44"}
 ADVANCE_LABEL = "推进到下一个交易日"
 
 
@@ -33,8 +34,12 @@ def show_order_table(orders: list[dict], *, show_research: bool = False):
             context = json.loads(order["research_json"]) if order["research_json"] else {}
             row = {"证券": order["symbol"], **row, "关联研究": context.get("run_id", "—")[:8]}
         rows.append(row)
+    table = pd.DataFrame(rows).style.map(
+        lambda status: f"background-color: {ORDER_COLORS[status]}; color: #ffffff; font-weight: 600",
+        subset=["订单状态"],
+    )
     st.dataframe(
-        rows,
+        table,
         hide_index=True,
         width="stretch",
         column_config={
@@ -141,7 +146,15 @@ def show_account_chart(state: dict, *, key: str):
                 gridOpacity=0.55,
             ),
         ),
-        tooltip=tooltip,
+    )
+    nearest = alt.selection_point(
+        name="accountDate",
+        fields=["日期"],
+        nearest=True,
+        on="pointermove",
+        clear="pointerout",
+        toggle=False,
+        empty=False,
     )
     layers = [
         base.transform_filter(alt.datum["当前日"]).mark_rule(
@@ -154,6 +167,14 @@ def show_account_chart(state: dict, *, key: str):
             point=alt.OverlayMarkDef(filled=True, size=24) if len(frame) <= 32 else False,
         ),
         values.transform_filter(alt.datum["有成交"]).mark_point(size=112, strokeWidth=2, opacity=1),
+        values.transform_filter(nearest).mark_point(filled=True, size=76, opacity=1),
+        # No Y encoding: the hit area spans the plot height at each trading date.
+        base.mark_rule(color="#8190a5")
+        .encode(
+            opacity=alt.when(nearest).then(alt.value(0.75)).otherwise(alt.value(0)),
+            tooltip=tooltip,
+        )
+        .add_params(nearest),
     ]
     if not drawdown:
         layers.insert(
@@ -173,3 +194,4 @@ def show_account_chart(state: dict, *, key: str):
     if not drawdown:
         legend += '<span class="jev-plot-key" data-kind="start">初始资金</span>'
     st.html('<div class="jev-plot-legend" aria-label="图例">' + legend + "</div>")
+    st.caption("把鼠标移到图内任意交易日，查看权益、现金和成交明细。")

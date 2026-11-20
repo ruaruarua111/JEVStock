@@ -12,7 +12,7 @@
 
 ![真实历史研究界面](docs/demo/2026-11-09/research.png)
 
-[当前使用与演示指南](docs/usage-guide.md) · [真实案例与实测结果](docs/real-demo.md) · [开发与复现](docs/development.md)
+[使用指南](docs/usage-guide.md) · [真实案例与实测结果](docs/real-demo.md) · [开发与复现](docs/development.md)
 
 ## 已实现什么
 
