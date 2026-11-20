@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from jevstock.data import Announcement
+from jevstock.data import Announcement, Snapshot
 from jevstock.research import ResearchEngine, compile_task
 from jevstock.trading import Ledger, TradingError
 
@@ -52,6 +52,33 @@ def test_only_asof_selected_complete_documents_reach_models(snapshot, server_fac
         assert "B-2026-01" in inputs
         for forbidden in ["A-2026-01", "累计回购 9000", "员工激励", "提取失败"]:
             assert forbidden not in inputs
+
+
+def test_full_pruning_keeps_the_index_and_checks_plan_time_before_inference(snapshot, server_factory):
+    payload = snapshot.model_dump(mode="json")
+    payload["announcements"].append(
+        {
+            "id": "later-plan",
+            "symbol": "600101",
+            "role": "plan",
+            "title": "后来才披露的回购方案",
+            "published_at": "2026-10-15T08:00:00+08:00",
+            "text": "回购方案 TIME_ORDER_PROBE 只有在更新之后才披露。",
+            "source_url": "fixture://repurchase/later-plan",
+        }
+    )
+    changed = Snapshot.model_validate(payload)
+    task = compile_task("核验回购", ["600101"], date(2026, 10, 15), changed)
+    with server_factory() as config:
+        engine = ResearchEngine(config)
+        full = engine.run(changed, task, enrich=False)
+        assert full["status"] == "completed", full.get("error")
+        assert full["queries"][0]["stats"][0]["index_candidate_pairs"] > 0
+        assert "TIME_ORDER_PROBE" not in (config.root / "inputs.jsonl").read_text(encoding="utf-8")
+        assert {e["plan_id"] for e in full["events"]} == {"p-b1"}
+        baseline = engine.run(changed, task, mode="cascade", enrich=False)
+        assert baseline["queries"][0]["stats"][0]["pairs"] > full["queries"][0]["stats"][0]["pairs"]
+        assert "TIME_ORDER_PROBE" in (config.root / "inputs.jsonl").read_text(encoding="utf-8")
 
 
 def test_outage_is_failed_not_no_matches(snapshot, server_factory):

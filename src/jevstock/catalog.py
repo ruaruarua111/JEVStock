@@ -15,7 +15,8 @@ def snapshot_catalog(root: Path) -> tuple[list[tuple[Path, Snapshot]], list[str]
             entries.append((path, load_snapshot(path)))
         except (OSError, ValueError) as exc:
             errors.append(f"{path.name}：{exc}")
-    entries.sort(key=lambda item: (item[1].kind != "source", item[1].id))
+    # 同一资料 ID 优先用以 ID 命名的快照，让已有链接继续指向原资料。
+    entries.sort(key=lambda item: (item[1].kind != "source", item[1].id, item[0].stem != item[1].id))
     return entries, errors
 
 
@@ -31,7 +32,8 @@ def default_research_day(snapshot: Snapshot) -> date:
     return snapshot.calendar[min(2, len(snapshot.calendar) - 1)]
 
 
-def visible_prices(snapshot: Snapshot, as_of: date) -> list[dict]:
+def visible_prices(snapshot: Snapshot, as_of: date, *, symbols: list[str] | None = None) -> list[dict]:
+    selected = set(symbols) if symbols is not None else None
     return [
         {
             "证券": b.symbol,
@@ -44,5 +46,5 @@ def visible_prices(snapshot: Snapshot, as_of: date) -> list[dict]:
             "成交量（股）": b.volume,
         }
         for b in snapshot.bars
-        if b.date <= as_of
+        if b.date <= as_of and (selected is None or b.symbol in selected)
     ]

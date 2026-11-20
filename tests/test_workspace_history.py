@@ -1,7 +1,8 @@
 import json
 import os
+from datetime import date
 
-from jevstock.research import latest_workspace_report
+from jevstock.research import compile_task, latest_workspace_report
 
 
 def test_restore_respects_snapshot_profile_account_time_and_research_completion(tmp_path, snapshot):
@@ -33,6 +34,14 @@ def test_restore_respects_snapshot_profile_account_time_and_research_completion(
     assert latest_workspace_report(tmp_path, snapshot, "live") == future
     assert latest_workspace_report(tmp_path, snapshot, "live", "2026-10-13") is None
     assert latest_workspace_report(tmp_path, snapshot, "live", "2026-10-14", "failed") == failed
+
+    task = compile_task("整理全部回购进展", ["600100"], date(2026, 10, 14), snapshot)
+    scope = task.model_dump(mode="json")
+    complete = save("case-study", 7, task=scope)
+    save("filtered", 8, task=scope | {"status_filter": "已完成"})
+    save("another-symbol", 9, task=scope | {"symbols": ["600101"]})
+    save("partial", 10, task=scope, status="partial")
+    assert latest_workspace_report(tmp_path, snapshot, "live", task=task, completed_only=True) == complete
 
 
 def test_legacy_native_report_restores_but_benchmark_does_not(tmp_path, snapshot):

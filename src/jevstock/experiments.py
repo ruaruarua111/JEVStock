@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import json
 import random
-from datetime import date
+from datetime import date, datetime
 from hashlib import sha256
 from pathlib import Path
 
 from .config import MODEL_REVISION, Settings
-from .data import Snapshot
+from .data import SHANGHAI, Snapshot
 from .research import MATCH_CONDITION, ResearchEngine, compile_task, native_connection, sql_string
 
 
@@ -25,13 +25,21 @@ def metrics(actual: set, expected: set) -> dict:
     }
 
 
-def load_labels(path: Path, snapshot: Snapshot, as_of: date) -> dict:
+def load_labels(path: Path, snapshot: Snapshot, as_of: date, *, symbols: list[str] | None = None) -> dict:
     labels = json.loads(path.read_text(encoding="utf-8"))
+    return validate_labels(labels, snapshot, as_of, symbols=symbols)
+
+
+def validate_labels(
+    labels: dict, snapshot: Snapshot, as_of: date, *, symbols: list[str] | None = None
+) -> dict:
+    # 标签须覆盖本次可见的全部候选，包括本该被筛掉的组合。
     if labels["snapshot_sha256"] != snapshot.digest or labels["as_of"] != as_of.isoformat():
         raise ValueError("标注必须绑定同一数据快照与截止日")
+    watchlist = [c.symbol for c in snapshot.companies] if symbols is None else symbols
     docs = [
         d
-        for d in snapshot.visible_documents(as_of, [c.symbol for c in snapshot.companies])
+        for d in snapshot.visible_documents(as_of, watchlist)
         if d.extraction == "complete" and d.text.strip()
     ]
     universe = {(p.id, u.id) for p in docs if p.role == "plan" for u in docs if u.role == "update"}
@@ -52,35 +60,35 @@ def benchmark(
     repeats: int = 2,
     labels_path: Path | None = None,
     progress=None,
+    *,
+    symbols: list[str] | None = None,
 ) -> dict:
     if not 1 <= repeats <= 10:
         raise ValueError("repeats 必须为 1..10")
-    task = compile_task(
-        "整理回购计划与进展的对应证据", [c.symbol for c in snapshot.companies], as_of, snapshot
-    )
-    labels = load_labels(labels_path, snapshot, as_of) if labels_path else None
+    watchlist = [c.symbol for c in snapshot.companies] if symbols is None else symbols
+    task = compile_task("整理回购计划与进展的对应证据", watchlist, as_of, snapshot)
+    labels = load_labels(labels_path, snapshot, as_of, symbols=task.symbols) if labels_path else None
     expected = {(r["plan_id"], r["update_id"]) for r in labels["labels"] if r["truth"]} if labels else None
+    label_count = len(labels["labels"]) if labels else 0
     results = []
     generator = random.Random(42)
     for repeat in range(repeats):
         modes = ["slow", "fast", "cascade", "full"]
         generator.shuffle(modes)
         for mode in modes:
+            # 四组沿用同一份任务，把状态分类和证据评分等展示查询留给研究页。
             report = ResearchEngine(config).run(snapshot, task, mode, enrich=False)
-            native = report["queries"][0]["stats"][0] if report["queries"] else {}
+            join = report["queries"][0] if report["queries"] else {}
+            native = next(iter(join.get("stats", [])), {})
             actual = sorted((e["plan_id"], e["update_id"]) for e in report["events"])
-            raw = (
-                {(r["plan_id"], r["update_id"]) for r in report["queries"][0].get("result_rows", [])}
-                if report["queries"]
-                else set()
-            )
+            raw = {(r["plan_id"], r["update_id"]) for r in join.get("result_rows", [])}
             calls = report.get("model_calls", [])
             audited = report.get("model_audit_available", False)
             quality = None
-            if expected is not None and report["status"] != "failed":
+            if expected is not None and label_count and report["status"] != "failed":
                 quality = metrics(raw, expected)
-                quality["tn"] = len(labels["labels"]) - quality["tp"] - quality["fp"] - quality["fn"]
-                quality["accuracy"] = (quality["tp"] + quality["tn"]) / len(labels["labels"])
+                quality["tn"] = label_count - quality["tp"] - quality["fp"] - quality["fn"]
+                quality["accuracy"] = (quality["tp"] + quality["tn"]) / label_count
             results.append(
                 {
                     "mode": mode,
@@ -110,29 +118,77 @@ def benchmark(
         for row in results
         if row["mode"] == "slow" and row["status"] == "completed"
     }
+    cascade_runs = {row["repeat"]: row for row in results if row["mode"] == "cascade"}
+    pruning_comparisons = []
     for row in results:
         baseline = references.get(row["repeat"])
         row["agrees_with_slow"] = (
             row["pairs_returned"] == baseline if baseline is not None and row["status"] != "failed" else None
         )
+        if row["mode"] == "full":
+            cascade = cascade_runs[row["repeat"]]
+            only_cascade, only_pruned = None, None
+            # 两组都跑完才比较公告 ID。配对数相同也可能匹配到不同的公告。
+            if cascade["status"] == row["status"] == "completed":
+                cascade_matches = set(cascade["pairs_returned"])
+                pruned_matches = set(row["pairs_returned"])
+                only_cascade = sorted(cascade_matches - pruned_matches)
+                only_pruned = sorted(pruned_matches - cascade_matches)
+            pruning_comparisons.append(
+                {
+                    "repeat": row["repeat"],
+                    "cascade_input_pairs": cascade["native"].get("pairs"),
+                    "pruned_input_pairs": row["native"].get("pairs"),
+                    "only_cascade": only_cascade,
+                    "only_pruned": only_pruned,
+                }
+            )
     result = {
         "workload": "only the identical repurchase semantic JOIN; display enrichment excluded in ALL modes",
+        "created_at": datetime.now(SHANGHAI).isoformat(timespec="seconds"),
         "snapshot": snapshot.digest,
         "profile": config.profile,
         "as_of": as_of.isoformat(),
+        "symbols": task.symbols,
         "cache_note": "new DuckDB connection each trial; JEVDB cache is query-local; no application result cache",
         "temperature_note": "service model load not included; first run is not claimed to be cold; compare warm repeats separately",
         "quality_note": "agreement with slow model is not ground-truth accuracy; fixture scorer is not an AI quality benchmark",
         "labels": labels,
         "labels_sha256": sha256(labels_path.read_bytes()).hexdigest() if labels_path else None,
         "results": results,
+        "pruning_comparisons": pruning_comparisons,
     }
     folder = config.runtime / "experiments"
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"benchmark-{report['id']}.json").write_text(
-        json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    target = folder / f"benchmark-{report['id']}.json"
+    temporary = target.with_suffix(".tmp")
+    temporary.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(target)
     return result
+
+
+def latest_benchmark(
+    folder: Path, *, snapshot: str, profile: str, as_of: str, symbols: list[str], labels: dict | None = None
+) -> dict | None:
+    """Find a saved comparison with all four scope fields and per-round summaries."""
+    scope = {"snapshot": snapshot, "profile": profile, "as_of": as_of, "symbols": symbols}
+    paths = sorted(folder.glob("benchmark-*.json"), key=lambda path: path.stat().st_mtime, reverse=True)
+    for path in paths:
+        try:
+            report = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if (
+            isinstance(report, dict)
+            and all(report.get(field) == value for field, value in scope.items())
+            and (labels is None or report.get("labels") == labels)
+            and all(
+                isinstance(report.get(field), list) and report[field]
+                for field in ("results", "pruning_comparisons")
+            )
+        ):
+            return report
+    return None
 
 
 def calibrate(observations: list[dict], max_error: float = 0.05) -> dict:

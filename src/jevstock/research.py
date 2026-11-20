@@ -6,6 +6,8 @@ import json
 import re
 import time
 import uuid
+from collections import defaultdict
+from collections.abc import Iterator
 from datetime import date, datetime
 from datetime import time as daytime
 from pathlib import Path
@@ -16,7 +18,8 @@ import httpx
 from pydantic import Field
 
 from .config import Settings
-from .data import SHANGHAI, Snapshot, StrictModel
+from .data import SHANGHAI, Announcement, Snapshot, StrictModel
+from .repurchase_evidence import inspect_announcements
 
 MATCH_CONDITION = (
     "右侧公告的本次披露主体是否是左侧公司回购计划的实际进展、完成或终止？"
@@ -31,6 +34,10 @@ STATUS_CONDITIONS = {
 }
 CHOICE_CONDITION = "根据本次披露主体给回购公告分类；忽略其他方案背景。该初筛分类还需要布尔核验。"
 SCORE_CONDITION = "只评价回购公告证据的完整程度，按是否明确方案、进展和金额分级。不是收益预测。"
+COMPANY_KEY_OVERLAP = "jev_keys_overlap(p.company_keys, u.company_keys)"
+PLAN_KEY_OVERLAP = "jev_keys_overlap(p.plan_keys, u.plan_keys)"
+PLAN_PRECEDES_UPDATE = "p.available_at <= u.available_at"
+PLAN_CANDIDATE_OVERLAP = "jev_keys_overlap(p.candidate_plan_ids, u.candidate_plan_ids)"
 
 
 class ResearchTask(StrictModel):
@@ -73,15 +80,20 @@ def sql_string(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
 
-def native_connection(config: Settings, mode: str, run_id: str | None = None):
+def open_jevdb():
+    # 这里仅打开 JEVDB。回放和筛选评测直接使用，需要模型判断的查询再配置推理端点。
     try:
         import jevdb
     except ImportError as exc:
         raise RuntimeError("需要 WSL/Linux x86_64 中的 jevdb==0.1.0；不回退到 Python 模拟 SQL") from exc
+    return jevdb.connect()
+
+
+def native_connection(config: Settings, mode: str, run_id: str | None = None):
     for endpoint in (config.fast_url, config.slow_url):
         if urlparse(endpoint).hostname not in {"127.0.0.1", "localhost", "::1"}:
             raise ValueError("此原型仅允许本机推理端点")
-    con = jevdb.connect()
+    con = open_jevdb()
     try:
         for kind in ("jev", "openai"):
             con.execute(f"CREATE SECRET local_{kind} (TYPE {kind}, API_KEY {sql_string(config.token)})")
@@ -124,12 +136,11 @@ def _rows(cursor):
     return [dict(zip(names, row)) for row in cursor.fetchall()]
 
 
-def semantic_join_sql(pruning: bool) -> str:
-    key = (
-        "AND jev_keys_overlap(p.company_keys, u.company_keys) AND jev_keys_overlap(p.plan_keys, u.plan_keys)"
-        if pruning
-        else ""
-    )
+def semantic_join_sql(pruning: bool, *, restrict_plan_candidates: bool = False) -> str:
+    conditions = [COMPANY_KEY_OVERLAP, PLAN_KEY_OVERLAP] if pruning else []
+    if pruning and restrict_plan_candidates:
+        conditions.append(PLAN_CANDIDATE_OVERLAP)
+    filters = "\n ".join(f"AND {condition}" for condition in conditions)
     return f"""
 SELECT p.id AS plan_id, u.id AS update_id, p.symbol,
        p.title AS plan_title, u.title AS update_title, u.available_at,
@@ -138,9 +149,33 @@ FROM plan_candidates p JOIN update_candidates u
   ON jev_holds({sql_string(MATCH_CONDITION)},
        struct_pack(symbol := p.symbol, published_at := CAST(p.available_at AS VARCHAR), text := p.text),
        struct_pack(symbol := u.symbol, published_at := CAST(u.available_at AS VARCHAR), text := u.text))
- {key}
+ {filters}
 ORDER BY u.available_at, p.id, u.id
 """.strip()
+
+
+def plan_ids_for_updates(
+    documents: list[Announcement], calendar: list[date], references: dict[str, str]
+) -> dict[str, list[str]]:
+    plans = defaultdict(list)
+    for doc in documents:
+        if doc.role == "plan":
+            plans[doc.symbol].append((doc.available_at(calendar), doc.id))
+
+    restrictions = {}
+    for doc in documents:
+        if doc.role != "update":
+            continue
+        # 引用唯一时用原文指向的方案，其余更新排除当时尚不可见的方案。
+        if doc.id in references:
+            restrictions[doc.id] = [references[doc.id]]
+            continue
+        cutoff = doc.available_at(calendar)
+        prior = [plan_id for at, plan_id in plans[doc.symbol] if at <= cutoff]
+        if len(prior) < len(plans[doc.symbol]):
+            restrictions[doc.id] = prior
+    # A missing entry means all same-company plans remain eligible. An empty list means none is old enough.
+    return restrictions
 
 
 class ResearchEngine:
@@ -236,12 +271,50 @@ class ResearchEngine:
             )
             con, configuration = native_connection(self.config, mode, run_id)
             result["configuration"] = configuration
+            usable = {
+                a.id: a
+                for a in visible
+                if a.extraction == "complete" and 0 < len(a.text.strip()) <= self.config.max_document_chars
+            }
+            references = {}
+            conflicting_keys = set()
+            if mode == "full" and snapshot.kind == "source":
+                _, evidence = inspect_announcements(list(usable.values()), snapshot.calendar)
+                for update_id, findings in evidence.items():
+                    plan_id = findings.plan_id
+                    if plan_id is None:
+                        continue
+                    a, plan = usable[update_id], usable[plan_id]
+                    if a.plan_keys and plan.plan_keys and set(a.plan_keys).isdisjoint(plan.plan_keys):
+                        # 写入临时表时清空该更新的登记编号，把这个冲突留给后续核验。
+                        conflicting_keys.add(update_id)
+                        result["pending"].append(
+                            {"id": update_id, "reason": "正文识别的方案与已登记编号冲突，保留候选以供核验"}
+                        )
+                    else:
+                        references[update_id] = plan_id
+                # 保留命中的编号和原句，方便从研究报告回查筛选依据。
+                result["source_references"] = {
+                    update_id: {
+                        "plan_id": plan_id,
+                        "number": evidence[update_id].plan_citations[0].number,
+                        "quotes": [citation.quote for citation in evidence[update_id].plan_citations],
+                    }
+                    for update_id, plan_id in references.items()
+                }
+            # JEVDB 0.1.0 can index key overlap. An inequality in the join would lose that native path.
+            restrictions = (
+                plan_ids_for_updates(list(usable.values()), snapshot.calendar, references)
+                if mode == "full"
+                else {}
+            )
             con.execute(
-                "CREATE TEMP TABLE documents(id VARCHAR, symbol VARCHAR, role VARCHAR, title VARCHAR, text VARCHAR, plan_keys VARCHAR[], available_at TIMESTAMPTZ, usable BOOLEAN)"
+                "CREATE TEMP TABLE documents(id VARCHAR, symbol VARCHAR, role VARCHAR, title VARCHAR, "
+                "text VARCHAR, plan_keys VARCHAR[], candidate_plan_ids VARCHAR[], available_at TIMESTAMPTZ, usable BOOLEAN)"
             )
             if visible:
                 con.executemany(
-                    "INSERT INTO documents VALUES (?,?,?,?,?,?,?,?)",
+                    "INSERT INTO documents VALUES (?,?,?,?,?,?,?,?,?)",
                     [
                         [
                             a.id,
@@ -249,10 +322,10 @@ class ResearchEngine:
                             a.role,
                             a.title,
                             a.text,
-                            a.plan_keys,
+                            None if a.id in conflicting_keys else a.plan_keys,
+                            [a.id] if a.role == "plan" else restrictions.get(a.id),
                             a.available_at(snapshot.calendar),
-                            a.extraction == "complete"
-                            and 0 < len(a.text.strip()) <= self.config.max_document_chars,
+                            a.id in usable,
                         ]
                         for a in visible
                     ],
@@ -273,7 +346,7 @@ class ResearchEngine:
                 result.setdefault("boundary_queries", []).append(
                     {"sql": boundary_sql, "parameters": [role, cutoff.isoformat()]}
                 )
-            sql = semantic_join_sql(mode == "full")
+            sql = semantic_join_sql(mode == "full", restrict_plan_candidates=bool(restrictions))
             pairs = self._query(con, result, "jevdb.semantic_join", sql)
             invalid = [
                 p
@@ -469,22 +542,34 @@ class ResearchEngine:
         return rows
 
 
-def history(folder: Path) -> list[dict]:
-    if not folder.exists():
-        return []
-    reports = []
+def _read_report(path: Path) -> dict | None:
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        # A partially written run must not prevent opening the workspace.
+        return None
+    if isinstance(report, dict) and {"id", "task", "snapshot", "profile", "mode", "status"} <= report.keys():
+        return report
+    return None
+
+
+def _recent_reports(folder: Path, run_id: str | None = None) -> Iterator[dict]:
+    preferred = None
+    # 优先按运行编号直接读文件。导入时改过名的报告仍可通过遍历找回。
+    if run_id and re.fullmatch(r"[0-9a-f]{32}", run_id):
+        preferred = folder / f"{run_id}.json"
+        report = _read_report(preferred)
+        if report and report["id"] == run_id:
+            yield report
+        else:
+            preferred = None
     for path in sorted(folder.glob("*.json"), key=lambda x: x.stat().st_mtime, reverse=True):
-        try:
-            report = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            # A partially written run must not prevent opening the workspace.
-            continue
-        if (
-            isinstance(report, dict)
-            and {"id", "task", "snapshot", "profile", "mode", "status"} <= report.keys()
-        ):
-            reports.append(report)
-    return reports
+        if path != preferred and (report := _read_report(path)) is not None:
+            yield report
+
+
+def history(folder: Path) -> list[dict]:
+    return list(_recent_reports(folder))
 
 
 def latest_workspace_report(
@@ -493,19 +578,33 @@ def latest_workspace_report(
     profile: str,
     account_day: str | None = None,
     run_id: str | None = None,
+    *,
+    task: ResearchTask | None = None,
+    completed_only: bool = False,
 ) -> dict | None:
-    """Restore a completed research report, never an un-enriched benchmark or future account evidence."""
-    for report in history(folder):
+    """Restore enriched research for the workspace or for a specific task."""
+    statuses = {"completed"} if completed_only else {"completed", "partial"}
+    if run_id and not completed_only:
+        statuses.add("failed")
+    snapshot_digest = snapshot.digest
+    for report in _recent_reports(folder, run_id):
         if (
-            report["snapshot"].get("sha256") != snapshot.digest
+            report["snapshot"].get("sha256") != snapshot_digest
             or report["profile"] != profile
             or report["mode"] != "full"
-            or report["status"]
-            not in ({"completed", "partial", "failed"} if run_id else {"completed", "partial"})
+            or report["status"] not in statuses
             or (run_id and report["id"] != run_id)
             or (account_day and report["task"]["as_of"] > account_day)
         ):
             continue
+        if task:
+            saved_task = report["task"]
+            if (
+                saved_task.get("as_of") != task.as_of.isoformat()
+                or set(saved_task.get("symbols", [])) != set(task.symbols)
+                or saved_task.get("status_filter", "全部") != task.status_filter
+            ):
+                continue
         # Older reports predate the enriched flag; native verification stages
         # distinguish their completed evidence from benchmark-only matches.
         enriched = report.get("enriched")

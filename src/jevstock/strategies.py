@@ -61,7 +61,7 @@ def simulate(
     holding_sessions: int | None = None,
     baseline: str | None = None,
 ) -> dict:
-    """Only explicit research scripts call this; no broker or live account access."""
+    """Run one rule in an independent historical simulation account."""
     if quantity <= 0 or quantity % 100 or baseline not in {None, "buy_hold", "cash"}:
         raise ValueError("策略参数无效")
     if baseline is None and (not signal or holding_sessions is None or holding_sessions < 2):
@@ -144,3 +144,20 @@ def simulate(
         "equity_history": state["equity_history"],
         "state": state,
     }
+
+
+def compare_rules(
+    snapshot: Snapshot,
+    db: Path,
+    signal: dict,
+    quantity: int = 100,
+    holding_periods: tuple[int, ...] = (3, 2, 4),
+) -> list[dict]:
+    # 各组用同一段行情，每次 simulate 独立开户，委托和持仓也各自记录。
+    rows = [
+        simulate(snapshot, db, f"完成公告-持有{days}日", quantity, signal=signal, holding_sessions=days)
+        for days in holding_periods
+    ]
+    for label, baseline in (("窗口买入持有", "buy_hold"), ("持有现金", "cash")):
+        rows.append(simulate(snapshot, db, label, quantity, baseline=baseline))
+    return rows

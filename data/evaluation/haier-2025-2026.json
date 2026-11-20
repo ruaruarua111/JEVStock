@@ -1,0 +1,105 @@
+{
+  "id": "haier-2025-2026",
+  "calendar_source": "https://www.sse.com.cn/disclosure/dealinstruc/closed/list/",
+  "calendar_start": "2025-03-28",
+  "closed_weekdays": [
+    "2025-04-04",
+    "2025-05-01",
+    "2025-05-02",
+    "2025-05-05",
+    "2025-06-02",
+    "2025-10-01",
+    "2025-10-02",
+    "2025-10-03",
+    "2025-10-06",
+    "2025-10-07",
+    "2025-10-08",
+    "2026-01-01",
+    "2026-01-02",
+    "2026-02-16",
+    "2026-02-17",
+    "2026-02-18",
+    "2026-02-19",
+    "2026-02-20",
+    "2026-02-23"
+  ],
+  "cutoffs": [
+    "2026-03-26",
+    "2026-03-30"
+  ],
+  "companies": [
+    {
+      "symbol": "600690",
+      "name": "海尔智家"
+    }
+  ],
+  "documents": [
+    {
+      "id": "haier-2025-plan",
+      "symbol": "600690",
+      "role": "plan",
+      "published_at": "2025-03-28",
+      "title": "海尔智家 2025 年 A 股回购方案",
+      "url": "https://static.cninfo.com.cn/finalpage/2025-03-28/1222926231.PDF",
+      "pdf_sha256": "259aa054bfa4234cb8f4f2a99eb0738fc66bd70fc9251b49f35cb1cf631ce866",
+      "text_sha256": "aa1c4b1faf62fd4a560ec5970ffcfdabdf9044d933154a7a7e309e982704111b"
+    },
+    {
+      "id": "haier-2025-progress",
+      "symbol": "600690",
+      "role": "update",
+      "published_at": "2025-04-08",
+      "title": "海尔智家 2025 年首次回购进展",
+      "url": "https://static.cninfo.com.cn/finalpage/2025-04-08/1223020565.PDF",
+      "pdf_sha256": "0979b0a789522c143af9998ffa3ea4b9615a901802ab595639f3167d65dbbb1f",
+      "text_sha256": "984fbb7d51a231f6daf04b19abb319c563329719604bc27d4fc1b4d6c9a743a2"
+    },
+    {
+      "id": "haier-2025-result",
+      "symbol": "600690",
+      "role": "update",
+      "published_at": "2026-03-27",
+      "title": "海尔智家 2025 年回购实施结果",
+      "url": "https://static.cninfo.com.cn/finalpage/2026-03-27/1225038099.PDF",
+      "pdf_sha256": "cc72708ce516c57ef2764814c15c26dfdd786048f6816a1dffec3ee23e93b4dd",
+      "text_sha256": "81d13233f97eeef883ebab2b8cfa8b37d8f5ac297f772546f7508927d80bcfe1"
+    },
+    {
+      "id": "haier-2026-plan",
+      "symbol": "600690",
+      "role": "plan",
+      "published_at": "2026-03-27",
+      "title": "海尔智家 2026 年 A 股回购方案",
+      "url": "https://static.cninfo.com.cn/finalpage/2026-03-27/1225038318.PDF",
+      "pdf_sha256": "1c7d03b236601751becc22b38dff1b60d3500e7f0e36947876302c283f3d2416",
+      "text_sha256": "a01f8ab0d42c202e6947f032b8626f7f2a2b3e69b0a4faefa52abe9c92c44753"
+    },
+    {
+      "id": "haier-2026-progress",
+      "symbol": "600690",
+      "role": "update",
+      "published_at": "2026-03-28",
+      "title": "海尔智家 2026 年首次回购进展",
+      "url": "https://static.cninfo.com.cn/finalpage/2026-03-28/1225040213.PDF",
+      "pdf_sha256": "171d8a94d9ba5f978d5236b70da8db16f9b2daf9eb5fe825f01249d8f7b3fbd5",
+      "text_sha256": "1e7d6a926b8c0fa5bff99b8dbf6b873f5e61cbf4343ce538a2ba4174bc9488e3"
+    }
+  ],
+  "references": [
+    {
+      "plan_id": "haier-2025-plan",
+      "update_id": "haier-2025-progress",
+      "reason": "首次回购公告的基本情况指出董事会在 2025 年 3 月 27 日通过方案，正文明确记载公司于 2025 年 3 月 28 日披露原方案。"
+    },
+    {
+      "plan_id": "haier-2025-plan",
+      "update_id": "haier-2025-result",
+      "reason": "结果公告首表给出首次披露日为 2025 年 3 月 28 日，审批段落再次引用当天披露的方案，实施期限到 2026 年 3 月 27 日。"
+    },
+    {
+      "plan_id": "haier-2026-plan",
+      "update_id": "haier-2026-progress",
+      "reason": "2026 年首份进展公告明确引用临 2026-014 的回购报告书，表格披露日为 2026 年 3 月 27 日。"
+    }
+  ]
+}

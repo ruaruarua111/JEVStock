@@ -1,9 +1,37 @@
 [theme]
-primaryColor = "#007f73"
-backgroundColor = "#f6f8fa"
-secondaryBackgroundColor = "#ffffff"
-textColor = "#172b3a"
 font = "sans-serif"
+baseRadius = "large"
+buttonRadius = "medium"
+metricValueFontSize = "1.65rem"
+metricValueFontWeight = 650
+showSidebarBorder = true
+
+[theme.light]
+primaryColor = "#2258bf"
+backgroundColor = "#f6f7fa"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#192338"
+borderColor = "#dde2ea"
+chartCategoricalColors = ["#2258bf", "#00755e", "#91571a", "#784489", "#69738a"]
+
+[theme.light.sidebar]
+backgroundColor = "#eef1f6"
+secondaryBackgroundColor = "#ffffff"
+
+[theme.dark]
+primaryColor = "#8ab2ff"
+backgroundColor = "#101115"
+secondaryBackgroundColor = "#191c23"
+textColor = "#edf0f7"
+borderColor = "#343a48"
+chartCategoricalColors = ["#8ab2ff", "#64d7ad", "#f8bc71", "#d9a6f1", "#abb5cb"]
+
+[theme.dark.sidebar]
+backgroundColor = "#15171d"
+secondaryBackgroundColor = "#20232c"
+
+[client]
+toolbarMode = "viewer"
 
 [server]
 headless = true
