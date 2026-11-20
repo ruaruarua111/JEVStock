@@ -136,8 +136,8 @@ def test_diagnostics_compare_current_research_and_clear_stale_scope(monkeypatch,
         assert report["symbols"] == ["600101"] and report["as_of"] == "2026-10-15"
         app.sidebar.radio[0].set_value("运行记录").run()
         archive = next(s for s in app.selectbox if s.label == "选择历史报告")
-        index = next(i for i, option in enumerate(archive.options) if first_report["id"][:8] in option)
-        archive.set_value(index).run()
+        app.text_input[0].set_value(first_report["id"][:8]).run()
+        assert app.selectbox(key=archive.key).value == first_report["id"]
         next(b for b in app.button if b.label == "查看公告证据").click().run()
         assert not app.exception
         assert app.sidebar.radio[0].value == "研究工作台"
@@ -178,6 +178,29 @@ def test_source_changes_and_manual_navigation_isolate_research(monkeypatch, snap
         assert not next(b for b in app.button if b.label == "提交模拟委托").disabled
 
 
+def test_language_switch_keeps_filters_and_research_route(monkeypatch, snapshot, server_factory):
+    with server_factory() as config:
+        monkeypatch.setattr(config_module, "settings", lambda: config)
+        app = open_workspace(ROOT / "app.py", "research")
+        cutoff = next(box for box in app.selectbox if box.label.startswith("研究截止日"))
+        day = snapshot.calendar[3]
+        cutoff.set_value(day).run()
+        question = "整理 600100 的回购公告"
+        app.text_area[0].set_value(question).run()
+        app.button(key="language-action").click().run()
+        assert not app.exception
+        assert app.title[0].value == "Research Workbench"
+        assert app.selectbox(key=cutoff.key).value == day
+        assert app.text_area[0].value == question
+        assert app.sidebar.radio(key="workspace-control-en").value == "研究工作台"
+        app.button(key="research-nav-evidence").click().run()
+        assert app.title[0].value == "Filing Evidence"
+        app.button(key="research-nav-diagnostics").click().run()
+        assert app.title[0].value == "Pairing Benchmark"
+        assert not app.button(key="run-benchmark").disabled
+        assert app.sidebar.selectbox(key="source-selection-en").value == snapshot.id
+
+
 def test_case_demo_keeps_trade_in_the_case_and_restores_progress(monkeypatch, tmp_path):
     config = Settings(root=tmp_path, profile="live", fast_url="http://127.0.0.1:1/v1/")
     monkeypatch.setattr(config_module, "settings", lambda: config)
@@ -211,7 +234,7 @@ def test_case_demo_keeps_trade_in_the_case_and_restores_progress(monkeypatch, tm
     assert app.query_params["case"] == "saic"
     assert app.sidebar.radio[0].value == "案例演示"
     app.segmented_control[0].set_value("trade").run()
-    assert any("看不到完成公告" in message.value for message in app.info)
+    assert any("完成公告从" in message.value for message in app.info)
     assert not (config.runtime / "cases/saic/practice.sqlite").exists()
 
     for label in [

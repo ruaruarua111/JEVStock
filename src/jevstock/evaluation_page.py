@@ -11,10 +11,12 @@ import streamlit as st
 from .config import Settings
 from .evaluation_data import STUDY_ID, build_labels, load_study
 from .experiments import latest_benchmark
+from .i18n import app_url, localized_key, tr
 from .pruning_evaluation import audit_pruning
 
 EVALUATION_PAGE = "真实公告评测"
 STUDIES = {STUDY_ID: "上汽集团与药明康德", "haier-2025-2026": "海尔智家"}
+STUDIES_EN = {STUDY_ID: "SAIC Motor and WuXi AppTec", "haier-2025-2026": "Haier Smart Home"}
 STUDY_PURPOSES = {
     STUDY_ID: "两家公司放在同组，用于同时检查跨公司错配和药明康德不同轮次的错配。",
     "haier-2025-2026": "单独核对同一公司多轮回购，查看编号缺失时哪些公告对仍需保留。",
@@ -136,24 +138,34 @@ def show_model_comparison(config, report, labels):
 
 
 def show_pair_evaluation(config: Settings):
-    st.title("真实公告配对评测")
-    st.caption("一份进展或结果公告属于哪一轮回购？用原文核对答案，再检查筛选有没有留下正确归属。")
+    st.title(tr("真实公告配对评测", "Filing Pairing Audit"))
+    st.caption(
+        tr(
+            "核对候选筛选是否保留了原文确认的配对。",
+            "Check whether screening preserves the pairs verified in source filings.",
+        )
+    )
     requested = st.query_params.get("study", st.session_state.get("active-study", STUDY_ID))
     with st.container(border=True, key="evaluation-controls"):
         scope, cutoff = st.columns(2)
         study = scope.selectbox(
-            "评测公告组",
+            tr("评测公告组", "Filing set"),
             list(STUDIES),
             index=list(STUDIES).index(requested) if requested in STUDIES else 0,
-            format_func=STUDIES.__getitem__,
-            key="evaluation-study",
+            format_func=lambda value: tr(STUDIES[value], STUDIES_EN[value]),
+            key=localized_key("evaluation-study"),
         )
-        st.caption(STUDY_PURPOSES[study])
+        purpose_en = (
+            "Test cross-company pairing and separate WuXi's buyback rounds."
+            if study == STUDY_ID
+            else "Check which candidates stay when Haier's plan identifiers are missing."
+        )
+        st.caption(tr(STUDY_PURPOSES[study], purpose_en))
     st.session_state["active-study"] = st.query_params["study"] = study
     try:
         manifest, snapshot = load_study(config.root, study)
     except FileNotFoundError:
-        st.info("先在项目根目录准备这组公告，再刷新本页。")
+        st.info(tr("先准备这组公告，再刷新本页。", "Prepare this filing set, then refresh."))
         st.code(f".venv/bin/python -m jevstock.cli prepare-evaluation --study {study}", language="bash")
         return
     except (OSError, ValueError) as exc:
@@ -161,7 +173,7 @@ def show_pair_evaluation(config: Settings):
         return
     companies = {company.symbol: company.name for company in snapshot.companies}
     as_of = cutoff.selectbox(
-        "评测截止日（收盘 15:00）",
+        tr("评测截止日（收盘 15:00）", "Audit cutoff (15:00 close)"),
         manifest.cutoffs,
         index=len(manifest.cutoffs) - 1,
         key=f"cutoff-{study}",
@@ -175,18 +187,38 @@ def show_pair_evaluation(config: Settings):
     counts = result["counts"]
     for column, label, key in zip(
         st.columns(4),
-        ("全部候选", "同公司候选", "编号筛选后", "正确归属被误删"),
+        (
+            tr("全部候选", "Initial pairs"),
+            tr("同公司候选", "Same company"),
+            tr("编号筛选后", "After ID screening"),
+            tr("正确归属被误删", "True pairs removed"),
+        ),
         ("initial", "after_company", "after_plan_key", "positive_removed"),
     ):
         column.metric(label, counts[key], border=True)
     if counts["positive_removed"]:
-        st.warning(f"筛选丢掉了 {counts['positive_removed']} 个已核对的正确配对。")
-    elif counts["labelled_positive"]:
-        st.success(
-            f"排除了 {counts['initial'] - counts['after_plan_key']} 对候选，保留了全部 {counts['labelled_positive']} 对正确配对。"
+        st.warning(
+            tr(
+                f"筛选丢掉了 {counts['positive_removed']} 个已核对的正确配对。",
+                f"Screening removed {counts['positive_removed']} verified pairs.",
+            )
         )
-    st.subheader("方案与更新公告的筛选结果")
-    st.caption("每行是一份回购方案，每列是一份更新公告。悬停看一格的依据，下方可选公告查原文。")
+    elif counts["labelled_positive"]:
+        removed = counts["initial"] - counts["after_plan_key"]
+        kept = counts["labelled_positive"]
+        st.success(
+            tr(
+                f"排除了 {removed} 对候选，保留了全部 {kept} 对正确配对。",
+                f"Removed {removed} candidates and retained all {kept} verified pairs.",
+            )
+        )
+    st.subheader(tr("方案与更新公告的筛选结果", "Candidate matrix"))
+    st.caption(
+        tr(
+            "每行是回购方案，每列是更新公告。悬停格子查看依据。",
+            "Rows are buyback plans. Columns are updates. Hover over a cell to see the evidence.",
+        )
+    )
     docs = {doc["id"]: doc for doc in result["documents"]}
 
     def short_title(doc):
@@ -202,25 +234,31 @@ def show_pair_evaluation(config: Settings):
     )
     show_matrix(matrix, result, docs, short_title)
     if not matrix.empty:
-        with st.expander("表格明细"):
+        with st.expander(tr("表格明细", "Matrix as a table")):
             st.dataframe(matrix, width="stretch")
     if updates:
-        st.subheader("同一份公告，对照不同轮次")
+        st.subheader(tr("同一份公告，对照不同轮次", "Compare plans for one update"))
         options = [doc["id"] for doc in updates]
         example = next(
             (pair["update_id"] for pair in result["pairs"] if pair["removed_by"] == "plan_key"), options[0]
         )
         selected = st.selectbox(
-            "选择要核对的更新公告",
+            tr("选择要核对的更新公告", "Update to inspect"),
             options,
             index=options.index(example),
             format_func=lambda doc_id: docs[doc_id]["title"],
+            key=f"audit-update-{study}-{as_of}",
         )
         update = docs[selected]
         with st.container(border=True):
             evidence, action = st.columns([3, 1])
             evidence.write(update["key_evidence"] or "这份公告缺少明确编号，无法靠编号排除方案。")
-            action.link_button("更新原文 ↗", update["source_url"], width="stretch")
+            action.link_button(
+                tr("更新原文", "Open update"),
+                update["source_url"],
+                width="stretch",
+                icon=":material/open_in_new:",
+            )
         same_company = [
             pair
             for pair in result["pairs"]
@@ -237,24 +275,24 @@ def show_pair_evaluation(config: Settings):
                     st.badge(note, color=PAIR_LABELS[note][2])
                     st.write(plan["title"])
                     st.caption(plan["key_evidence"] or "方案编号未核对")
-                    st.link_button("打开方案 PDF", plan["source_url"])
+                    st.link_button(tr("打开方案 PDF", "Open plan PDF"), plan["source_url"])
 
     st.link_button(
-        "看同一轮回购的状态变化",
-        "?view=cases&case=haier" if study == "haier-2025-2026" else "?view=cases&case=wuxi-third",
+        tr("查看对应的案例回放", "Replay the matching case"),
+        app_url(view="cases", case="haier" if study == "haier-2025-2026" else "wuxi-third"),
     )
-    with st.expander("筛选查询与报告下载"):
+    with st.expander(tr("筛选查询与报告下载", "Screening query and report")):
         st.caption(f"JEVDB 查询 {result['sql_elapsed_ms']:.3f} ms · 快照 {snapshot.digest[:12]}")
         st.latex(r"M=A\odot C\odot K,\qquad \mathrm{miss}=\sum_{i,j}Y_{ij}(1-M_{ij})")
         st.caption("A 是候选矩阵，C 和 K 分别是公司和方案编号的保留条件，Y 是按原文核对的标注。")
         st.code(result["sql"], language="sql")
         st.download_button(
-            "下载本次筛选报告",
+            tr("下载本次筛选报告", "Download audit report"),
             json.dumps(result, ensure_ascii=False, indent=2),
             f"pruning-{as_of.isoformat()}.json",
             "application/json",
         )
-    with st.expander("已保存的真实模型对照"):
+    with st.expander(tr("已保存的真实模型对照", "Saved live model benchmark")):
         visible = snapshot.visible_documents(as_of, list(companies))
         if any(len(doc.text.strip()) > config.max_document_chars for doc in visible):
             st.caption("本样本含超出模型正文预算的公告。上面的筛选评测使用已经核对的公告编号。")

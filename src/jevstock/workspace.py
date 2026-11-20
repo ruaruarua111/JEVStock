@@ -8,6 +8,7 @@ import streamlit as st
 
 from .config import Settings
 from .data import SHANGHAI, Snapshot
+from .i18n import language, tr
 
 
 @st.cache_data(ttl=10, max_entries=16, show_spinner=False)
@@ -29,63 +30,67 @@ def show_service(config: Settings) -> bool:
     health, checked_at = _read_service(health_url)
     online = health is not None
     ready = online and health["profile"] == config.profile
-    with st.container(border=True, key="service-status"):
-        title, refresh = st.columns([3, 2], vertical_alignment="center")
-        title.html(
-            '<div class="jev-card-title"><span class="jev-icon" aria-hidden="true">⇄</span>推理服务</div>'
-        )
-        refresh.button(
-            "刷新",
-            icon=":material/refresh:",
-            help="重新检查推理服务",
-            key="refresh-service",
-            on_click=_read_service.clear,
-            args=(health_url,),
-        )
+    with st.container(key="service-status", gap="small"):
         if ready:
-            st.badge("推理服务已连接", color="green")
+            st.badge(tr("推理服务已连接", "Inference connected"), color="green")
         elif online:
-            st.badge("服务模式不匹配", color="orange")
+            st.badge(tr("服务模式不匹配", "Mode mismatch"), color="orange")
         else:
-            st.badge("推理服务未连接", color="orange")
-        st.caption("本地 Laya + Codex" if config.profile == "live" else "测试判定器 · fixture")
-        with st.expander("连接详情"):
-            st.caption(f"最近检查 {checked_at}（上海时间）")
+            st.badge(tr("推理服务未连接", "Inference offline"), color="orange")
+        with st.expander(tr("推理服务详情", "Inference details")):
+            st.caption(
+                "Laya + Codex"
+                if config.profile == "live"
+                else tr("测试判定器 · fixture", "Test service · fixture")
+            )
+            st.caption(tr(f"检查于 {checked_at}（上海时间）", f"Checked at {checked_at} (Shanghai time)"))
             st.code(health_url, language=None)
             if online:
-                st.caption(f"页面模式 {config.profile} · 服务模式 {health['profile']}")
-                if health["profile"] == "live" and health.get("slow_model"):
-                    st.caption(
-                        f"Codex {health['slow_model']} · {health.get('slow_reasoning_effort', '未报告')}"
+                st.caption(
+                    tr(
+                        f"页面 {config.profile} · 服务 {health['profile']}",
+                        f"App {config.profile} · service {health['profile']}",
                     )
-                    st.caption("Codex 登录状态在模型调用时核验。")
-            else:
-                st.caption(f"启动 {config.profile} 服务后，点上方刷新。")
+                )
+                if health["profile"] == "live" and health.get("slow_model"):
+                    st.caption(f"Codex {health['slow_model']} · {health.get('slow_reasoning_effort', '—')}")
+            st.button(
+                tr("刷新连接", "Refresh"),
+                icon=":material/refresh:",
+                key="refresh-service",
+                on_click=_read_service.clear,
+                args=(health_url,),
+            )
     return ready
 
 
 def show_snapshot_details(snapshot: Snapshot):
     with st.container(key="source-details"):
-        st.markdown("**资料覆盖**")
+        st.markdown(tr("**资料覆盖**", "**Coverage**"))
         st.write(snapshot.description)
         st.caption(
             f"{len(snapshot.companies)} 家公司 · {len(snapshot.announcements)} 份公告"
             f" · 历史日历 {snapshot.calendar[0]} 至 {snapshot.calendar[-1]}"
         )
-        st.markdown("**来源与校验**")
+        st.markdown(tr("**来源与校验**", "**Sources and verification**"))
         for paragraph in snapshot.source_note.split("\n\n"):
             st.markdown(paragraph)
         st.caption(f"快照 {snapshot.id} · SHA256 {snapshot.digest[:12]}")
 
 
-def show_topbar(page: str):
+def _toggle_language():
+    st.query_params["lang"] = "zh" if language() == "en" else "en"
+
+
+def show_topbar(page: str, view: str):
+    st.button("Switch interface language", key="language-action", on_click=_toggle_language)
     # Only this static, repository-owned HTML executes JavaScript. The native
     # menu controls Streamlit's charts, widgets and per-browser preference.
     markup = """
 <style>
 .jev-topbar{display:flex;align-items:center;justify-content:space-between;gap:.6rem}
-.jev-topbar[hidden],.stElementContainer:has(#jev-topbar-source[hidden]){display:none}
-.jev-topbar-page{font-size:.84rem;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jev-topbar[hidden],.stElementContainer:has(#jev-topbar-source[hidden]),.st-key-language-action{display:none}
+.jev-topbar-page{font-size:.85rem;font-weight:640;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [data-testid="stHeader"]:has(.jev-topbar){
     background:light-dark(#fafbfdf2,#121419f2);
     border-bottom:1px solid var(--jev-edge);
@@ -95,34 +100,37 @@ def show_topbar(page: str):
     position:absolute;inset:.25rem 3.5rem .25rem 3.6rem;pointer-events:none;z-index:10;
 }
 [data-testid="stHeader"]:has(.jev-topbar) [data-testid="stToolbar"]{z-index:1}
-[data-testid="stHeader"] .jev-appearance{pointer-events:auto}
-.jev-appearance{display:flex;align-items:center;justify-content:flex-end;gap:.6rem;flex-wrap:wrap}
-.jev-appearance-label{font-size:.8rem;font-weight:600}
-.jev-appearance-toggle{
-    display:grid;grid-template-columns:1.62rem minmax(3.25rem,auto) 1.62rem;align-items:center;
-    column-gap:.38rem;font:inherit;font-size:.81rem;font-weight:650;color:inherit;
-    padding:.2rem .32rem;border:1px solid var(--jev-edge);border-radius:.72rem;cursor:pointer;
-    background:var(--jev-panel);
+[data-testid="stHeader"] .jev-toolbar-controls{pointer-events:auto}
+.jev-toolbar-controls{display:flex;align-items:center;justify-content:flex-end;gap:.42rem;flex-shrink:0;position:relative}
+.jev-toolbar-controls button{
+    display:inline-flex;align-items:center;justify-content:center;gap:.33rem;
+    min-height:2.12rem;font:inherit;font-size:.83rem;font-weight:620;color:inherit;
+    padding:.25rem .56rem;border:1px solid var(--jev-edge);border-radius:.68rem;cursor:pointer;
+    background:var(--jev-panel);white-space:nowrap;touch-action:manipulation;
+    transition:background-color 120ms ease,border-color 120ms ease;
 }
-.jev-appearance-toggle::after{content:""}
-.jev-appearance-toggle .jev-icon{width:1.62rem;height:1.62rem}
-.jev-appearance-toggle:hover{background:var(--jev-soft)}
-.jev-appearance-toggle:focus-visible{outline:2px solid var(--jev-accent);outline-offset:1px}
-.jev-appearance [role="status"]:empty{display:none}
-.jev-appearance [role="status"]{flex-basis:100%;text-align:right;font-size:.8rem}
+.jev-toolbar-controls button:hover{background:var(--jev-soft);border-color:var(--jev-accent)}
+.jev-toolbar-controls button:focus-visible{outline:2px solid var(--jev-accent);outline-offset:2px}
+.jev-toolbar-controls svg,.jev-mode-icon{color:var(--jev-accent);font-size:.94rem;line-height:1}
+.jev-lang-toggle{min-width:2.5rem;font-variant-numeric:tabular-nums}
+.jev-toolbar-controls [role="status"]:empty{display:none}
+.jev-toolbar-controls [role="status"]{
+    position:absolute;top:calc(100% + .5rem);right:0;width:max-content;max-width:15rem;
+    padding:.45rem .65rem;background:var(--jev-panel);border:1px solid var(--jev-edge);border-radius:.6rem;
+    font-size:.8rem;
+}
 .jev-setting-appearance [data-testid="stMainMenuList"]{visibility:hidden}
 @media(max-width:600px){
     [data-testid="stHeader"] .jev-topbar{justify-content:flex-end}
-    .jev-topbar-page,.jev-appearance-label{display:none}
+    .jev-topbar-page{display:none}
 }
 </style>
-<nav id="jev-topbar-source" class="jev-topbar" aria-label="顶部栏">
+<nav id="jev-topbar-source" class="jev-topbar" aria-label="__JEV_NAV__" data-lang="__JEV_LANG__" data-view="__JEV_VIEW__">
   <span class="jev-topbar-page">__JEV_PAGE__</span>
-  <div class="jev-appearance">
-    <span class="jev-appearance-label" aria-hidden="true">外观</span>
-    <button type="button" class="jev-appearance-toggle" data-mode="System"
-            aria-label="外观，当前跟随系统，点击切换到深色">
-      <span class="jev-icon" aria-hidden="true">◐</span>
+  <div class="jev-toolbar-controls">
+    <button type="button" class="jev-lang-toggle" translate="no" aria-label="__JEV_LANG_LABEL__" title="__JEV_LANG_LABEL__">__JEV_LANG_NEXT__</button>
+    <button type="button" class="jev-appearance-toggle" data-mode="System">
+      <span class="jev-mode-icon" aria-hidden="true">◐</span>
       <span class="jev-appearance-mode">跟随系统</span>
     </button>
     <span role="status"></span>
@@ -142,16 +150,25 @@ def show_topbar(page: str):
       header.append(root);
     }
     root.querySelector(".jev-topbar-page").textContent = source.querySelector(".jev-topbar-page").textContent;
+    const langButton = root.querySelector(".jev-lang-toggle");
+    const nextLanguage = source.querySelector(".jev-lang-toggle");
+    langButton.textContent = nextLanguage.textContent;
+    langButton.title = nextLanguage.title;
+    langButton.setAttribute("aria-label", nextLanguage.title);
+    root.setAttribute("aria-label", source.getAttribute("aria-label"));
+    if (root.dataset.view !== source.dataset.view) {
+      requestAnimationFrame(() => document.querySelector('[data-testid="stMain"]')?.scrollTo({top:0, behavior:"instant"}));
+    }
     source.hidden = true;
   }
-  if (root.dataset.ready) return;
-  root.dataset.ready = "true";
+  root.dataset.lang = document.documentElement.lang = source.dataset.lang;
+  root.dataset.view = source.dataset.view;
   const modes = ["System", "Dark", "Light"];
-  const appearances = {
-    System: {label: "跟随系统", icon: "◐"},
-    Dark: {label: "深色", icon: "☾"},
-    Light: {label: "浅色", icon: "☀︎"},
+  const labels = {
+    "zh-CN": {System:"跟随系统", Dark:"深色", Light:"浅色"},
+    en: {System:"System", Dark:"Dark", Light:"Light"},
   };
+  const icons = {System:"◐", Dark:"☾", Light:"☀︎"};
   const menuPrefix = "stMainMenuItem-theme-";
   const menuItem = mode => document.querySelector('[data-testid="' + menuPrefix + mode + '"]');
   const nextMode = mode => modes[(modes.indexOf(mode) + 1) % modes.length];
@@ -167,19 +184,24 @@ def show_topbar(page: str):
   }
 
   function markMode(mode) {
-    const current = appearances[mode];
+    const appearance = labels[root.dataset.lang];
+    const current = appearance[mode];
     if (!current) return;
-    const description = "外观，当前" + current.label + "，点击切换到" + appearances[nextMode(mode)].label;
+    const description = root.dataset.lang === "en"
+      ? `Appearance: ${current}. Switch to ${appearance[nextMode(mode)]}`
+      : `外观，当前${current}，切换到${appearance[nextMode(mode)]}`;
     document.querySelectorAll(".jev-appearance-toggle").forEach(button => {
       button.dataset.mode = mode;
-      button.querySelector(".jev-appearance-mode").textContent = current.label;
-      button.querySelector(".jev-icon").textContent = current.icon;
+      button.querySelector(".jev-appearance-mode").textContent = current;
+      button.querySelector(".jev-mode-icon").textContent = icons[mode];
       button.setAttribute("aria-label", description);
       button.title = description;
     });
   }
 
   markMode(savedMode() || "System");
+  if (root.dataset.ready) return;
+  root.dataset.ready = "true";
   if (!document.documentElement.dataset.jevAppearanceListener) {
     document.documentElement.dataset.jevAppearanceListener = "true";
     document.addEventListener("click", event => {
@@ -189,6 +211,10 @@ def show_topbar(page: str):
   }
 
   root.addEventListener("click", async event => {
+    if (event.target.closest(".jev-lang-toggle")) {
+      document.querySelector(".st-key-language-action button")?.click();
+      return;
+    }
     const button = event.target.closest(".jev-appearance-toggle");
     if (!button || root.dataset.switching) return;
     root.dataset.switching = "true";
@@ -208,7 +234,7 @@ def show_topbar(page: str):
       const item = menuItem(mode);
       if (!item) {
         if (menu?.getAttribute("aria-expanded") === "true") menu.click();
-        note.textContent = "外观切换暂不可用，可用右上角菜单。";
+        note.textContent = root.dataset.lang === "en" ? "Use the application menu to change appearance." : "可从右上角菜单切换外观。";
         return;
       }
       item.click();
@@ -225,4 +251,14 @@ def show_topbar(page: str):
 })();
 </script>
 """
-    st.html(markup.replace("__JEV_PAGE__", escape(page)), unsafe_allow_javascript=True)
+    values = {
+        "PAGE": page,
+        "VIEW": view,
+        "LANG": language(),
+        "NAV": tr("顶部栏", "Top bar"),
+        "LANG_NEXT": tr("EN", "中文"),
+        "LANG_LABEL": tr("切换为英文界面", "Switch interface to Chinese"),
+    }
+    for key, value in values.items():
+        markup = markup.replace(f"__JEV_{key}__", escape(value))
+    st.html(markup, unsafe_allow_javascript=True)

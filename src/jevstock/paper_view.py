@@ -7,8 +7,15 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-ORDER_STATUS = {"open": "待成交", "filled": "已成交", "cancelled": "已撤销", "expired": "已失效"}
-ORDER_COLORS = {"待成交": "#865019", "已成交": "#25634d", "已撤销": "#535e72", "已失效": "#913d44"}
+from .i18n import tr
+
+ORDER_STATUS = {
+    "open": ("待成交", "Pending"),
+    "filled": ("已成交", "Filled"),
+    "cancelled": ("已撤销", "Canceled"),
+    "expired": ("已失效", "Expired"),
+}
+ORDER_COLORS = {"open": "#78501f", "filled": "#24604d", "cancelled": "#525d70", "expired": "#873b47"}
 ADVANCE_LABEL = "推进到下一个交易日"
 
 
@@ -16,15 +23,23 @@ def money(fen: int) -> str:
     return f"¥{fen / 100:,.2f}"
 
 
+def order_status(state: str) -> str:
+    return tr(*ORDER_STATUS[state])
+
+
+def order_side(side: str) -> str:
+    return tr("买入", "Buy") if side == "buy" else tr("卖出", "Sell")
+
+
 def show_order_table(orders: list[dict], *, show_research: bool = False):
     rows = []
     for order in orders:
         row = {
-            "方向": "买入" if order["side"] == "buy" else "卖出",
+            "方向": order_side(order["side"]),
             "数量（股）": order["qty"],
             "委托日": order["submitted_on"],
             "限价（元）": order["limit_price"] / 100,
-            "订单状态": ORDER_STATUS[order["state"]],
+            "订单状态": order_status(order["state"]),
             "成交日": order["filled_on"] or "—",
             "成交价（元）": order["fill_price"] / 100 if order["fill_price"] else None,
             "费用（元）": sum(json.loads(order["fee_json"]).values()) / 100 if order["fee_json"] else None,
@@ -34,8 +49,9 @@ def show_order_table(orders: list[dict], *, show_research: bool = False):
             context = json.loads(order["research_json"]) if order["research_json"] else {}
             row = {"证券": order["symbol"], **row, "关联研究": context.get("run_id", "—")[:8]}
         rows.append(row)
+    colors = {order_status(state): color for state, color in ORDER_COLORS.items()}
     table = pd.DataFrame(rows).style.map(
-        lambda status: f"background-color: {ORDER_COLORS[status]}; color: #ffffff; font-weight: 600",
+        lambda status: f"background-color: {colors[status]}; color: #ffffff; font-weight: 600",
         subset=["订单状态"],
     )
     st.dataframe(
@@ -43,8 +59,22 @@ def show_order_table(orders: list[dict], *, show_research: bool = False):
         hide_index=True,
         width="stretch",
         column_config={
-            key: st.column_config.NumberColumn(format="%.2f")
-            for key in ("限价（元）", "成交价（元）", "费用（元）")
+            "方向": tr("方向", "Side"),
+            "数量（股）": tr("数量（股）", "Shares"),
+            "委托日": tr("委托日", "Placed"),
+            "订单状态": tr("订单状态", "Status"),
+            "成交日": tr("成交日", "Fill date"),
+            "说明": tr("说明", "Note"),
+            "证券": tr("证券", "Ticker"),
+            "关联研究": tr("关联研究", "Research run"),
+            **{
+                zh: st.column_config.NumberColumn(tr(zh, en), format="%.2f")
+                for zh, en in (
+                    ("限价（元）", "Limit (CNY)"),
+                    ("成交价（元）", "Fill (CNY)"),
+                    ("费用（元）", "Fees (CNY)"),
+                )
+            },
         },
     )
 
@@ -103,10 +133,11 @@ def trading_day_axis(days: list[str], *, title: str | None = "交易日") -> alt
 
 def show_account_chart(state: dict, *, key: str):
     frame = equity_series(state)
-    st.subheader("账户曲线")
+    st.subheader(tr("账户曲线", "Account chart"))
     mode = st.segmented_control(
-        "账户曲线",
+        tr("账户曲线", "Account chart"),
         ["权益走势", "回撤"],
+        format_func=lambda value: tr(value, "Equity" if value == "权益走势" else "Drawdown"),
         default="权益走势",
         required=True,
         label_visibility="collapsed",
@@ -115,9 +146,12 @@ def show_account_chart(state: dict, *, key: str):
     drawdown = mode == "回撤"
     amount = "回撤" if drawdown else "权益"
     context = (
-        f"回撤 · %　｜　最大回撤 {state['max_drawdown']:.4%}"
+        tr(
+            f"回撤 · %　｜　最大回撤 {state['max_drawdown']:.4%}",
+            f"Drawdown · %　｜　Maximum {state['max_drawdown']:.4%}",
+        )
         if drawdown
-        else "账户权益 · 元　｜　按交易日收盘估值"
+        else tr("账户权益 · 元　｜　按交易日收盘估值", "Equity · CNY　｜　Valued at market close")
     )
     st.html(f'<div class="jev-plot-context">{context}</div>')
     tooltip = [
@@ -189,9 +223,11 @@ def show_account_chart(state: dict, *, key: str):
         .configure_view(stroke=None)
     )
     st.altair_chart(chart, height=260, width="stretch", key=f"{key}-chart")
-    legend = '<span class="jev-plot-key" data-kind="trade">成交日</span>'
-    legend += '<span class="jev-plot-key" data-kind="today">当前交易日</span>'
+    legend = f'<span class="jev-plot-key" data-kind="trade">{tr("成交日", "Trade")}</span>'
+    legend += f'<span class="jev-plot-key" data-kind="today">{tr("当前交易日", "Current session")}</span>'
     if not drawdown:
-        legend += '<span class="jev-plot-key" data-kind="start">初始资金</span>'
-    st.html('<div class="jev-plot-legend" aria-label="图例">' + legend + "</div>")
-    st.caption("把鼠标移到图内任意交易日，查看权益、现金和成交明细。")
+        legend += f'<span class="jev-plot-key" data-kind="start">{tr("初始资金", "Starting cash")}</span>'
+    st.html(f'<div class="jev-plot-legend" aria-label="{tr("图例", "Chart legend")}">{legend}</div>')
+    st.caption(
+        tr("悬停查看任一交易日的权益、现金和成交。", "Hover over a date to see equity, cash and fills.")
+    )

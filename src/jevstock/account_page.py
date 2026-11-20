@@ -11,7 +11,16 @@ import streamlit as st
 
 from .catalog import default_research_day
 from .data import Snapshot
-from .paper_view import ADVANCE_LABEL, ORDER_STATUS, money, show_account_chart, show_order_table
+from .i18n import tr
+from .paper_view import (
+    ADVANCE_LABEL,
+    ORDER_STATUS,
+    money,
+    order_side,
+    order_status,
+    show_account_chart,
+    show_order_table,
+)
 from .trading import Ledger, TradingError, fen
 
 
@@ -27,24 +36,37 @@ def show_independent_account(ledger: Ledger, state: dict | None, context: dict |
         evidence_date = date.fromisoformat(context["as_of"])
         if evidence_date in snapshot.calendar:
             start_day = evidence_date
-    with st.expander("创建独立模拟账户", expanded=state is None), st.form("new_account", border=False):
-        st.caption("起始资金 ¥100,000.00 · 从所选交易日收盘开始回放")
+    with (
+        st.expander(tr("创建独立模拟账户", "Create a paper account"), expanded=state is None),
+        st.form("new_account", border=False),
+    ):
+        st.caption(
+            tr("起始资金 ¥100,000.00 · 当日收盘起算", "Starting cash ¥100,000.00 · starts at market close")
+        )
         name_box, date_box = st.columns(2)
-        name = name_box.text_input("账户名称", "回购研究练习")
+        name = name_box.text_input(
+            tr("账户名称", "Account name"), tr("回购研究练习", "Buyback practice"), key="new-account-name"
+        )
         start = date_box.selectbox(
-            "起始交易日",
+            tr("起始交易日", "Start date"),
             snapshot.calendar,
             index=snapshot.calendar.index(start_day),
-            format_func=lambda day: f"{day} · 周{'一二三四五六日'[day.weekday()]}",
+            format_func=lambda day: tr(f"{day} · 周{'一二三四五六日'[day.weekday()]}", day.isoformat()),
+            key=f"new-account-start-{snapshot.digest}",
         )
-        if st.form_submit_button("创建账户", type="primary"):
+        if st.form_submit_button(tr("创建账户", "Create account"), type="primary"):
             try:
                 st.session_state["next_account"] = ledger.create_account(name, start)
                 st.rerun()
             except TradingError as exc:
                 st.error(str(exc))
     if state is None:
-        st.caption("创建后可提交限价委托、推进交易日并查看账户权益。")
+        st.caption(
+            tr(
+                "创建后即可提交委托和推进交易日。",
+                "Create an account to place orders and advance through trading days.",
+            )
+        )
         return
 
     day = date.fromisoformat(state["day"])
@@ -56,10 +78,10 @@ def show_independent_account(ledger: Ledger, state: dict | None, context: dict |
         for column, (label, amount) in zip(
             st.columns(4),
             (
-                ("账户权益", state["equity"]),
-                ("可用现金", state["available_cash"]),
-                ("冻结现金", state["frozen_cash"]),
-                ("已实现盈亏", state["realized"]),
+                (tr("账户权益", "Equity"), state["equity"]),
+                (tr("可用现金", "Available cash"), state["available_cash"]),
+                (tr("冻结现金", "Reserved cash"), state["frozen_cash"]),
+                (tr("已实现盈亏", "Realized P&L"), state["realized"]),
             ),
         ):
             column.metric(label, money(amount), border=True)
@@ -71,19 +93,19 @@ def show_independent_account(ledger: Ledger, state: dict | None, context: dict |
             _show_order_form(ledger, state, day, next_day, context)
 
     with st.container(border=True, key="account-positions"):
-        st.subheader("持仓与可卖数量")
+        st.subheader(tr("持仓与可卖数量", "Positions and sellable shares"))
         _show_positions(state)
     with st.container(border=True, key="account-orders"):
-        st.subheader("订单与成交")
+        st.subheader(tr("订单与成交", "Orders and fills"))
         _show_orders(ledger, state, pending)
 
-    with st.expander("费用规则与账本导出"):
+    with st.expander(tr("费用规则与账本导出", "Fees and ledger export")):
         st.write("沪市普通主板，100 股起买。收盘后提交，下一交易日开盘按限价与滑点撮合。")
         st.write("佣金双边万三、最低 5 元。卖出印花税万五，过户费双边十万分之一，滑点 5 bp。")
         st.json(json.loads(state["rules"]))
         st.dataframe(state["cash_events"], hide_index=True)
         st.download_button(
-            "导出账户与完整账本",
+            tr("导出账户与完整账本", "Export account and ledger"),
             json.dumps(state, ensure_ascii=False, indent=2),
             f"account-{state['id'][:8]}.json",
             "application/json",
@@ -95,19 +117,17 @@ def _show_clock(ledger: Ledger, state: dict, next_day: date | None, pending: int
     total = len(ledger.snapshot.calendar) - ledger.snapshot.calendar.index(first)
     elapsed = len(state["equity_history"])
     with st.container(border=True, key="account-clock"):
-        st.subheader("交易日回放")
+        st.subheader(tr("交易日回放", "Trading day replay"))
         current, upcoming, action = st.columns([1, 1, 1.25], vertical_alignment="center")
-        current.metric("当前交易日", state["day"])
-        upcoming.metric("下一交易日", next_day.isoformat() if next_day else "已到末日")
+        current.metric(tr("当前交易日", "Current session"), state["day"])
+        upcoming.metric(tr("下一交易日", "Next session"), next_day.isoformat() if next_day else "—")
         with action:
             if pending:
-                st.badge(f"{pending} 笔将在开盘撮合", color="orange")
+                st.badge(tr(f"{pending} 笔将在开盘撮合", f"{pending} pending at the open"), color="orange")
             elif next_day:
-                st.caption("当前没有待成交委托")
-            else:
-                st.badge("回放已结束", color="gray")
+                st.caption(tr("当前没有待成交委托", "No pending orders"))
             if st.button(
-                ADVANCE_LABEL if next_day else "回放已结束",
+                tr(ADVANCE_LABEL, "Advance one session") if next_day else tr("回放已结束", "Replay complete"),
                 key="advance-day",
                 type="primary",
                 icon=":material/arrow_forward:",
@@ -123,11 +143,11 @@ def _show_clock(ledger: Ledger, state: dict, next_day: date | None, pending: int
             f"""
             <div class="jev-progress">
               <div class="jev-progress-label">
-                <span>回放进度</span><span class="jev-progress-value">{elapsed} / {total} 个交易日</span>
+                <span>{tr("回放进度", "Replay progress")}</span><span class="jev-progress-value">{elapsed} / {total} {tr("个交易日", "sessions")}</span>
               </div>
-              <progress value="{elapsed}" max="{total}" aria-label="回放进度"></progress>
+              <progress value="{elapsed}" max="{total}" aria-label="{tr("回放进度", "Replay progress")}"></progress>
               <div class="jev-progress-dates">
-                <span>{first:%Y-%m-%d} 起始</span><span>{ledger.snapshot.calendar[-1]:%Y-%m-%d} 窗口末日</span>
+                <span>{first:%Y-%m-%d} {tr("起始", "Start")}</span><span>{ledger.snapshot.calendar[-1]:%Y-%m-%d} {tr("窗口末日", "End")}</span>
               </div>
             </div>
             """
@@ -142,11 +162,15 @@ def _show_receipt(state: dict):
     fills = receipt["orders"]
     for fill in fills[:3]:
         order = orders[fill["id"]]
-        side = "买入" if order["side"] == "buy" else "卖出"
-        prefix = f"{receipt['date']} · {order['symbol']} · {side} {order['qty']} 股"
+        prefix = f"{receipt['date']} · {order['symbol']} · {order_side(order['side'])} {order['qty']} {tr('股', 'shares')}"
         if fill["state"] == "filled":
+            price = money(fill["price_fen"])
+            fees = money(sum(fill["fees_fen"].values()))
             st.success(
-                f"{prefix}已成交 · 每股 {money(fill['price_fen'])} · 费用 {money(sum(fill['fees_fen'].values()))}"
+                tr(
+                    f"{prefix}已成交 · 每股 {price} · 费用 {fees}",
+                    f"{prefix} filled at {price} · fees {fees}",
+                )
             )
         else:
             st.warning(f"{prefix}未成交 · {fill['reason']}")
@@ -161,7 +185,7 @@ def _show_order_form(
     next_day: date | None,
     context: dict | None,
 ):
-    st.subheader("提交委托")
+    st.subheader(tr("提交委托", "Place an order"))
     snapshot: Snapshot = ledger.snapshot
     account = state["id"]
     nonce = st.session_state.setdefault("order_nonce", uuid.uuid4().hex)
@@ -182,7 +206,7 @@ def _show_order_form(
 
     st.session_state.setdefault(limit_key, default_limit())
     symbol = st.selectbox(
-        "证券",
+        tr("证券", "Ticker"),
         codes,
         format_func=lambda code: f"{companies[code]} · {code}",
         key=symbol_key,
@@ -191,40 +215,51 @@ def _show_order_form(
     order_context = context if context and context["symbol"] == symbol else None
     future_context = bool(order_context and order_context["as_of"] > state["day"])
     if future_context:
-        st.warning(f"该研究截至 {order_context['as_of']}。先推进到这一天，或解除关联后再委托。")
+        cutoff = order_context["as_of"]
+        st.warning(
+            tr(
+                f"该研究截至 {cutoff}。请推进到该日，或解除关联。",
+                f"This research runs through {cutoff}. Advance to that date or unlink it.",
+            )
+        )
     elif next_day is None:
-        st.caption("行情窗口已结束。")
+        st.caption(tr("行情窗口已结束。", "End of the trading window."))
     quote = snapshot.bar(symbol, day)
     if quote:
         available = next((row["available"] for row in state["positions"] if row["symbol"] == symbol), 0)
         st.html(
             '<div class="jev-order-quote">'
-            f"<span>当日收盘 <strong>{money(fen(quote.close))}</strong></span>"
-            f"<span>当前可卖 <strong>{available} 股</strong></span></div>"
+            f"<span>{tr('当日收盘', 'Last close')} <strong>{money(fen(quote.close))}</strong></span>"
+            f"<span>{tr('当前可卖', 'Sellable')} <strong>{available} {tr('股', 'shares')}</strong></span></div>"
         )
     else:
-        st.caption("当前交易日缺少这只证券的行情。")
+        st.caption(tr("当前交易日缺少这只证券的行情。", "No quote is available for this ticker and date."))
     with st.form("order", border=False):
         side = st.radio(
-            "方向",
+            tr("方向", "Side"),
             ["buy", "sell"],
-            format_func=lambda value: "买入" if value == "buy" else "卖出",
+            format_func=order_side,
             horizontal=True,
             key=f"order-side-{account}",
         )
         size, price = st.columns(2)
         quantity = size.number_input(
-            "数量（股）",
+            tr("数量（股）", "Shares"),
             min_value=1,
             max_value=10000000,
             value=100,
             step=100,
             key=f"order-qty-{account}",
         )
-        limit = price.text_input("限价（元）", value=None, key=limit_key, help="买入上限或卖出下限。")
-        st.caption("限价是买入上限或卖出下限。提交后，在下一个交易日开盘撮合。")
+        limit = price.text_input(tr("限价（元）", "Limit price (CNY)"), value=None, key=limit_key)
+        st.caption(
+            tr(
+                "限价为买入上限或卖出下限。委托在下一交易日开盘撮合。",
+                "A buy limit is a maximum and a sell limit a minimum. Orders match at the next open.",
+            )
+        )
         submit = st.form_submit_button(
-            "提交模拟委托",
+            tr("提交模拟委托", "Submit paper order"),
             icon=":material/add:",
             type="primary",
             width="stretch",
@@ -250,16 +285,21 @@ def _show_order_form(
         (item for item in state["orders"] if item["id"] == st.session_state.get("last_order")), None
     )
     if latest:
-        st.caption(f"最近提交 {latest['id'][:8]} · {ORDER_STATUS[latest['state']]}")
+        st.caption(f"{tr('最近提交', 'Last order')} {latest['id'][:8]} · {order_status(latest['state'])}")
     if state["orders"] and next_day is not None:
-        with st.expander("重复委托"):
+        with st.expander(tr("重复委托", "Repeat an order")):
             st.caption("相同订单重复提交会返回原单。确需再下同一笔时先点下方按钮。")
-            st.button("准备另一笔相同委托", on_click=_prepare_order)
+            st.button(tr("准备另一笔相同委托", "Prepare another identical order"), on_click=_prepare_order)
 
 
 def _show_positions(state: dict):
     if not state["positions"]:
-        st.info("暂无持仓。买单成交后，这里显示持有与可卖数量。")
+        st.info(
+            tr(
+                "买单成交后在这里查看持有与可卖数量。",
+                "Positions and sellable shares appear after a buy fills.",
+            )
+        )
         return
     st.dataframe(
         [
@@ -278,50 +318,68 @@ def _show_positions(state: dict):
         hide_index=True,
         width="stretch",
         column_config={
-            "可卖（股）": st.column_config.NumberColumn(help="已交收且未被卖单冻结的股份"),
+            "证券": tr("证券", "Ticker"),
+            "持有（股）": tr("持有（股）", "Held"),
+            "冻结（股）": tr("冻结（股）", "Reserved"),
+            "待交收（股）": tr("待交收（股）", "Unsettled"),
+            "可卖（股）": st.column_config.NumberColumn(
+                tr("可卖（股）", "Sellable"), help=tr("已交收且未冻结的股份", "Settled and unreserved shares")
+            ),
             **{
-                key: st.column_config.NumberColumn(format="%.2f")
-                for key in ("持仓市值（元）", "持仓成本（元）", "浮动盈亏（元）")
+                zh: st.column_config.NumberColumn(tr(zh, en), format="%.2f")
+                for zh, en in (
+                    ("持仓市值（元）", "Market value (CNY)"),
+                    ("持仓成本（元）", "Cost (CNY)"),
+                    ("浮动盈亏（元）", "Unrealized P&L (CNY)"),
+                )
             },
         },
     )
     if any(row["qty"] > row["available"] + row["frozen_qty"] for row in state["positions"]):
-        st.caption("待交收股份到下一交易日可卖出（T+1）。")
+        st.caption(
+            tr(
+                "待交收股份到下一交易日可卖出（T+1）。",
+                "Unsettled shares become sellable next session (T+1).",
+            )
+        )
 
 
 def _show_orders(ledger: Ledger, state: dict, pending: list[dict]):
     if not state["orders"]:
-        st.info("暂无订单。提交后可在这里看到等待撮合状态。")
+        st.info(tr("提交委托后在这里跟踪撮合状态。", "Track orders here after submitting them."))
         return
     counts = {status: sum(order["state"] == status for order in state["orders"]) for status in ORDER_STATUS}
     filter_box, guide = st.columns([1, 2], vertical_alignment="center")
     status = filter_box.selectbox(
-        "按订单状态筛选",
+        tr("按订单状态筛选", "Order status"),
         ["all", *ORDER_STATUS],
         key=f"order-filter-{state['id']}",
         format_func=lambda item: (
-            f"全部订单（{len(state['orders'])}）"
+            tr(f"全部订单（{len(state['orders'])}）", f"All orders ({len(state['orders'])})")
             if item == "all"
-            else f"{ORDER_STATUS[item]}（{counts[item]}）"
+            else f"{order_status(item)} ({counts[item]})"
         ),
     )
-    guide.caption("成交价和费用在开盘撮合后写入。撤单或失效原因见表格最后一列。")
+    guide.caption(
+        tr("查看成交价、手续费和状态说明。", "See the fill price, transaction fees and order notes.")
+    )
     rows = [order for order in state["orders"] if status in ("all", order["state"])]
     if rows:
         show_order_table(rows, show_research=True)
     else:
-        st.caption("此状态下暂无订单。")
+        st.caption(tr("此状态下暂无订单。", "No orders with this status."))
     if pending:
         choices = {order["id"]: order for order in pending}
 
         def order_label(order_id: str) -> str:
             order = choices[order_id]
-            side = "买入" if order["side"] == "buy" else "卖出"
-            return f"{order['symbol']} · {side} {order['qty']} 股 · {order_id[:8]}"
+            return f"{order['symbol']} · {order_side(order['side'])} {order['qty']} {tr('股', 'shares')} · {order_id[:8]}"
 
         selection, action = st.columns([2.2, 1], vertical_alignment="bottom")
-        cancel_id = selection.selectbox("待撤销订单", list(choices), format_func=order_label)
-        if action.button("撤销所选委托", width="stretch"):
+        cancel_id = selection.selectbox(
+            tr("待撤销订单", "Order to cancel"), list(choices), format_func=order_label
+        )
+        if action.button(tr("撤销所选委托", "Cancel selected order"), width="stretch"):
             try:
                 ledger.cancel(state["id"], cancel_id)
                 st.rerun()

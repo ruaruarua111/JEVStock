@@ -14,20 +14,23 @@ from jevstock.config import settings
 from jevstock.data import Snapshot, demo_snapshot, write_snapshot
 from jevstock.evaluation_page import EVALUATION_PAGE, show_pair_evaluation
 from jevstock.experiments import benchmark, latest_benchmark
+from jevstock.i18n import app_url, event_label, localized_key, tr
 from jevstock.presentation import APP_STYLE, show_document_text
 from jevstock.research import ResearchEngine, compile_task, history, latest_workspace_report
 from jevstock.trading import Ledger
 from jevstock.workspace import show_service, show_snapshot_details, show_topbar
 
-BENCHMARK_METHODS = {
-    "slow": "只用复核",
-    "fast": "只用初判",
-    "cascade": "初判后复核",
-    "full": "先筛选公告对，再判断",
-}
-st.set_page_config(page_title="JEVStock · 回购研究台", page_icon="◈", layout="wide")
+st.set_page_config(
+    page_title=tr("JEVStock · 回购研究台", "JEVStock · Buyback Research"), page_icon="◈", layout="wide"
+)
 st.html(APP_STYLE)
 config = settings()
+BENCHMARK_METHODS = {
+    "slow": tr("只用复核", "Review only"),
+    "fast": tr("只用初判", "Initial judgment only"),
+    "cascade": tr("初判后复核", "Initial judgment + review"),
+    "full": tr("先筛选公告对，再判断", "Screen pairs before judgment"),
+}
 views = {
     CASE_PAGE: "cases",
     "研究工作台": "research",
@@ -38,13 +41,15 @@ views = {
     "JEVDB 诊断": "diagnostics",
 }
 workspaces = [CASE_PAGE, "研究工作台", "模拟账户", EVALUATION_PAGE, "运行记录"]
-research_pages = {"研究工作台", "公告证据", "JEVDB 诊断"}
-workspace_help = {
-    CASE_PAGE: "从正文选案例和观察日。",
-    "研究工作台": "用上方资料核验回购公告。",
-    "模拟账户": "账户和委托在正文操作。",
-    EVALUATION_PAGE: "从正文选评测样本，查看筛选是否漏掉正确配对。",
-    "运行记录": "查看上方资料的已保存报告。",
+research_pages = ("研究工作台", "公告证据", "JEVDB 诊断")
+page_labels = {
+    CASE_PAGE: tr(CASE_PAGE, "Case Demos"),
+    "研究工作台": tr("研究工作台", "Research Workbench"),
+    "模拟账户": tr("模拟账户", "Paper Accounts"),
+    EVALUATION_PAGE: tr(EVALUATION_PAGE, "Pairing Audit"),
+    "运行记录": tr("运行记录", "Run History"),
+    "公告证据": tr("公告证据", "Filing Evidence"),
+    "JEVDB 诊断": tr("配对对照", "Pairing Benchmark"),
 }
 requested_view = st.query_params.get("view")
 legacy_cases = {
@@ -65,12 +70,16 @@ def clear_query(*keys):
             del st.query_params[key]
 
 
-def switch_workspace():
-    target = st.session_state["workspace"]
+def switch_workspace(widget_key):
+    target = st.session_state[widget_key]
     previous = st.session_state["page"]
     if target == "模拟账户" or previous == "模拟账户":
         clear_query("account", "run", "as_of", "order_symbol")
     open_page(target)
+
+
+def switch_source(key):
+    st.session_state[localized_key("source-selection")] = key
 
 
 if "workspace" not in st.session_state:
@@ -80,22 +89,31 @@ if "workspace" not in st.session_state:
 page = st.session_state["page"]
 st.query_params["view"] = views[page]
 with st.sidebar:
-    st.html('<div class="jev-brand"><span class="jev-icon" aria-hidden="true">◈</span>JEVStock</div>')
+    st.html(
+        '<div class="jev-brand" translate="no"><span class="jev-icon" aria-hidden="true">◈</span>JEVStock</div>'
+    )
+    with st.container(key="sidebar-navigation", gap="small"):
+        nav_key = localized_key("workspace-control")
+        current_workspace = st.session_state["workspace"]
+        if st.session_state.get(nav_key) != current_workspace:
+            st.session_state[nav_key] = current_workspace
+        st.radio(
+            tr("工作区", "Workspaces"),
+            workspaces,
+            index=None,
+            key=nav_key,
+            on_change=switch_workspace,
+            args=(nav_key,),
+            format_func=page_labels.__getitem__,
+        )
     source_area = (
         st.container(border=True, key="sidebar-source") if page not in {CASE_PAGE, EVALUATION_PAGE} else None
     )
-    with st.container(key="sidebar-navigation"):
-        workspace = st.radio("工作区", workspaces, key="workspace", on_change=switch_workspace)
-        st.caption(workspace_help[workspace])
-        if page in research_pages:
-            evidence_nav, diagnostics_nav = st.columns(2)
-            evidence_nav.button("公告证据", on_click=open_page, args=("公告证据",), width="stretch")
-            diagnostics_nav.button("配对对照", on_click=open_page, args=("JEVDB 诊断",), width="stretch")
     service_area = st.container(key="sidebar-footer")
 
 with service_area:
     inference_ready = show_service(config)
-show_topbar(page)
+show_topbar(page_labels[page], views[page])
 
 if page == CASE_PAGE:
     clear_query("dataset", "account", "run", "as_of", "order_symbol", "study")
@@ -123,8 +141,13 @@ if not sources:
 if page == "模拟账户":
     sources = {key: item for key, item in sources.items() if item.bars}
 if not sources:
-    st.title("模拟账户")
-    st.info("本机尚无可用于模拟的行情。先按案例演示页的提示准备上汽或药明康德的历史行情。")
+    st.title(page_labels[page])
+    st.info(
+        tr(
+            "本机尚无可用于模拟的行情。可按案例演示页准备历史行情。",
+            "No market data is available for paper trading. See Case Demos for setup.",
+        )
+    )
     st.stop()
 
 requested_dataset = st.query_params.get("dataset")
@@ -138,8 +161,9 @@ if initial_source not in sources:
 
 
 source_labels = {
-    key: "、".join(c.name for c in item.companies)
-    + (" · 真实历史" if item.kind == "source" else " · 合成测试")
+    key: (tr("、", ", ").join(c.name for c in item.companies) + tr(" · 真实历史", " · Historical"))
+    if item.kind == "source"
+    else tr("合成测试样本", "Synthetic sample")
     for key, item in sources.items()
 }
 label_counts = Counter(source_labels.values())
@@ -150,18 +174,22 @@ source_label = {
 
 with source_area:
     source_key = st.selectbox(
-        "行情资料" if page == "模拟账户" else "研究资料",
+        tr("行情资料", "Market data") if page == "模拟账户" else tr("研究资料", "Research data"),
         source_keys,
         index=source_keys.index(initial_source),
         format_func=source_label,
-        key="source-selection",
+        key=localized_key("source-selection"),
     )
     snapshot = sources[source_key]
-    st.caption("此页的账户仅使用这份行情。" if page == "模拟账户" else "切换后更新右侧公司和记录。")
+    st.caption(
+        tr("账户按行情绑定。", "Accounts are tied to this dataset.")
+        if page == "模拟账户"
+        else tr("选择后更新正文公司和记录。", "This sets the companies and reports shown.")
+    )
     for error in dataset_errors:
         st.warning("未载入无效快照：" + error)
     if requested_dataset and requested_dataset not in sources:
-        st.caption("链接中的资料在此页不可用。")
+        st.caption(tr("链接中的资料在此页不可用。", "The linked dataset is unavailable on this page."))
 if requested_dataset and requested_dataset != source_key:
     clear_query("run", "as_of", "account", "order_symbol")
 st.session_state["active_source"] = source_key
@@ -171,15 +199,24 @@ ledger = Ledger(config.runtime / "ledger.sqlite", snapshot) if page != "运行�
 accounts = ledger.accounts() if ledger else []
 account_ids = [a["id"] for a in accounts]
 account_labels = {a["id"]: f"{a['name']} · {a['day']} · {a['id'][:6]}" for a in accounts}
+account_names = {a["id"]: a["name"] for a in accounts}
 saved_account = st.query_params.get("account")
 account_id = None
 if page == "模拟账户":
-    st.title("模拟账户")
-    st.caption("自己填写限价委托，逐日查看成交与账户变化。")
+    st.title(page_labels[page])
+    st.caption(
+        tr(
+            "填写限价委托，逐日查看成交、持仓和权益。",
+            "Set limits and step through fills, positions and equity.",
+        )
+    )
     with st.container(border=True, key="manual-account"):
         st.markdown(f"**{source_label(source_key)}**")
         st.caption(
-            f"行情窗口 {snapshot.calendar[0]} 至 {snapshot.calendar[-1]} · {len(snapshot.calendar)} 个交易日"
+            tr(
+                f"行情窗口 {snapshot.calendar[0]} 至 {snapshot.calendar[-1]} · {len(snapshot.calendar)} 个交易日",
+                f"Market window {snapshot.calendar[0]} to {snapshot.calendar[-1]} · {len(snapshot.calendar)} sessions",
+            )
         )
         if account_ids:
             new_account = st.session_state.pop("next_account", None)
@@ -190,28 +227,48 @@ if page == "模拟账户":
             if new_account or key not in st.session_state:
                 st.session_state[key] = chosen
             account_id = st.selectbox(
-                "当前账户",
+                tr("当前账户", "Current account"),
                 account_ids,
                 format_func=account_labels.__getitem__,
                 key=key,
             )
         st.session_state["selected_account"] = account_id
 elif page in research_pages and accounts:
-    with source_area, st.expander("关联账户日期（可选）", expanded=saved_account in account_ids):
+    with (
+        source_area,
+        st.expander(tr("关联账户日期", "Use account date"), expanded=saved_account in account_ids),
+    ):
         account_id = st.selectbox(
-            "研究时间跟随",
+            tr("账户（可选）", "Account (optional)"),
             [None, *account_ids],
             index=account_ids.index(saved_account) + 1 if saved_account in account_ids else 0,
-            format_func=lambda choice: account_labels[choice] if choice else "独立研究",
-            key=f"research-account-{snapshot.digest}",
+            format_func=lambda choice: (
+                f"{account_names[choice]} · {choice[:6]}" if choice else tr("独立研究", "Independent")
+            ),
+            key=localized_key(f"research-account-{snapshot.digest}"),
         )
-        st.caption("关联后，截止日跟随所选账户的回放日期。")
+        st.caption(
+            account_labels[account_id]
+            if account_id
+            else tr("独立研究可自行设置截止日。", "Independent research lets you set any available cutoff.")
+        )
 if account_id:
     st.query_params["account"] = account_id
 else:
     clear_query("account")
 state = ledger.state(account_id) if ledger and account_id else None
-can_run_research = inference_ready and (config.profile == "live" or snapshot.kind == "synthetic")
+service_blocker = ""
+if snapshot.kind == "source" and config.profile != "live":
+    service_blocker = tr(
+        "当前是 fixture 测试模式。查看已保存的真实报告，或用 live 模式运行真实资料。",
+        "Fixture mode is active. Open saved reports here, or use live mode to run historical data.",
+    )
+elif not inference_ready:
+    service_blocker = tr(
+        "推理服务未就绪。启动匹配模式后，在左下刷新连接。",
+        "Inference is unavailable. Start the matching service, then refresh its status.",
+    )
+sample_key = next((key for key, item in sources.items() if item.kind == "synthetic"), None)
 requested_day = next(
     (day for day in snapshot.calendar if day.isoformat() == st.query_params.get("as_of")), None
 )
@@ -250,6 +307,19 @@ def header(title, subtitle):
     st.caption(subtitle)
 
 
+def show_research_nav():
+    labels = (tr("研究条件", "Research setup"), page_labels["公告证据"], page_labels["JEVDB 诊断"])
+    with st.container(horizontal=True, gap="small", key="research-navigation"):
+        for target, label in zip(research_pages, labels):
+            st.button(
+                label,
+                key=f"research-nav-{views[target]}",
+                type="primary" if target == page else "secondary",
+                on_click=open_page,
+                args=(target,),
+            )
+
+
 def to_order(symbol, report_id):
     clear_query("account", "as_of")
     st.query_params.update(run=report_id, order_symbol=symbol)
@@ -265,27 +335,51 @@ def open_report(report, page):
 
 def show_result(result):
     if result["status"] == "failed":
-        st.error("研究未完成。展开运行详情查看出错环节。")
+        st.error(
+            tr("研究未完成。展开运行详情查看出错环节。", "Research failed. Open run details for the error.")
+        )
     elif result.get("conclusion") == "insufficient_evidence":
-        st.warning("证据不足：公告缺失、提取待处理或状态不能确定。已找到的证据仍可逐条核验。")
+        st.warning(
+            tr(
+                "证据不足。可查看已找到的公告与待核验项目。",
+                "Evidence is incomplete. Review matched filings and pending items.",
+            )
+        )
     elif result.get("conclusion") == "no_match":
-        st.info("否定结论：已核验当前输入范围，未发现符合本次条件的计划与进展对应。此结论仅限已导入公告。")
+        st.info(
+            tr(
+                "已导入的公告中没有符合研究条件的配对。",
+                "No imported filings matched these research conditions.",
+            )
+        )
     elif result["status"] == "partial":
-        st.warning(f"已返回可核验证据；另有 {len(result['pending'])} 项待处理，不能视为完整研究。")
+        pending = len(result["pending"])
+        st.warning(
+            tr(
+                f"已找到部分证据，另有 {pending} 项待核验。",
+                f"Partial results · {pending} items still need review.",
+            )
+        )
     else:
-        st.success(f"研究完成 · {len(result['events'])} 条计划与进展对应证据")
+        found = len(result["events"])
+        st.success(
+            tr(
+                f"研究完成 · {found} 条计划与进展对应证据",
+                f"Research complete · {found} matched filing pairs",
+            )
+        )
     if result["events"]:
         names = {company.symbol: company.name for company in snapshot.companies}
         columns = st.columns(3)
-        columns[0].metric("公告对应证据", len(result["events"]))
-        columns[1].metric("涉及公司", len({event["symbol"] for event in result["events"]}))
-        columns[2].metric("待处理项目", len(result["pending"]))
+        columns[0].metric(tr("公告对应证据", "Filing matches"), len(result["events"]))
+        columns[1].metric(tr("涉及公司", "Companies"), len({event["symbol"] for event in result["events"]}))
+        columns[2].metric(tr("待处理项目", "Needs review"), len(result["pending"]))
         st.dataframe(
             pd.DataFrame(
                 [
                     {
                         "证券": e["symbol"] + " · " + names.get(e["symbol"], ""),
-                        "核验状态": e["status"],
+                        "核验状态": event_label(e["status"]),
                         "可见日期": e["available_at"][:10],
                         "回购计划": e["plan_title"],
                         "进展公告": e["update_title"],
@@ -295,11 +389,18 @@ def show_result(result):
             ),
             hide_index=True,
             width="stretch",
+            column_config={
+                "证券": tr("证券", "Ticker"),
+                "核验状态": tr("核验状态", "Status"),
+                "可见日期": tr("可见日期", "First visible"),
+                "回购计划": st.column_config.TextColumn(tr("回购计划", "Buyback plan"), width="medium"),
+                "进展公告": st.column_config.TextColumn(tr("进展公告", "Update"), width="large"),
+            },
         )
         can_open = not state or result["task"]["as_of"] <= state["day"]
         left, right = st.columns(2)
         left.button(
-            "查看公告证据",
+            tr("查看公告证据", "Open filing evidence"),
             on_click=open_report,
             args=(result, "公告证据"),
             key=f"evidence-{result['id']}",
@@ -307,22 +408,26 @@ def show_result(result):
             disabled=not can_open,
         )
         right.button(
-            "查看配对对照",
+            tr("查看配对对照", "Open pairing benchmark"),
             on_click=open_report,
             args=(result, "JEVDB 诊断"),
             key=f"diagnostics-{result['id']}",
             disabled=not can_open,
         )
     elif result["status"] != "failed" and not result.get("conclusion"):
-        st.info("该时间和证券池内没有返回匹配事件，可检查公告覆盖范围。")
-    with st.expander("运行详情与报告下载"):
-        st.caption("判断方式 · " + ("合成测试规则" if result["profile"] == "fixture" else "真实模型核验"))
+        st.info(tr("所选公司与时点没有返回匹配事件。", "No matching events for these companies and date."))
+    with st.expander(tr("运行详情与报告下载", "Run details and report download")):
+        st.caption(
+            tr("合成测试规则", "Synthetic test rules")
+            if result["profile"] == "fixture"
+            else tr("真实模型核验", "Live model review")
+        )
         if result.get("error"):
             st.code(result["error"], language="text")
         if result.get("steps"):
             st.dataframe(pd.DataFrame(result["steps"]), hide_index=True)
         st.download_button(
-            "下载研究报告 JSON",
+            tr("下载研究报告 JSON", "Download report JSON"),
             json.dumps(result, ensure_ascii=False, indent=2),
             f"research-{result['id'][:8]}.json",
             "application/json",
@@ -338,11 +443,11 @@ def show_benchmark_results(report, *, details=True):
         only_pruned = comparison["only_pruned"]
         before, after = comparison["cascade_input_pairs"], comparison["pruned_input_pairs"]
         if only_cascade is None:
-            outcome = "待完整结果"
+            outcome = tr("待完整结果", "Incomplete")
         elif only_cascade or only_pruned:
-            outcome = "有差异"
+            outcome = tr("有差异", "Different")
         else:
-            outcome = "一致"
+            outcome = tr("一致", "Identical")
         comparisons.append(
             {
                 "轮次": repeat,
@@ -357,21 +462,51 @@ def show_benchmark_results(report, *, details=True):
         for side, pairs in (("仅筛选前返回", only_cascade), ("仅筛选后返回", only_pruned)):
             for plan_id, update_id in pairs or []:
                 differences.append({"轮次": repeat, "差异": side, "方案公告": plan_id, "进展公告": update_id})
-    st.dataframe(pd.DataFrame(comparisons), hide_index=True, width="stretch")
-    st.caption("「一致」表示同一轮筛选前后返回的公告 ID 配对相同。")
-    if comparisons and all(row["配对结果"] == "一致" for row in comparisons):
+    st.dataframe(
+        pd.DataFrame(comparisons),
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "轮次": tr("轮次", "Repeat"),
+            "筛选前判定对数": tr("筛选前判定对数", "Judged before screening"),
+            "筛选后判定对数": tr("筛选后判定对数", "Judged after screening"),
+            "少判对数": tr("少判对数", "Judgments saved"),
+            "配对结果": tr("配对结果", "Returned pairs"),
+        },
+    )
+    st.caption(
+        tr(
+            "「一致」表示同一轮筛选前后返回的公告 ID 配对相同。",
+            "Identical means the same filing IDs were returned before and after screening.",
+        )
+    )
+    if comparisons and all(row["配对结果"] == tr("一致", "Identical") for row in comparisons):
         if all(row["少判对数"] == 0 for row in comparisons):
-            st.info("这组结果的配对一致，筛选前后的实际判断量相同。")
+            st.info(
+                tr(
+                    "这组结果的配对一致，筛选前后的实际判断量相同。",
+                    "Both modes returned the same pairs and performed the same number of judgments.",
+                )
+            )
         elif all((row["少判对数"] or 0) >= 0 for row in comparisons):
-            st.success("先筛选减少了实际判断量，返回的公告配对保持一致。")
+            st.success(
+                tr(
+                    "先筛选减少了实际判断量，返回的公告配对保持一致。",
+                    "Screening reduced judgments and returned the same pairs.",
+                )
+            )
     if differences:
-        st.warning("筛选前后的配对有差异。")
+        st.warning(tr("筛选前后的配对有差异。", "The two modes returned different pairs."))
         st.dataframe(pd.DataFrame(differences), hide_index=True, width="stretch")
     if not details:
         return
 
-    statuses = {"completed": "完成", "partial": "部分完成", "failed": "失败"}
-    with st.expander("四组运行明细与下载"):
+    statuses = {
+        "completed": tr("完成", "Complete"),
+        "partial": tr("部分完成", "Partial"),
+        "failed": tr("失败", "Failed"),
+    }
+    with st.expander(tr("四组运行明细与下载", "Execution details and download")):
         st.caption("每行是一种配置在一轮中的运行。同样正文的判断可以复用，匹配对数按返回的公告来源配对计数。")
         st.dataframe(
             pd.DataFrame(
@@ -393,7 +528,7 @@ def show_benchmark_results(report, *, details=True):
             width="stretch",
         )
         st.download_button(
-            "下载实验原始数据",
+            tr("下载实验原始数据", "Download benchmark JSON"),
             json.dumps(report, ensure_ascii=False, indent=2),
             "benchmark.json",
             "application/json",
@@ -402,7 +537,10 @@ def show_benchmark_results(report, *, details=True):
 
 def show_saved_benchmark(report, *, details=True):
     saved_at = report.get("created_at")
-    st.caption("已载入本机保存的对照结果" + (f" · {saved_at[:19]}" if saved_at else ""))
+    st.caption(
+        tr("已载入本机保存的对照结果", "Loaded a saved benchmark")
+        + (f" · {saved_at[:19]}" if saved_at else "")
+    )
     show_benchmark_results(report, details=details)
 
 
@@ -410,32 +548,39 @@ def run_benchmark_with_progress(day, symbols):
     repeats = 2
     total = repeats * len(BENCHMARK_METHODS)
     completed = 0
-    bar = st.progress(0.0, text=f"0/{total} · 正在运行第一项")
+    bar = st.progress(0.0, text=tr(f"0/{total} · 正在运行第一项", f"0/{total} · Starting the first query…"))
 
     def advance(row):
         nonlocal completed
         completed += 1
         method = BENCHMARK_METHODS[row["mode"]]
         bar.progress(
-            completed / total, text=f"{completed}/{total} · 第 {row['repeat'] + 1} 轮 · {method}已结束"
+            completed / total,
+            text=tr(
+                f"{completed}/{total} · 第 {row['repeat'] + 1} 轮 · {method}已结束",
+                f"{completed}/{total} · Repeat {row['repeat'] + 1} · {method} finished",
+            ),
         )
 
     return benchmark(snapshot, config, day, repeats=repeats, symbols=symbols, progress=advance)
 
 
 if page == "研究工作台":
-    header("研究工作台", "选定公司和历史日期，查回购进展与对应公告。")
+    header(
+        page_labels[page],
+        tr("按历史日期查询回购进展与对应公告。", "Link buyback filings as of a historical date."),
+    )
+    show_research_nav()
     saved_task = current_result["task"] if current_result else {}
     companies = {company.symbol: company.name for company in snapshot.companies}
     form_key = f"{snapshot.digest[:12]}-{current_result['id'] if current_result else requested_day}"
     with st.container(border=True, key="research-controls"):
         title, source = st.columns([1, 2], vertical_alignment="center")
-        title.subheader("研究条件")
+        title.subheader(tr("本次研究", "Research inputs"))
         source.badge(source_label(source_key), color="blue" if snapshot.kind == "source" else "gray")
-        st.caption("用左栏的「研究资料」切换公司来源。下方日期以当日收盘为界。")
         left, right = st.columns([2, 1])
         symbols = left.multiselect(
-            "研究公司",
+            tr("研究公司", "Companies"),
             list(companies),
             default=saved_task.get("symbols", list(companies)),
             format_func=lambda symbol: f"{companies[symbol]} · {symbol}",
@@ -449,129 +594,220 @@ if page == "研究工作台":
             else requested_day or default_research_day(snapshot)
         )
         as_of = right.selectbox(
-            "研究截止日",
+            tr("研究截止日（收盘）", "Cutoff date (market close)"),
             snapshot.calendar,
             index=snapshot.calendar.index(default_day),
             disabled=bool(state),
             key=f"research-day-{form_key}-{state['day'] if state else 'independent'}",
         )
         query = st.text_area(
-            "研究问题",
-            saved_task.get("request", "整理所选公司的回购计划、进展与结果，列出公告证据。"),
+            tr("研究问题", "Research question"),
+            saved_task.get(
+                "request",
+                tr(
+                    "整理所选公司的回购计划、进展与结果，列出公告证据。",
+                    "Trace the selected companies' buyback plans, progress and outcomes. Cite the filings.",
+                ),
+            ),
             height=84,
             key=f"research-query-{form_key}",
-            help="支持追踪回购，也可以写「只看已完成」等状态筛选。",
+            help=tr(
+                "支持回购追踪，也可用「只看已完成」等状态条件。", "Enter a buyback or repurchase question."
+            ),
         )
         if state:
-            st.caption("截止日跟随已关联账户。可在左侧解除关联。")
-        action, hint = st.columns([1, 2], vertical_alignment="center")
-        submitted = action.button(
-            "运行回购研究", type="primary", disabled=not can_run_research or not symbols
-        )
-        if snapshot.kind == "source" and config.profile != "live":
-            hint.caption("真实资料可查看已保存报告。重新核验需要 live 服务。")
-        elif not inference_ready:
-            hint.caption("连接推理服务后可运行。状态和刷新入口在左栏底部。")
-        elif not symbols:
-            hint.caption("至少选择一家公司。")
+            st.caption(tr("截止日跟随已关联账户。", "The cutoff follows the linked account date."))
+        with st.container(gap="small"):
+            submitted = st.button(
+                tr("运行回购研究", "Run research"),
+                type="primary",
+                disabled=bool(service_blocker) or not symbols,
+                key="run-research",
+            )
+            if service_blocker:
+                st.caption(service_blocker)
+            elif not symbols:
+                st.caption(tr("至少选择一家公司。", "Select at least one company."))
     if submitted:
         try:
             task = compile_task(query, symbols, as_of, snapshot)
-            with st.status("正在读取快照、执行 JEVDB 查询并核验状态…", expanded=True) as progress:
-                st.write(f"任务：回购事件追踪 · {len(symbols)} 家公司 · 截止 {as_of}")
+            with st.status(
+                tr("正在查询并核验公告…", "Querying and verifying filings…"), expanded=True
+            ) as progress:
+                st.write(
+                    tr(
+                        f"回购事件追踪 · {len(symbols)} 家公司 · 截止 {as_of}",
+                        f"Buyback research · {len(symbols)} companies · through {as_of}",
+                    )
+                )
                 result = ResearchEngine(config).run(snapshot, task)
                 st.session_state["result"] = current_result = result
                 st.query_params["run"] = result["id"]
                 st.session_state["result_origin"] = "new"
                 progress.update(
-                    label="研究执行结束" if result["status"] != "failed" else "研究未完成",
+                    label=tr("研究已结束", "Research finished")
+                    if result["status"] != "failed"
+                    else tr("研究未完成", "Research failed"),
                     state="complete" if result["status"] != "failed" else "error",
                 )
             st.rerun()
         except (ValueError, RuntimeError, OSError) as exc:
             st.error(str(exc))
     with st.container(border=True, key="research-result"):
-        st.subheader("研究结果")
+        st.subheader(tr("研究结果", "Results"))
         if current_result:
-            saved = "已载入本地保存的研究报告 · " if st.session_state.get("result_origin") == "saved" else ""
+            saved = (
+                tr("已载入本地保存的研究报告 · ", "Saved report · ")
+                if st.session_state.get("result_origin") == "saved"
+                else ""
+            )
             report_names = "、".join(companies[symbol] for symbol in saved_task["symbols"])
             st.caption(
-                f"{saved}{report_names} · 截止 {saved_task['as_of']} 15:00 · 运行 {current_result['id'][:8]}"
-                f" · 生成于 {current_result['created_at'][:19]}"
+                f"{saved}{report_names} · "
+                + tr(
+                    f"截止 {saved_task['as_of']} 15:00 · 运行 {current_result['id'][:8]} · 生成于 {current_result['created_at'][:19]}",
+                    f"Through {saved_task['as_of']} 15:00 · run {current_result['id'][:8]} · saved {current_result['created_at'][:19]}",
+                )
             )
             if (as_of.isoformat(), set(symbols), query.strip()) != (
                 saved_task["as_of"],
                 set(saved_task["symbols"]),
                 saved_task["request"],
             ):
-                st.caption("上方条件已调整。这里仍显示最近打开的报告。")
+                st.caption(
+                    tr(
+                        "条件已调整。下方仍显示最近打开的报告。",
+                        "Filters changed. The last opened report is shown below.",
+                    )
+                )
             show_result(current_result)
         elif st.query_params.get("run"):
-            st.info("这份报告无法在当前资料或账户日期下打开。可到运行记录选择同一资料的报告。")
+            st.info(
+                tr(
+                    "这份报告与当前资料或账户日期不匹配。可到运行记录选择报告。",
+                    "This report does not match the dataset or account date. Choose a report in Run History.",
+                )
+            )
         else:
-            st.caption("运行后在此查看公告对应关系，也可从「运行记录」打开已保存的报告。")
+            st.caption(
+                tr(
+                    "这份资料暂无已载入的报告。运行研究或打开历史报告后，可查看公告证据。",
+                    "No report is open for this dataset. Run research or open a saved report to see evidence.",
+                )
+            )
+            st.button(tr("查看运行记录", "Browse run history"), on_click=open_page, args=("运行记录",))
     if snapshot.kind == "source" and snapshot.bars:
-        with st.expander("研究条件下的历史日线（未复权）"):
+        with st.expander(tr("研究条件下的历史日线（未复权）", "Historical daily prices (unadjusted)")):
             price_rows = visible_prices(snapshot, as_of, symbols=symbols)
-            st.caption(f"显示所选公司截至 {as_of} 收盘的已导入行情。")
+            st.caption(
+                tr(f"所选公司截至 {as_of} 收盘的已导入行情。", f"Prices through market close on {as_of}.")
+            )
             if price_rows:
                 frame = pd.DataFrame(price_rows)
                 st.line_chart(frame, x="日期", y="收盘", color="证券", y_label="收盘价（元）")
                 st.dataframe(frame, hide_index=True, width="stretch")
             else:
-                st.info("所选公司在截止日前没有已导入的日线。")
-    with st.expander("公告和行情来源" if snapshot.bars else "公告来源"):
+                st.info(tr("截止日前暂无已导入日线。", "No prices were imported for this cutoff."))
+    with st.expander(
+        tr("公告和行情来源", "Filing and market sources")
+        if snapshot.bars
+        else tr("公告来源", "Filing sources")
+    ):
         show_snapshot_details(snapshot)
 elif page == "公告证据":
-    st.button("← 研究工作台", on_click=open_page, args=("研究工作台",))
-    header("公告证据", "把每条进展与回购方案并排核对。")
+    header(
+        page_labels[page],
+        tr("并排核对一份回购方案及对应公告。", "Read a buyback plan and its matched update side by side."),
+    )
+    show_research_nav()
     if not current_result or not current_result["events"]:
-        st.info("当前报告没有可查看的公告配对。")
-        st.button("返回研究工作台", on_click=open_page, args=("研究工作台",), type="primary")
+        if current_result:
+            st.info(tr("当前报告没有返回可查看的公告配对。", "The selected report returned no filing pairs."))
+        else:
+            st.info(
+                tr(
+                    "当前资料还未载入研究报告。可在研究条件发起查询，或打开运行记录。",
+                    "No report is open for this dataset. Run research or open a saved report.",
+                )
+            )
+        st.button(tr("查看运行记录", "Browse run history"), on_click=open_page, args=("运行记录",))
+        st.link_button(tr("浏览案例公告", "Replay case filings"), app_url(view="cases"))
     else:
         events = current_result["events"]
-        index = st.selectbox(
-            "查看哪条进展或结果公告",
-            range(len(events)),
-            format_func=lambda i: f"{events[i]['evidence'][-1]['title']} · {events[i]['status']}",
-            key=f"evidence-selection-{current_result['id']}",
-        )
-        event = events[index]
-        st.caption(f"研究截止日 {current_result['task']['as_of']}")
-        a, b = st.columns(2)
-        with a.container(border=True):
-            st.caption("核验状态")
-            st.badge(event["status"], color="green" if event["status"] == "已完成" else "blue")
-        with b.container(border=True):
-            st.caption("首次可见日")
-            st.write(event["available_at"][:10])
+        with st.container(border=True, key="evidence-scope"):
+            report_id = current_result["id"]
+            last_run, last_index = st.session_state.get("last_filing", (None, 0))
+            index = st.selectbox(
+                tr("进展或结果公告", "Filing to inspect"),
+                range(len(events)),
+                index=last_index if last_run == report_id else 0,
+                format_func=lambda i: (
+                    f"{event_label(events[i]['status'])} · {events[i]['evidence'][-1]['title']}"
+                ),
+                key=localized_key(f"evidence-selection-{report_id}"),
+            )
+            st.session_state["last_filing"] = (report_id, index)
+            event = events[index]
+            first_day = event["available_at"][:10]
+            cutoff = current_result["task"]["as_of"]
+            status, dates = st.columns([1, 5], vertical_alignment="center")
+            status.badge(
+                event_label(event["status"]), color="green" if event["status"] == "已完成" else "blue"
+            )
+            dates.caption(
+                tr(
+                    f"首次可见 {first_day} · 研究截止 {cutoff}",
+                    f"First visible {first_day} · cutoff {cutoff}",
+                )
+            )
         if (
             event["status"] != "待核验"
             and event["display_label"]
             and event["display_label"] != event["status"]
         ):
-            st.warning(f"初判为「{event['display_label']}」，复核为「{event['status']}」。")
-        for column, evidence in zip(st.columns(2), event["evidence"]):
-            with column, st.container(border=True):
-                st.subheader("回购计划" if evidence == event["evidence"][0] else "进展公告")
-                st.write(evidence["title"])
-                st.caption(f"披露于 {evidence['published_at']}")
-                if evidence["url"].startswith("https://"):
-                    st.link_button("打开公告来源", evidence["url"])
-                else:
-                    st.caption("自编演示正文，无真实上市公司来源")
-                with st.expander("阅读全文"):
-                    show_document_text(
-                        "\n\n".join(f"[{item['number']}] {item['text']}" for item in evidence["paragraphs"])
+            initial = event_label(event["display_label"])
+            reviewed = event_label(event["status"])
+            st.warning(
+                tr(
+                    f"初判为「{initial}」，复核为「{reviewed}」。",
+                    f"Initial judgment: {initial}. Reviewed: {reviewed}.",
+                )
+            )
+        evidence_labels = [tr("回购计划", "Buyback plan"), tr("进展或结果公告", "Update or result")]
+        with st.container(horizontal=True, vertical_alignment="distribute", key="evidence-pair", gap="small"):
+            for i, (label, evidence) in enumerate(zip(evidence_labels, event["evidence"])):
+                with st.container(border=True, height="stretch", key=f"paired-filing-{i}"):
+                    st.caption(label)
+                    st.subheader(evidence["title"])
+                    with st.container(gap="small", key=f"filing-footer-{i}"):
+                        st.caption(
+                            tr(f"披露于 {evidence['published_at']}", f"Disclosed {evidence['published_at']}")
+                        )
+                        if evidence["url"].startswith("https://"):
+                            st.link_button(
+                                tr("打开公告来源", "Open source PDF"),
+                                evidence["url"],
+                                icon=":material/open_in_new:",
+                            )
+                        else:
+                            st.caption(
+                                tr("自编演示正文，无真实上市公司来源", "Synthetic filing for demonstration")
+                            )
+        with st.expander(tr("阅读全文", "Read full filing text")):
+            for tab, evidence in zip(st.tabs(evidence_labels), event["evidence"]):
+                with tab:
+                    original = evidence.get("text") or "\n".join(
+                        item["text"] for item in evidence["paragraphs"]
                     )
+                    show_document_text(original)
         if any(bar.symbol == event["symbol"] for bar in snapshot.bars):
             st.button(
-                "用这份证据开始模拟",
+                tr("用这份证据开始模拟", "Start a paper trade from this evidence"),
                 on_click=to_order,
                 args=(event["symbol"], current_result["id"]),
                 type="primary",
             )
-        with st.expander("模型判断详情"):
+        with st.expander(tr("模型判断详情", "Model judgment details")):
             score = event.get("evidence_score")
             st.write(
                 f"初判 {event['display_label'] or '未提供'} · 证据完整度 {score:.2f}/2"
@@ -579,39 +815,84 @@ elif page == "公告证据":
                 else f"初判 {event['display_label'] or '未提供'} · 证据完整度未评分"
             )
     if current_result and current_result["pending"]:
-        with st.expander("待核验项目", expanded=True):
+        with st.expander(tr("待核验项目", "Items needing review"), expanded=True):
             st.dataframe(pd.DataFrame(current_result["pending"]))
 
 elif page == "JEVDB 诊断":
-    st.button("← 研究工作台", on_click=open_page, args=("研究工作台",))
-    header("公告配对对照", "查看先筛选再判断后，处理的公告对有没有减少，找到的配对有没有变。")
-    if current_result and st.checkbox("沿用当前研究的公司和日期", value=True):
-        benchmark_symbols = current_result["task"]["symbols"]
-        benchmark_day = date.fromisoformat(current_result["task"]["as_of"])
-    else:
+    header(
+        page_labels[page],
+        tr("在同一份资料上比较四种 JEVDB 判断路径。", "Compare four JEVDB execution modes on the same data."),
+    )
+    show_research_nav()
+    with st.container(border=True, key="contrast-controls"):
+        st.badge(source_label(source_key), color="blue" if snapshot.kind == "source" else "gray")
+        use_report = current_result and st.checkbox(
+            tr("沿用当前研究的公司和日期", "Use the current report's companies and date"),
+            value=True,
+            key="contrast-use-report",
+        )
         company_names = {company.symbol: company.name for company in snapshot.companies}
-        default_day = (
+        cutoff_default = (
             default_research_day(snapshot)
             if snapshot.kind == "source"
             else snapshot.calendar[min(3, len(snapshot.calendar) - 1)]
         )
-        if state:
-            default_day = date.fromisoformat(state["day"])
-        days = [day for day in snapshot.calendar if not state or day <= default_day]
+        last_day = date.fromisoformat(state["day"]) if state else snapshot.calendar[-1]
+        days = [day for day in snapshot.calendar if day <= last_day]
+        scope_key = f"{snapshot.digest}-{last_day}"
+        if use_report:
+            cutoff_default = date.fromisoformat(current_result["task"]["as_of"])
+            initial_symbols = current_result["task"]["symbols"]
+            scope_key += f"-{current_result['id']}"
+        else:
+            cutoff_default = min(requested_day or cutoff_default, last_day)
+            initial_symbols = list(company_names)
         left, right = st.columns([2, 1])
         benchmark_symbols = left.multiselect(
-            "对照公司",
+            tr("对照公司", "Companies to compare"),
             list(company_names),
-            default=list(company_names),
+            default=initial_symbols,
             format_func=company_names.__getitem__,
-            key=f"contrast-companies-{snapshot.digest}",
+            disabled=bool(use_report),
+            key=f"contrast-companies-{scope_key}",
         )
         benchmark_day = right.selectbox(
-            "对照截止日",
+            tr("对照截止日", "Benchmark cutoff"),
             days,
-            index=days.index(default_day),
-            key=f"contrast-day-{snapshot.digest}",
+            index=days.index(cutoff_default),
+            disabled=bool(use_report),
+            key=f"contrast-day-{scope_key}",
         )
+        st.caption(
+            tr(
+                f"资料包含 {snapshot.calendar[0]} 至 {last_day} 的 {len(days)} 个可选交易日。",
+                f"This selection covers {len(days)} trading sessions from {snapshot.calendar[0]} to {last_day}.",
+            )
+        )
+        with st.container(gap="small"):
+            compare = st.button(
+                tr("运行四组对照（各重复 2 次）", "Run 4 methods × 2 repeats"),
+                type="primary",
+                disabled=bool(service_blocker) or not benchmark_symbols,
+                key="run-benchmark",
+            )
+            if service_blocker:
+                st.caption(service_blocker)
+            elif not benchmark_symbols:
+                st.caption(tr("至少选择一家公司。", "Select at least one company."))
+            elif config.profile == "live":
+                st.caption(
+                    tr(
+                        "本次运行包含 8 次对照执行，会使用 Codex 额度。",
+                        "This runs 8 benchmark iterations and uses Codex quota.",
+                    )
+                )
+        if service_blocker and config.profile == "fixture" and sample_key != source_key and sample_key:
+            st.button(
+                tr("切换到合成样本试跑", "Try the synthetic sample"),
+                on_click=switch_source,
+                args=(sample_key,),
+            )
     benchmark_scope = {
         "snapshot": snapshot.digest,
         "profile": report_profile,
@@ -619,40 +900,53 @@ elif page == "JEVDB 诊断":
         "symbols": benchmark_symbols,
     }
     if benchmark_symbols:
-        st.caption(f"对照范围 · 证券池 {', '.join(benchmark_symbols)} · 截止 {benchmark_day}")
-    saved = latest_benchmark(config.runtime / "experiments", **benchmark_scope)
+        codes = ", ".join(benchmark_symbols)
+        st.caption(
+            tr(
+                f"对照范围 · 证券池 {codes} · 截止 {benchmark_day}",
+                f"Benchmark scope · {codes} · through {benchmark_day}",
+            )
+        )
+    saved = latest_benchmark(config.runtime / "experiments", **benchmark_scope) if benchmark_symbols else None
     result_area = st.container()
-    if st.button(
-        "运行四组对照（各重复 2 次）", type="primary", disabled=not can_run_research or not benchmark_symbols
-    ):
+    if compare:
         try:
             with result_area:
                 report = run_benchmark_with_progress(benchmark_day, benchmark_symbols)
                 show_benchmark_results(report)
         except (ValueError, RuntimeError, OSError) as exc:
-            st.error(f"对照实验无法运行：{exc}")
+            st.error(tr(f"对照实验无法运行 · {exc}", f"Benchmark failed · {exc}"))
     else:
         with result_area:
             if saved:
                 show_saved_benchmark(saved)
             else:
-                st.info("这个日期和公司范围内暂无已保存的四组对照。")
-    if not can_run_research:
-        st.caption("运行新对照需要与当前资料匹配的推理服务。")
-    elif config.profile == "live":
-        st.caption("新对照会调用真实模型，也会消耗 Codex 额度。")
-    with st.expander("方法、查询与复核记录"):
-        st.link_button("看真实公告筛选评测", "?view=evaluation")
+                st.info(
+                    tr(
+                        "当前公司和日期没有保存的对照结果。",
+                        "No benchmark is saved for these companies and date.",
+                    )
+                )
+                st.link_button(tr("看真实公告筛选评测", "Open the filing audit"), app_url(view="evaluation"))
+    with st.expander(tr("方法、查询与复核记录", "Methods, queries and review log")):
         st.write(
-            "四种方法依次比较直接复核、只做初判、初判后复核，以及先筛选候选再初判与复核。"
-            "每轮的汇总比较最后两种方法。"
+            tr(
+                "四种方法依次比较直接复核、只做初判、初判后复核，以及先筛选候选再初判与复核。"
+                "每轮的汇总比较最后两种方法。",
+                "The four methods are review only, initial judgment only, initial judgment plus review, and candidate screening before judgment. The summary compares the last two.",
+            )
         )
         if config.profile == "live":
-            st.caption("Laya 做本地初判，Codex 做联网复核。默认复核全部级联布尔初判。")
+            st.caption(
+                tr(
+                    "Laya 做本地初判，Codex 做复核。默认复核全部级联布尔判断。",
+                    "Laya makes the local judgment. Codex reviews every Boolean result in the default cascade.",
+                )
+            )
         queries = current_result.get("queries", []) if current_result else []
         if queries:
             item_index = st.selectbox(
-                "选择查询",
+                tr("选择查询", "Select a query"),
                 range(len(queries)),
                 format_func=lambda i: queries[i]["tool"],
             )
@@ -661,7 +955,7 @@ elif page == "JEVDB 诊断":
             st.code(item["explain"], language="text")
             st.json(item["stats"])
         else:
-            st.caption("这份研究没有可显示的查询记录。")
+            st.caption(tr("这份研究没有可显示的查询记录。", "No query log is available for this report."))
 
 elif page == "模拟账户":
     context = None
@@ -686,16 +980,29 @@ elif page == "模拟账户":
                 "symbol": symbol,
             }
             label, action = st.columns([3, 1], vertical_alignment="center")
-            label.caption(f"关联研究 · {symbol} · 截至 {context['as_of']} · 报告 {run_id[:8]}")
-            action.button("解除研究关联", on_click=clear_query, args=("run", "order_symbol"))
+            label.caption(
+                tr(
+                    f"关联研究 · {symbol} · 截至 {context['as_of']} · 报告 {run_id[:8]}",
+                    f"Linked research · {symbol} · through {context['as_of']} · run {run_id[:8]}",
+                )
+            )
+            action.button(
+                tr("解除研究关联", "Unlink research"), on_click=clear_query, args=("run", "order_symbol")
+            )
         else:
-            st.info("链接中的研究证据无法用于当前行情。可以独立提交委托。")
+            st.info(
+                tr(
+                    "链接中的研究证据不适用于当前行情。可以独立委托。",
+                    "The linked evidence does not match this dataset. You can place an independent order.",
+                )
+            )
             clear_query("run", "order_symbol")
     show_independent_account(ledger, state, context)
 
 elif page == "运行记录":
-    header("运行记录", "选择一份已经保存的研究报告，查看当时的结果。")
-    st.badge(source_label(source_key), color="blue" if snapshot.kind == "source" else "gray")
+    header(
+        page_labels[page], tr("按资料查找先前的研究报告。", "Find a saved research report for this dataset.")
+    )
     runs = [
         r
         for r in history(config.runtime / "runs")
@@ -704,28 +1011,68 @@ elif page == "运行记录":
         and r["mode"] == "full"
         and r.get("enriched") is not False
     ]
-    if runs:
-        chosen = st.selectbox(
-            "选择历史报告",
-            range(len(runs)),
-            index=next((i for i, run in enumerate(runs) if run["id"] == st.query_params.get("run")), 0),
-            format_func=lambda i: (
-                f"截至 {runs[i]['task']['as_of']} · {', '.join(runs[i]['task']['symbols'])}"
-                f" · {runs[i]['created_at'][:19]} · {runs[i]['id'][:8]}"
-            ),
-            key=f"history-{snapshot.digest}",
-        )
-        selected_report = runs[chosen]
+    report_labels = {
+        run["id"]: f"{run['task']['as_of']} · {', '.join(run['task']['symbols'])}"
+        f" · {run['created_at'][:19]} · {run['id'][:8]}"
+        for run in runs
+    }
+    chosen = None
+    with st.container(border=True, key="history-controls"):
+        st.badge(source_label(source_key), color="blue" if snapshot.kind == "source" else "gray")
+        if runs:
+            term = (
+                st.text_input(
+                    tr("搜索运行记录", "Search run history"),
+                    placeholder=tr("日期、证券代码或运行编号…", "Date, ticker or run ID…"),
+                    key=f"history-search-{snapshot.digest}",
+                )
+                .strip()
+                .casefold()
+            )
+            options = [key for key, label in report_labels.items() if term in f"{label} {key}".casefold()]
+            if options:
+                current = st.query_params.get("run")
+                chosen = st.selectbox(
+                    tr("选择历史报告", "Saved report"),
+                    options,
+                    index=options.index(current) if current in options else 0,
+                    format_func=report_labels.__getitem__,
+                    key=f"history-{snapshot.digest}",
+                )
+            else:
+                st.info(
+                    tr(
+                        "没有匹配的报告。可清空搜索查看全部。",
+                        "No matching reports. Clear the search to see all runs.",
+                    )
+                )
+        else:
+            st.info(
+                tr(
+                    "这份资料暂无本机记录。可先运行研究，或到案例演示查看原公告。",
+                    "No local reports for this dataset. Run research or replay the source filings in Case Demos.",
+                )
+            )
+            st.button(tr("去研究工作台", "Go to research"), on_click=open_page, args=("研究工作台",))
+    if chosen:
+        selected_report = next(run for run in runs if run["id"] == chosen)
         st.query_params["run"] = selected_report["id"]
         with st.container(border=True, key="saved-research"):
-            st.button("载入并返回研究工作台", on_click=open_report, args=(selected_report, "研究工作台"))
+            st.button(
+                tr("载入并返回研究工作台", "Open in research"),
+                on_click=open_report,
+                args=(selected_report, "研究工作台"),
+            )
             show_result(selected_report)
-    else:
-        st.info("暂无研究记录。")
-    with st.expander("导入已核验的数据快照 JSON"):
-        st.caption("快照格式见数据契约。导入后可在左栏选择。真实资料的新研究需要 live 服务。")
-        uploaded = st.file_uploader("选择快照", type=["json"])
-        if uploaded and st.button("校验并保存快照"):
+    with st.expander(tr("导入已核验的 JSON 快照", "Import a verified JSON snapshot")):
+        st.caption(
+            tr(
+                "快照格式见数据契约。导入后可在左栏选择。真实资料的新研究需要 live 服务。",
+                "See the data contract for the format. Select the imported dataset from the sidebar. Historical research needs live mode.",
+            )
+        )
+        uploaded = st.file_uploader(tr("选择快照", "Choose snapshot"), type=["json"], key="snapshot-upload")
+        if uploaded and st.button(tr("校验并保存快照", "Validate and save")):
             try:
                 imported = Snapshot.model_validate_json(uploaded.getvalue())
                 target = config.root / "data" / "local" / f"snapshot-{imported.digest[:16]}.json"
@@ -733,4 +1080,9 @@ elif page == "运行记录":
                 st.success("快照已通过结构与哈希校验；可从侧栏选择")
             except (OSError, ValueError) as exc:
                 st.error(f"导入失败：{exc}")
-st.caption("JEVStock · 历史回放软件原型 · 上海时区 · 公告研究结果不直接触发交易")
+st.caption(
+    tr(
+        "JEVStock · 历史回放软件原型 · 上海时区",
+        "JEVStock · Historical research and paper trading · Shanghai time",
+    )
+)
