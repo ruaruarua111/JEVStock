@@ -8,17 +8,18 @@ import pandas as pd
 import streamlit as st
 
 from .config import Settings
-from .evaluation_data import build_labels, load_study
+from .evaluation_data import STUDY_ID, build_labels, load_study
 from .experiments import latest_benchmark
 from .pruning_evaluation import audit_pruning
 
 EVALUATION_PAGE = "真实公告评测"
-CELL_COLORS = {
-    "正确配对 · 保留": ("#e4f2eb", "#15563c"),
-    "排除 · 公司不同": ("#eff2f6", "#394b64"),
-    "排除 · 编号不同": ("#ffefda", "#704818"),
-    "保留 · 待判断": ("#e8effa", "#204975"),
-    "正确配对 · 误筛": ("#fae0e1", "#861e25"),
+STUDIES = {STUDY_ID: "上汽集团与药明康德", "haier-2025-2026": "海尔智家"}
+PAIR_COLORS = {
+    "正确配对 · 保留": "green",
+    "排除 · 公司不同": "gray",
+    "排除 · 编号不同": "orange",
+    "保留 · 待判断": "blue",
+    "正确配对 · 误筛": "red",
 }
 
 
@@ -28,11 +29,6 @@ def describe_pair(pair):
     if pair["truth"]:
         return "正确配对 · 误筛"
     return "排除 · 公司不同" if pair["removed_by"] == "company" else "排除 · 编号不同"
-
-
-def cell_style(value):
-    background, foreground = CELL_COLORS[value]
-    return f"background-color: {background}; color: {foreground}; font-weight: 550"
 
 
 def show_model_comparison(config, report, labels):
@@ -69,21 +65,28 @@ def show_model_comparison(config, report, labels):
 
 def show_pair_evaluation(config: Settings):
     st.title("真实公告配对评测")
+    st.caption("用人工核对过的配对检验筛选规则。先看候选数量，再看有没有漏掉正确配对。")
+    scope, cutoff = st.columns(2)
+    study = scope.selectbox("评测样本", list(STUDIES), format_func=STUDIES.__getitem__)
     try:
-        manifest, snapshot = load_study(config.root)
+        manifest, snapshot = load_study(config.root, study)
     except FileNotFoundError:
-        st.info("先在项目根目录准备多公司公告数据，再刷新本页。")
-        st.code(".venv/bin/python -m jevstock.cli prepare-evaluation", language="bash")
+        st.info("先在项目根目录准备这组公告，再刷新本页。")
+        st.code(f".venv/bin/python -m jevstock.cli prepare-evaluation --study {study}", language="bash")
         return
     except (OSError, ValueError) as exc:
         st.error(f"本机评测数据校验失败。{exc}")
         return
     companies = {company.symbol: company.name for company in snapshot.companies}
-    st.caption("检查先筛选公告，能减少多少候选，会不会排除原文已核对的正确配对。")
-    as_of = st.selectbox("截至日（上海 15:00）", manifest.cutoffs, index=len(manifest.cutoffs) - 1)
+    as_of = cutoff.selectbox(
+        "截至日（收盘 15:00）",
+        manifest.cutoffs,
+        index=len(manifest.cutoffs) - 1,
+        key=f"cutoff-{study}",
+    )
     try:
         labels = build_labels(manifest, snapshot, as_of)
-        result = audit_pruning(snapshot, as_of, labels, max_document_chars=config.max_document_chars)
+        result = audit_pruning(snapshot, as_of, labels)
     except (ValueError, RuntimeError, OSError) as exc:
         st.error(f"JEVDB 评测未完成。{exc}")
         return
@@ -93,7 +96,7 @@ def show_pair_evaluation(config: Settings):
         ("全部候选对", "留下同公司", "再按方案编号筛选", "误筛的正确配对"),
         ("initial", "after_company", "after_plan_key", "positive_removed"),
     ):
-        column.metric(label, counts[key])
+        column.metric(label, counts[key], border=True)
     if counts["positive_removed"]:
         st.warning(f"筛选丢掉了 {counts['positive_removed']} 个已核对的正确配对。")
     elif counts["labelled_positive"]:
@@ -116,7 +119,7 @@ def show_pair_evaluation(config: Settings):
         index=pd.Index([short_title(plan) for plan in plans], name="方案"),
     )
     st.dataframe(
-        matrix.style.map(cell_style),
+        matrix,
         width="stretch",
         height=(len(plans) + 1) * 35 + 2,
         column_config={
@@ -137,8 +140,10 @@ def show_pair_evaluation(config: Settings):
             format_func=lambda doc_id: docs[doc_id]["title"],
         )
         update = docs[selected]
-        st.link_button("打开这份更新公告 PDF", update["source_url"])
-        st.write(update["key_evidence"] or "这份公告缺少明确编号，无法靠编号排除方案。")
+        with st.container(border=True):
+            evidence, action = st.columns([3, 1])
+            evidence.write(update["key_evidence"] or "这份公告缺少明确编号，无法靠编号排除方案。")
+            action.link_button("更新原文 ↗", update["source_url"], width="stretch")
         same_company = [
             pair
             for pair in result["pairs"]
@@ -151,19 +156,17 @@ def show_pair_evaluation(config: Settings):
             for index, pair in enumerate(same_company):
                 plan = docs[pair["plan_id"]]
                 with columns[index % len(columns)], st.container(border=True):
-                    st.markdown(f"**{describe_pair(pair)}**")
+                    note = describe_pair(pair)
+                    st.badge(note, color=PAIR_COLORS[note])
                     st.write(plan["title"])
                     st.caption(plan["key_evidence"] or "方案编号未核对")
                     st.link_button("打开方案 PDF", plan["source_url"])
 
-    with st.expander("V1.1、V1.2、V1.3 各做了什么"):
-        st.markdown(
-            "- **V1.1 · 准备真实样本**　从原文核对正确配对，给后续评测一个答案。\n"
-            "- **V1.2 · 检查筛选有没有漏掉正确配对**　查看本页的数量和矩阵。\n"
-            "- **V1.3 · 从正文找方案，按日回放**　到回购事件回放查看原文和状态变化。"
-        )
-        st.link_button("打开回购事件回放", "?view=replay")
     with st.expander("筛选查询与报告下载"):
+        st.link_button(
+            "查看对应的公告案例",
+            "?view=cases&case=haier" if study == "haier-2025-2026" else "?view=cases&case=wuxi-third",
+        )
         st.caption(f"JEVDB 查询 {result['sql_elapsed_ms']:.3f} ms · 快照 {snapshot.digest[:12]}")
         st.latex(r"M=A\odot C\odot K,\qquad \mathrm{miss}=\sum_{i,j}Y_{ij}(1-M_{ij})")
         st.caption("A 是候选矩阵，C 和 K 分别是公司和方案编号的保留条件，Y 是按原文核对的标注。")
@@ -175,4 +178,8 @@ def show_pair_evaluation(config: Settings):
             "application/json",
         )
     with st.expander("已保存的真实模型对照"):
-        show_model_comparison(config, result, labels)
+        visible = snapshot.visible_documents(as_of, list(companies))
+        if any(len(doc.text.strip()) > config.max_document_chars for doc in visible):
+            st.caption("本样本含超出模型正文预算的公告。上面的筛选评测使用已经核对的公告编号。")
+        else:
+            show_model_comparison(config, result, labels)

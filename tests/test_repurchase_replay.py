@@ -1,9 +1,11 @@
+from dataclasses import replace
 from datetime import date
 from types import SimpleNamespace
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from jevstock.cases import CASES
 from jevstock.config import ROOT, Settings
 from jevstock.data import Announcement, Company, Snapshot
 from jevstock.repurchase_evidence import inspect_announcements
@@ -93,18 +95,19 @@ def test_replay_view_recomputes_when_the_date_changes(source_snapshot, monkeypat
     import jevstock.replay_page as page
 
     manifest = SimpleNamespace(cutoffs=DAYS[-2:], references=[])
-    monkeypatch.setattr(page, "load_study", lambda _: (manifest, source_snapshot))
+    monkeypatch.setattr(page, "load_study", lambda *_: (manifest, source_snapshot))
+    monkeypatch.setitem(CASES, "wuxi-third", replace(CASES["wuxi-third"], plan_id="current"))
     monkeypatch.setattr("jevstock.config.settings", lambda: Settings(root=ROOT))
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30)
     app.query_params["view"] = "replay"
     app.run()
     assert not app.exception and not app.error
-    assert app.title[0].value == "回购事件回放"
-    assert app.metric[0].value == "进行中"
+    assert app.title[0].value == "案例演示"
+    assert app.dataframe[0].value.iloc[-1]["状态"] == "进行中"
     assert all("回购实施结果" not in labels for labels in app.selectbox[-1].options)
     assert not any("观察日对比" in element.value for element in app.markdown)
-    app.selectbox[1].set_value(DAYS[-1]).run()
+    app.selectbox[1].set_value(DAYS[-1].isoformat()).run()
     assert not app.exception and not app.error
-    assert app.metric[0].value == "已完成"
+    assert app.dataframe[0].value.iloc[-1]["状态"] == "已完成"
     assert "回购实施结果" in app.selectbox[-1].options
-    assert any("2024-09-27 进行中 → 2024-09-30 已完成" in element.value for element in app.markdown)
+    assert any("09 月 27 日 进行中 → 09 月 30 日 已完成" in element.value for element in app.markdown)

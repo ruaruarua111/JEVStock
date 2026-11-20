@@ -1,8 +1,6 @@
 """Local Streamlit UI: user task -> visible tool trace -> evidence -> manual paper orders."""
 
 import json
-import subprocess
-import sys
 import uuid
 from datetime import date
 from hashlib import sha256
@@ -11,85 +9,93 @@ import httpx
 import pandas as pd
 import streamlit as st
 
+from jevstock.case_page import CASE_PAGE, ORDER_STATUS, show_cases
 from jevstock.catalog import default_research_day, snapshot_catalog, visible_prices
-from jevstock.config import ROOT, settings
-from jevstock.data import Snapshot, demo_snapshot
+from jevstock.config import settings
+from jevstock.data import Snapshot, demo_snapshot, write_snapshot
 from jevstock.evaluation_page import EVALUATION_PAGE, show_pair_evaluation
 from jevstock.experiments import benchmark, latest_benchmark
-from jevstock.replay_page import REPLAY_PAGE, show_repurchase_replay
 from jevstock.research import ResearchEngine, compile_task, history, latest_workspace_report
-from jevstock.strategies import completion_signal
 from jevstock.trading import Ledger, TradingError
 
-SAIC_SNAPSHOT = "saic-repurchase-2024"
-SAIC_SYMBOL = "600104"
-SAIC_DAYS = (date(2024, 6, 7), date(2024, 6, 14))
-CASE_PAGE = "上汽案例演示"
 BENCHMARK_METHODS = {
     "slow": "只用复核",
     "fast": "只用初判",
     "cascade": "初判后复核",
     "full": "先筛选公告对，再判断",
 }
-ORDER_STATUS = {"open": "待成交", "filled": "已成交", "cancelled": "已撤销", "expired": "已失效"}
-
 st.set_page_config(page_title="JEVStock · 回购研究台", page_icon="◈", layout="wide")
 st.markdown(
     """<style>
-.block-container{padding-top:3.5rem;max-width:1400px}
-h1{letter-spacing:-.04em;font-weight:750!important}
-[data-testid="stMetric"]{background:white;border:1px solid #e0e8eb;border-radius:12px;padding:18px}
-[data-testid="stMetricLabel"]{color:#57707d}
+.block-container{padding-top:3.5rem;max-width:1280px}
+[data-testid="stMain"] h1{letter-spacing:-.035em}
+[data-testid="stApp"] button[kind="primary"]:not(:disabled){
+    color:light-dark(#ffffff,#101115);
+}
+.st-key-workspace [role="radiogroup"] label{
+    min-height:2.5rem;padding:.4rem .6rem;border-radius:.75rem;
+}
+.st-key-workspace [role="radiogroup"] label:hover{
+    background:color-mix(in srgb,currentColor 5%,transparent);
+}
+.st-key-workspace [role="radiogroup"] label:has(input:checked){
+    background:color-mix(in srgb,currentColor 9%,transparent);
+}
+.st-key-case-controls,.st-key-case-stage,.st-key-replay-overview,.st-key-manual-account{
+    background:color-mix(in srgb,currentColor 4%,transparent);
+    border-radius:1rem;
+}
 </style>""",
     unsafe_allow_html=True,
 )
 config = settings()
 views = {
-    CASE_PAGE: "saic",
-    REPLAY_PAGE: "replay",
+    CASE_PAGE: "cases",
+    "研究工作台": "research",
+    "模拟账户": "account",
     EVALUATION_PAGE: "evaluation",
+    "运行记录": "history",
     "公告证据": "evidence",
     "JEVDB 诊断": "diagnostics",
-    "策略实验": "strategies",
-    "模拟账户": "account",
-    "运行记录": "history",
 }
+workspaces = [CASE_PAGE, "研究工作台", "模拟账户", EVALUATION_PAGE, "运行记录"]
 requested_view = st.query_params.get("view")
-if "page" not in st.session_state:
-    for name, view in views.items():
-        if view == requested_view:
-            st.session_state["page"] = name
-            break
-with st.sidebar:
-    st.markdown("### ◈ JEVStock")
-    page = st.radio(
-        "工作区",
-        [
-            "研究工作台",
-            REPLAY_PAGE,
-            CASE_PAGE,
-            EVALUATION_PAGE,
-            "公告证据",
-            "JEVDB 诊断",
-            "策略实验",
-            "模拟账户",
-            "运行记录",
-        ],
-        key="page",
-    )
-    if page in views:
-        st.query_params["view"] = views[page]
-    elif "view" in st.query_params:
-        del st.query_params["view"]
+legacy_cases = {
+    "saic": ("saic", "replay"),
+    "replay": ("wuxi-third", "replay"),
+    "strategies": ("saic", "rules"),
+}
 
-if page == REPLAY_PAGE:
-    show_repurchase_replay(config)
+
+def open_page(name):
+    st.session_state["page"] = name
+    st.session_state["workspace"] = name if name in workspaces else "研究工作台"
+
+
+def switch_workspace():
+    open_page(st.session_state["workspace"])
+
+
+if "workspace" not in st.session_state:
+    default_page = "研究工作台" if st.query_params.get("dataset") and not requested_view else CASE_PAGE
+    target = next((name for name, route in views.items() if route == requested_view), default_page)
+    open_page(target)
+with st.sidebar:
+    st.markdown("### JEVStock")
+    st.radio("工作区", workspaces, key="workspace", on_change=switch_workspace)
+page = st.session_state["page"]
+
+if page == CASE_PAGE:
+    default_case, default_step = legacy_cases.get(requested_view, ("saic", "replay"))
+    show_cases(config, default_case=default_case, default_step=default_step)
+    st.query_params["view"] = views[page]
     st.stop()
+st.query_params["view"] = views[page]
 if page == EVALUATION_PAGE:
     show_pair_evaluation(config)
     st.stop()
 
-datasets, dataset_errors = snapshot_catalog(ROOT)
+datasets, dataset_errors = snapshot_catalog(config.root)
 dataset_ids = [s.id for _, s in datasets]
 requested_dataset = st.query_params.get("dataset")
 dataset_index = dataset_ids.index(requested_dataset) if requested_dataset in dataset_ids else 0
@@ -98,7 +104,8 @@ if config.profile == "fixture" and not requested_dataset:
 
 inference_ready = False
 with st.sidebar:
-    st.caption("回购事件研究 · 历史模拟账户")
+    st.divider()
+    st.markdown("**数据范围**")
     selected = (
         st.selectbox(
             "数据快照",
@@ -116,36 +123,39 @@ with st.sidebar:
     st.query_params["dataset"] = snapshot.id
     for error in dataset_errors:
         st.warning("未载入无效快照：" + error)
-    st.caption(f"{snapshot.id}\n\nSHA256 {snapshot.digest[:12]}")
-    st.divider()
-    st.markdown("**" + ("合成演示数据" if snapshot.kind == "synthetic" else "真实历史数据") + "**")
-    st.caption(snapshot.description)
-    if config.profile == "live":
-        st.caption("公告判断 · 本地 Laya 初判 · Codex 联网复核")
-    elif snapshot.kind == "source":
-        st.caption("回放已保存的真实研究 · 重新核验需启动 live")
-    else:
-        st.caption("公告判断 · 合成测试规则")
-    try:
-        health = httpx.get(config.fast_url.removesuffix("v1/") + "health", timeout=2, trust_env=False).json()
-        if health["profile"] == config.profile:
-            inference_ready = True
-            st.success("推理服务已连接")
+    with st.expander("数据来源与模型服务"):
+        st.caption(f"{snapshot.id} · SHA256 {snapshot.digest[:12]}")
+        st.caption(snapshot.description)
+        if page in {"研究工作台", "公告证据", "JEVDB 诊断"}:
+            st.caption("本地 Laya 初判、Codex 复核" if config.profile == "live" else "合成测试判定器")
+            try:
+                health = httpx.get(
+                    config.fast_url.removesuffix("v1/") + "health", timeout=2, trust_env=False
+                ).json()
+                inference_ready = health["profile"] == config.profile
+                st.badge(
+                    "推理服务已连接" if inference_ready else "服务模式不同",
+                    color="green" if inference_ready else "orange",
+                )
+                if inference_ready and health.get("slow_model"):
+                    st.caption(f"Codex 复核 · {health['slow_model']}")
+            except (httpx.HTTPError, ValueError, KeyError):
+                st.badge("推理服务未连接", color="orange")
+            if not inference_ready:
+                st.button("重新检查服务")
         else:
-            st.warning("服务模式不同，请检查启动配置")
-        if health.get("slow_model") and health["profile"] == "live":
-            st.caption(
-                f"Codex 复核 · {health['slow_model']} · {health.get('slow_reasoning_effort', '未报告')}"
-            )
-    except (httpx.HTTPError, ValueError, KeyError):
-        st.warning("推理服务未连接；请使用启动脚本")
-    if config.profile == "live" and not inference_ready and st.button("重新检查服务"):
-        st.rerun()
+            st.write(snapshot.source_note)
 
 ledger = Ledger(config.runtime / "ledger.sqlite", snapshot)
 accounts = ledger.accounts()
 account_ids = [a["id"] for a in accounts]
-with st.sidebar:
+if page == "模拟账户":
+    st.title("模拟账户")
+    st.caption("用所选行情自主练习限价委托。案例演示使用各自的练习账户。")
+    account_controls = st.container(border=True, key="manual-account")
+else:
+    account_controls = st.sidebar.expander("关联模拟账户") if accounts else st.sidebar
+with account_controls:
     if "next_account" in st.session_state:
         st.session_state["selected_account"] = st.session_state.pop("next_account")
     if "selected_account" not in st.session_state:
@@ -153,10 +163,12 @@ with st.sidebar:
         st.session_state["selected_account"] = saved_account if saved_account in account_ids else None
     if st.session_state["selected_account"] not in [None, *account_ids]:
         st.session_state["selected_account"] = None
+    if page == "模拟账户" and account_ids and not st.session_state["selected_account"]:
+        st.session_state["selected_account"] = account_ids[-1]
     account_id = (
         st.selectbox(
-            "模拟账户",
-            [None, *account_ids],
+            "当前账户" if page == "模拟账户" else "关联账户（可选）",
+            account_ids if page == "模拟账户" else [None, *account_ids],
             key="selected_account",
             placeholder="不选择账户（独立研究）",
             format_func=lambda x: (
@@ -166,12 +178,17 @@ with st.sidebar:
         if accounts
         else None
     )
+    if page == "模拟账户":
+        st.caption(snapshot.description)
     if account_id:
         st.query_params["account"] = account_id
     elif "account" in st.query_params:
         del st.query_params["account"]
 state = ledger.state(account_id) if account_id else None
 can_run_research = inference_ready and (config.profile == "live" or snapshot.kind == "synthetic")
+requested_day = next(
+    (day for day in snapshot.calendar if day.isoformat() == st.query_params.get("as_of")), None
+)
 current_result = st.session_state.get("result")
 if current_result and (
     current_result["snapshot"]["sha256"] != snapshot.digest
@@ -186,6 +203,11 @@ if current_result is None:
         "live" if snapshot.kind == "source" else config.profile,
         state["day"] if state else None,
         st.query_params.get("run"),
+        task=compile_task(
+            "整理回购", [company.symbol for company in snapshot.companies], requested_day, snapshot
+        )
+        if requested_day and not st.query_params.get("run")
+        else None,
     )
     if current_result:
         st.session_state["result"] = current_result
@@ -208,11 +230,7 @@ def to_order(symbol, report_id, as_of):
         "as_of": as_of,
         "snapshot_sha256": snapshot.digest,
     }
-    st.session_state["page"] = "模拟账户"
-
-
-def open_page(name):
-    st.session_state["page"] = name
+    open_page("模拟账户")
 
 
 def open_report(report, page):
@@ -222,32 +240,9 @@ def open_report(report, page):
     open_page(page)
 
 
-def open_case_report(report, page):
-    st.session_state["next_account"] = None
-    if page == "公告证据" and report["events"]:
-        st.session_state[f"evidence-selection-{report['id']}"] = next(
-            (i for i, event in enumerate(report["events"]) if event["status"] == "已完成"),
-            0,
-        )
-    open_report(report, page)
-
-
-def start_case_order(report):
-    open_case_report(report, "模拟账户")
-    to_order(SAIC_SYMBOL, report["id"], report["task"]["as_of"])
-
-
 def prepare_order():
     st.session_state["order_nonce"] = uuid.uuid4().hex
     st.session_state.pop("last_order", None)
-
-
-def fill_example_order(account, side, limit):
-    prepare_order()
-    st.session_state[f"order-symbol-{account}"] = SAIC_SYMBOL
-    st.session_state[f"order-side-{account}"] = side
-    st.session_state[f"order-quantity-{account}"] = 100
-    st.session_state[f"order-limit-{account}"] = limit
 
 
 def show_result(result):
@@ -410,99 +405,8 @@ def run_benchmark_with_progress(day, symbols):
     return benchmark(snapshot, config, day, repeats=repeats, symbols=symbols, progress=advance)
 
 
-def show_saic_demo():
-    st.title("上汽集团回购案例")
-    st.caption("600104 · 2024 年真实公告与历史行情")
-    if config.profile != "live":
-        st.info("本页可打开已保存的真实研究和模拟案例。启动 live 后可重新运行模型核验。")
-    if snapshot.id != SAIC_SNAPSHOT or snapshot.kind != "source":
-        if SAIC_SNAPSHOT in dataset_ids:
-            st.info("从侧栏「数据快照」选择「真实历史 · 上汽集团」。")
-        else:
-            st.info("先运行 scripts/prepare_real_demo.py 导入上汽真实案例，再选择相应的数据快照。")
-        return
-    if not set(SAIC_DAYS).issubset(snapshot.calendar) or SAIC_SYMBOL not in {
-        c.symbol for c in snapshot.companies
-    }:
-        st.warning("这份上汽快照缺少演示所需的证券或日期。请重新导入案例。")
-        return
-    st.subheader("比一比两个截至日")
-    st.caption("6 月 13 日的完成公告只有发布日期，按本案例的规则从 6 月 14 日起可见。")
-    can_run_models = config.profile == "live" and inference_ready
-    if config.profile == "live" and not inference_ready:
-        st.info("模型服务尚未就绪。已保存的研究、对照结果和模拟委托仍可打开。")
-    reports = {}
-    for day, col in zip(SAIC_DAYS, st.columns(2)):
-        task = compile_task(
-            "整理 600104 的回购计划、进展和完成情况，列出公告证据", [SAIC_SYMBOL], day, snapshot
-        )
-        saved = latest_workspace_report(
-            config.runtime / "runs", snapshot, "live", task=task, completed_only=True
-        )
-        reports[day] = saved
-        with col, st.container(border=True):
-            st.subheader(f"截至 {day:%Y-%m-%d}")
-            st.metric("当日可见公告", len(snapshot.visible_documents(day, task.symbols)))
-            if saved:
-                latest = max(saved["events"], key=lambda event: event["available_at"], default=None)
-                st.success(latest["status"] if latest else "这份研究未找到对应公告")
-                if latest:
-                    st.caption(latest["evidence"][-1]["title"])
-                st.button(
-                    "查看公告原文",
-                    key=f"saic-evidence-{day}",
-                    on_click=open_case_report,
-                    args=(saved, "公告证据"),
-                )
-            else:
-                st.info("还没有这个日期的完整研究记录。")
-            if st.button(
-                "重新核验" if saved else "运行研究",
-                key=f"saic-run-{day}",
-                disabled=not can_run_models,
-            ):
-                try:
-                    with st.spinner("正在读取可见公告并核验，Codex 处理可能需要数分钟。"):
-                        result = ResearchEngine(config).run(snapshot, task)
-                    if result["status"] == "completed":
-                        st.rerun()
-                    if result["status"] == "partial":
-                        st.warning("本次研究仍有证据待核验。可在运行记录查看详情。")
-                    else:
-                        st.error(f"本次研究未完成。{result.get('error', '')}")
-                except (ValueError, RuntimeError, OSError) as exc:
-                    st.error(f"本次研究未完成。{exc}")
-
-    last_day = SAIC_DAYS[-1]
-    final_report = reports[last_day]
-    st.subheader("用 6 月 14 日的完成证据做模拟")
-    if final_report and any(event["status"] == "已完成" for event in final_report["events"]):
-        trade, strategy = st.columns(2)
-        trade.button("开始上汽模拟委托", type="primary", on_click=start_case_order, args=(final_report,))
-        strategy.button("打开固定规则实验", on_click=open_case_report, args=(final_report, "策略实验"))
-    else:
-        st.info("6 月 14 日的研究核验出完成公告后，可从这里进入模拟委托和策略实验。")
-    with st.expander("查看公告配对对照"):
-        saved_comparison = latest_benchmark(
-            config.runtime / "experiments",
-            snapshot=snapshot.digest,
-            profile="live",
-            as_of=last_day.isoformat(),
-            symbols=[SAIC_SYMBOL],
-        )
-        if saved_comparison:
-            show_saved_benchmark(saved_comparison, details=False)
-        else:
-            st.caption("本机还没有同一日期的四组对照。")
-        if final_report:
-            st.button("打开配对诊断", on_click=open_case_report, args=(final_report, "JEVDB 诊断"))
-
-
 if page == "研究工作台":
     header("研究工作台", "查询选定日期前能看到的回购方案、进展和完成证据。")
-    first, second = st.columns(2)
-    first.button("直接看历史回放", on_click=open_page, args=(REPLAY_PAGE,))
-    second.link_button("打开上汽案例", "?view=saic&dataset=saic-repurchase-2024")
     if snapshot.kind == "source":
         with st.expander("历史数据来源与适用范围"):
             st.write(snapshot.description)
@@ -543,7 +447,7 @@ if page == "研究工作台":
             if state
             else date.fromisoformat(saved_task["as_of"])
             if saved_task
-            else default_research_day(snapshot)
+            else requested_day or default_research_day(snapshot)
         )
         as_of = right.selectbox(
             "历史截止日（当日 15:00）",
@@ -586,9 +490,8 @@ if page == "研究工作台":
             st.rerun()
         except (ValueError, RuntimeError, OSError) as exc:
             st.error(str(exc))
-elif page == CASE_PAGE:
-    show_saic_demo()
 elif page == "公告证据":
+    st.button("← 研究工作台", on_click=open_page, args=("研究工作台",))
     header("公告证据", "把每条进展与回购方案并排核对。")
     if not current_result or not current_result["events"]:
         st.info("当前报告没有可查看的公告配对。")
@@ -604,8 +507,12 @@ elif page == "公告证据":
         event = events[index]
         st.caption(f"研究截止日 {current_result['task']['as_of']}")
         a, b = st.columns(2)
-        a.metric("核验状态", event["status"])
-        b.metric("首次可见日", event["available_at"][:10])
+        with a.container(border=True):
+            st.caption("核验状态")
+            st.badge(event["status"], color="green" if event["status"] == "已完成" else "blue")
+        with b.container(border=True):
+            st.caption("首次可见日")
+            st.write(event["available_at"][:10])
         if (
             event["status"] != "待核验"
             and event["display_label"]
@@ -643,6 +550,7 @@ elif page == "公告证据":
             st.dataframe(pd.DataFrame(current_result["pending"]))
 
 elif page == "JEVDB 诊断":
+    st.button("← 研究工作台", on_click=open_page, args=("研究工作台",))
     header("公告配对对照", "查看先筛选再判断后，处理的公告对有没有减少，找到的配对有没有变。")
     if current_result and st.checkbox("沿用当前研究的公司和日期", value=True):
         benchmark_symbols = current_result["task"]["symbols"]
@@ -683,9 +591,8 @@ elif page == "JEVDB 诊断":
         st.caption("运行新对照需要与当前资料匹配的推理服务。")
     elif config.profile == "live":
         st.caption("新对照会调用真实模型，也会消耗 Codex 额度。")
-    st.link_button("看可复现的真实公告筛选", "?view=evaluation")
-
     with st.expander("方法、查询与复核记录"):
+        st.link_button("看真实公告筛选评测", "?view=evaluation")
         st.write(
             "四种方法依次比较直接复核、只做初判、初判后复核，以及先筛选候选再初判与复核。"
             "每轮的汇总比较最后两种方法。"
@@ -707,7 +614,6 @@ elif page == "JEVDB 诊断":
             st.caption("这份研究没有可显示的查询记录。")
 
 elif page == "模拟账户":
-    header("模拟账户", "收盘后提交限价委托，推进到下一交易日后查看是否成交。")
     context = st.session_state.get("research_context")
     if context and context["snapshot_sha256"] != snapshot.digest:
         context = None
@@ -741,22 +647,23 @@ elif page == "模拟账户":
         next_day = next((trade_day for trade_day in snapshot.calendar if trade_day > day), None)
         open_orders = [order for order in state["orders"] if order["state"] == "open"]
         future_context = bool(context and context["as_of"] > state["day"])
-        clock, action = st.columns([1, 1])
-        clock.metric("当前交易日", day.isoformat())
-        with action:
-            st.write(f"{len(open_orders)} 笔委托等待撮合" if open_orders else "当前没有待成交委托")
-            if st.button(
-                f"推进到 {next_day}" if next_day else "已到行情最后一天",
-                key="advance-day",
-                type="primary" if open_orders else "secondary",
-                disabled=next_day is None,
-            ):
-                try:
-                    receipt = ledger.advance(account_id, f"ui-advance-{state['day']}")
-                    st.session_state["advance_receipt"] = (account_id, receipt)
-                    st.rerun()
-                except TradingError as exc:
-                    st.error(str(exc))
+        with st.container(border=True):
+            clock, action = st.columns(2)
+            clock.metric("当前交易日", day.isoformat())
+            with action:
+                st.caption(f"{len(open_orders)} 笔委托等待撮合" if open_orders else "当前没有待成交委托")
+                if st.button(
+                    f"推进到 {next_day}" if next_day else "已到行情最后一天",
+                    key="advance-day",
+                    type="primary" if open_orders else "secondary",
+                    disabled=next_day is None,
+                ):
+                    try:
+                        receipt = ledger.advance(account_id, f"ui-advance-{state['day']}")
+                        st.session_state["advance_receipt"] = (account_id, receipt)
+                        st.rerun()
+                    except TradingError as exc:
+                        st.error(str(exc))
         receipt_account, receipt = st.session_state.get("advance_receipt", (None, {}))
         if receipt_account == account_id and receipt["date"] == state["day"] and receipt["orders"]:
             orders_by_id = {order["id"]: order for order in state["orders"]}
@@ -781,7 +688,7 @@ elif page == "模拟账户":
                 money(state["realized"]),
             ],
         ):
-            column.metric(label, value)
+            column.metric(label, value, border=True)
         left, right = st.columns([1, 1.2])
         with left, st.container(border=True):
             st.subheader("提交委托")
@@ -792,26 +699,6 @@ elif page == "模拟账户":
                 st.warning(f"账户尚未到 {context['as_of']}，请先推进日期或创建该日的账户。")
             elif next_day is None:
                 st.caption("行情已回放完毕，可以查看成交与账户结果。")
-            elif (
-                snapshot.id == SAIC_SNAPSHOT
-                and context
-                and context["as_of"] == "2024-06-14"
-                and not open_orders
-            ):
-                if day == SAIC_DAYS[-1] and not state["positions"]:
-                    st.button(
-                        "填入示例买单 · 100 股 / 15.00 元",
-                        on_click=fill_example_order,
-                        args=(account_id, "buy", "15.00"),
-                    )
-                elif day == date(2024, 6, 18) and any(
-                    pos["symbol"] == SAIC_SYMBOL and pos["available"] >= 100 for pos in state["positions"]
-                ):
-                    st.button(
-                        "填入示例卖单 · 100 股 / 14.00 元",
-                        on_click=fill_example_order,
-                        args=(account_id, "sell", "14.00"),
-                    )
             with st.form("order"):
                 companies = {company.symbol: company.name for company in snapshot.companies}
                 codes = list(companies)
@@ -823,7 +710,10 @@ elif page == "模拟账户":
                 st.session_state.setdefault(symbol_key, selected if selected in companies else codes[0])
                 st.session_state.setdefault(side_key, "buy")
                 st.session_state.setdefault(qty_key, 100)
-                st.session_state.setdefault(limit_key, "11.00")
+                reference = snapshot.bar(st.session_state[symbol_key], day)
+                st.session_state.setdefault(
+                    limit_key, reference.close if reference and snapshot.kind == "source" else "11.00"
+                )
                 symbol = st.selectbox(
                     "证券",
                     codes,
@@ -842,7 +732,7 @@ elif page == "模拟账户":
                 qty = st.number_input(
                     "数量（股）", min_value=1, max_value=10000000, value=None, step=100, key=qty_key
                 )
-                limit = st.text_input("限价（元）", value=None, key=limit_key)
+                limit = st.text_input("限价（元）", value=None, key=limit_key, help="买入上限或卖出下限。")
                 submit = st.form_submit_button(
                     "提交模拟委托",
                     type="secondary" if open_orders else "primary",
@@ -945,7 +835,7 @@ elif page == "模拟账户":
         with st.expander("净值曲线、费用规则与账本导出"):
             curve = pd.DataFrame(state["equity_history"])
             curve["净值"] = curve["total"] / state["initial_cash"]
-            st.line_chart(curve.set_index("day")[["净值"]], color="#007f73")
+            st.line_chart(curve.set_index("day")[["净值"]])
             st.caption(f"历史最大回撤 {state['max_drawdown']:.2%}")
             st.write(
                 "沪市普通主板、100 股买入、T+1；不支持 ST、新股涨跌幅例外、除权除息等公司行动。开盘不满足限价即失效，涨停不开买、跌停不开卖。"
@@ -961,105 +851,6 @@ elif page == "模拟账户":
                 f"account-{account_id[:8]}.json",
                 "application/json",
             )
-
-elif page == "策略实验":
-    header("策略实验", "在同一段上汽历史行情上，比较五种买卖规则扣费后的结果。")
-    if snapshot.id != SAIC_SNAPSHOT or snapshot.kind != "source":
-        st.info("固定规则实验使用上汽集团的历史行情。")
-        st.link_button("打开上汽案例", "?view=saic&dataset=saic-repurchase-2024", type="primary")
-    else:
-        with st.expander("查看五种规则"):
-            st.write(
-                "完成公告可见后提交买入，次日开盘买 100 股。主方案持有 3 个交易日，另测持有 2 日、4 日、买入持有和持有现金。"
-            )
-            st.caption("初始资金 100,000 元。成交按开盘价和滑点计算，扣除模拟交易费用。")
-        output = config.runtime / "real-demo/strategies"
-        signal = None
-        if current_result:
-            try:
-                signal = completion_signal(snapshot, current_result)
-            except ValueError:
-                pass
-        if signal:
-            st.caption(f"回购完成信号 · {signal['day']} · 来自已核验研究")
-        else:
-            st.info("先打开上汽案例中的 6 月 14 日完成证据，再运行固定规则。")
-            st.link_button("回到上汽案例", "?view=saic&dataset=saic-repurchase-2024")
-        if st.button("运行固定规则与基准对照", disabled=signal is None, type="primary"):
-            try:
-                with st.spinner("正在按交易日回放，并核对成交、费用与账本…"):
-                    command = [
-                        sys.executable,
-                        str(ROOT / "scripts/backtest_real_demo.py"),
-                        "--research",
-                        str(config.runtime / "runs" / f"{current_result['id']}.json"),
-                        "--output",
-                        str(output),
-                    ]
-                    process = subprocess.run(
-                        command, cwd=ROOT, capture_output=True, text=True, timeout=180, check=False
-                    )
-                    if process.returncode:
-                        raise ValueError(process.stderr[-3000:] or process.stdout[-3000:])
-                st.success("策略实验完成；结果和独立模拟账本已保存。")
-            except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
-                st.error(f"策略实验失败：{exc}。以下已有结果（若存在）不代表这次运行成功。")
-        result_path = output / "results.json"
-        if result_path.exists():
-            try:
-                experiment = json.loads(result_path.read_text(encoding="utf-8"))
-                if experiment["snapshot_sha256"] != snapshot.digest:
-                    raise ValueError("实验绑定了其他数据版本，请重新运行")
-                st.subheader("扣除费用后的结果")
-                primary = f"完成公告-持有{experiment['protocol']['primary_holding_sessions']}日"
-                main = next((row for row in experiment["rows"] if row["name"] == primary), None)
-                if main:
-                    result_card, cost_card = st.columns(2)
-                    result_card.metric("主方案净盈亏", money(main["pnl_fen"]))
-                    cost_card.metric("主方案总费用", money(main["fees_fen"]))
-                st.caption(
-                    f"已保存实验 · 执行时间 {experiment['executed_at']} · 研究编号 {experiment['research_id'][:8]}"
-                )
-                st.dataframe(
-                    pd.DataFrame(
-                        [
-                            {
-                                "方案": r["name"],
-                                "净盈亏（元）": r["pnl_fen"] / 100,
-                                "投入资金收益率（%）": round(r["deployed_return"] * 100, 3),
-                                "账户收益率（%）": round(r["account_return"] * 100, 4),
-                                "账户最大回撤（%）": round(r["max_drawdown"] * 100, 4),
-                                "手续费（元）": r["fees_fen"] / 100,
-                            }
-                            for r in experiment["rows"]
-                        ]
-                    ),
-                    hide_index=True,
-                    width="stretch",
-                )
-                curve = [
-                    {
-                        "日期": date.fromisoformat(e["day"]),
-                        "方案": r["name"],
-                        "累计盈亏（元）": (e["total"] - r["initial_cash_fen"]) / 100,
-                    }
-                    for r in experiment["rows"]
-                    for e in r["equity_history"]
-                ]
-                st.caption("只回放一个事后选取的事件与 19 个交易日，结果仅描述这段行情。")
-                with st.expander("净值曲线、逐笔成交与账本下载"):
-                    st.line_chart(pd.DataFrame(curve), x="日期", y="累计盈亏（元）", color="方案")
-                    for row in experiment["rows"]:
-                        st.write(row["name"])
-                        st.json({"signal": row["signal"], "decisions": row["trace"], "orders": row["orders"]})
-                    st.download_button(
-                        "下载策略实验与完整账本",
-                        result_path.read_text(encoding="utf-8"),
-                        "strategy-experiment.json",
-                        "application/json",
-                    )
-            except (OSError, ValueError, KeyError) as exc:
-                st.error(f"无法恢复策略实验：{exc}")
 
 elif page == "运行记录":
     header("运行记录", "选择一份已经保存的研究报告，查看当时的结果。")
@@ -1093,9 +884,8 @@ elif page == "运行记录":
         if uploaded and st.button("校验并保存快照"):
             try:
                 imported = Snapshot.model_validate_json(uploaded.getvalue())
-                target = ROOT / "data" / "local" / f"snapshot-{imported.digest[:16]}.json"
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(imported.model_dump_json(indent=2), encoding="utf-8")
+                target = config.root / "data" / "local" / f"snapshot-{imported.digest[:16]}.json"
+                write_snapshot(imported, target)
                 st.success("快照已通过结构与哈希校验；可从侧栏选择")
             except (OSError, ValueError) as exc:
                 st.error(f"导入失败：{exc}")

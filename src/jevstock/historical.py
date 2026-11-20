@@ -57,15 +57,23 @@ def trading_calendar() -> list[date]:
     ]
 
 
-def reconcile_quotes(tencent: dict, sohu: list) -> tuple[list[dict], dict]:
+def reconcile_quotes(
+    tencent: dict,
+    sohu: list,
+    *,
+    symbol: str = "600104",
+    sessions: list[date] | None = None,
+    previous_day: date = date(2024, 5, 24),
+    sources: tuple[str, str] = (TENCENT, SOHU),
+) -> tuple[list[dict], dict]:
     """Require both providers to agree; never use Tencent's current `qt`/`prec`."""
     if tencent.get("code") != 0 or len(sohu) != 1 or sohu[0].get("status") != 0:
         raise ValueError("历史行情源返回错误")
-    if sohu[0].get("code") != "cn_600104":
+    if sohu[0].get("code") != f"cn_{symbol}":
         raise ValueError("行情源证券代码不符")
-    left = tencent["data"]["sh600104"]["day"]  # `day`, not qfqday/hfqday
+    left = tencent["data"][f"sh{symbol}"]["day"]  # `day`, not qfqday/hfqday
     right = sohu[0]["hq"]
-    expected = [date(2024, 5, 24), *trading_calendar()]
+    expected = [previous_day, *(trading_calendar() if sessions is None else sessions)]
     if [date.fromisoformat(r[0]) for r in left] != expected or [
         date.fromisoformat(r[0]) for r in right
     ] != expected:
@@ -78,7 +86,7 @@ def reconcile_quotes(tencent: dict, sohu: list) -> tuple[list[dict], dict]:
         if any(Decimal(a[i]) != Decimal(b[j]) for i, j in [(1, 1), (2, 2), (3, 6), (4, 5), (5, 7)]):
             raise ValueError(f"{a[0]} 两家行情源 OHLC/成交量不一致，停止导入")
         on = date.fromisoformat(a[0])
-        if on >= START:
+        if on != previous_day:
             if Decimal(b[2]) - Decimal(b[3]) != previous:
                 raise ValueError(f"{on} 前收盘与另一来源涨跌额不符，可能存在除权或数据异常")
             volume = Decimal(a[5]) * 100
@@ -89,7 +97,7 @@ def reconcile_quotes(tencent: dict, sohu: list) -> tuple[list[dict], dict]:
                 raise ValueError(f"{on} 成交均价超出区间，拒绝错误的成交量单位")
             bars.append(
                 {
-                    "symbol": "600104",
+                    "symbol": symbol,
                     "date": on.isoformat(),
                     **{
                         k: f"{Decimal(a[i]):.2f}"
@@ -106,7 +114,7 @@ def reconcile_quotes(tencent: dict, sohu: list) -> tuple[list[dict], dict]:
             )
         previous = Decimal(a[2])
     return bars, {
-        "providers": [TENCENT, SOHU],
+        "providers": list(sources),
         "compared_rows": len(left),
         "imported_rows": len(bars),
         "fields": ["open", "high", "low", "close", "volume"],
@@ -117,46 +125,55 @@ def reconcile_quotes(tencent: dict, sohu: list) -> tuple[list[dict], dict]:
     }
 
 
+def fetch_artifact(
+    root: Path, name: str, url: str, *, refresh: bool, expected_hash: str | None = None
+) -> tuple[bytes, dict]:
+    path = root / "data/local/raw" / name
+    cached = path.is_file() and not refresh
+    max_bytes = 25 * 1024 * 1024
+    if cached:
+        with path.open("rb") as file:
+            raw = file.read(max_bytes + 1)
+    else:
+        chunks, size = [], 0
+        with httpx.stream("GET", url, timeout=45, follow_redirects=False) as response:
+            response.raise_for_status()
+            if response.status_code != 200:
+                raise ValueError(f"来源未返回完整内容：{url}")
+            for chunk in response.iter_bytes():
+                size += len(chunk)
+                if size > max_bytes:
+                    raise ValueError("来源超过 25 MB，停止导入")
+                chunks.append(chunk)
+        raw = b"".join(chunks)
+    if len(raw) > max_bytes:
+        raise ValueError("来源超过 25 MB，停止导入")
+    digest = sha256(raw).hexdigest()
+    if expected_hash and digest != expected_hash:
+        raise ValueError(f"{name} 原始 PDF 哈希变化，须重新核验来源")
+    if not cached:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(raw)
+    return raw, {
+        "file": str(path.relative_to(root)),
+        "url": url,
+        "sha256": digest,
+        "bytes": len(raw),
+        "cached": cached,
+    }
+
+
 def build_case(root: Path, *, refresh: bool = False) -> tuple[Snapshot, dict]:
     from importlib.metadata import version
 
     from pypdf import PdfReader
 
     raw_dir = root / "data/local/raw"
-    raw_dir.mkdir(parents=True, exist_ok=True)
     artifacts = []
 
     def fetch(name: str, url: str, expected_hash: str | None = None) -> bytes:
-        path = raw_dir / name
-        cached = path.exists() and not refresh
-        if cached:
-            raw = path.read_bytes()
-        else:
-            chunks, size = [], 0
-            with httpx.stream("GET", url, timeout=45, follow_redirects=False) as response:
-                response.raise_for_status()
-                if response.status_code != 200:
-                    raise ValueError(f"来源未返回完整内容：{url}")
-                for chunk in response.iter_bytes():
-                    size += len(chunk)
-                    if size > 25 * 1024 * 1024:
-                        raise ValueError("来源超过 25 MB，停止导入")
-                    chunks.append(chunk)
-            raw = b"".join(chunks)
-        digest = sha256(raw).hexdigest()
-        if expected_hash and digest != expected_hash:
-            raise ValueError(f"{name} 原始 PDF 哈希变化，须重新核验来源")
-        if not cached:
-            path.write_bytes(raw)
-        artifacts.append(
-            {
-                "file": str(path.relative_to(root)),
-                "url": url,
-                "sha256": digest,
-                "bytes": len(raw),
-                "cached": cached,
-            }
-        )
+        raw, artifact = fetch_artifact(root, name, url, refresh=refresh, expected_hash=expected_hash)
+        artifacts.append(artifact)
         return raw
 
     docs = []

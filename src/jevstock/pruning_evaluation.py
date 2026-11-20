@@ -20,7 +20,9 @@ ORDER BY p.id, u.id
 """.strip()
 
 
-def audit_pruning(snapshot: Snapshot, as_of: date, labels: dict, *, max_document_chars: int) -> dict:
+def audit_pruning(
+    snapshot: Snapshot, as_of: date, labels: dict, *, max_document_chars: int | None = None
+) -> dict:
     symbols = [company.symbol for company in snapshot.companies]
     compile_task("检查回购方案与公告更新的配对", symbols, as_of, snapshot)
     validate_labels(labels, snapshot, as_of, symbols=symbols)
@@ -29,7 +31,7 @@ def audit_pruning(snapshot: Snapshot, as_of: date, labels: dict, *, max_document
         for doc in snapshot.visible_documents(as_of, symbols)
         if doc.extraction == "complete" and doc.text.strip()
     ]
-    if any(len(doc.text.strip()) > max_document_chars for doc in visible):
+    if max_document_chars is not None and any(len(doc.text.strip()) > max_document_chars for doc in visible):
         raise ValueError("部分标注公告超出当前研究正文预算")
     with closing(open_jevdb()) as con:
         con.execute("SET threads=1")

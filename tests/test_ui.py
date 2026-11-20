@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import date
 
 import httpx
@@ -6,11 +7,18 @@ from streamlit.testing.v1 import AppTest
 from test_historical import historical_snapshot
 
 import jevstock.config as config_module
+from jevstock.cases import CASES
 from jevstock.config import ROOT, Settings
-from jevstock.data import write_snapshot
+from jevstock.data import Snapshot, write_snapshot
 from jevstock.experiments import latest_benchmark
 from jevstock.research import ResearchEngine, compile_task
 from jevstock.trading import Ledger
+
+
+def open_workspace(app_path, view):
+    app = AppTest.from_file(str(app_path), default_timeout=40)
+    app.query_params["view"] = view
+    return app.run()
 
 
 def test_research_evidence_and_manual_account_pages(monkeypatch, snapshot, server_factory):
@@ -18,7 +26,7 @@ def test_research_evidence_and_manual_account_pages(monkeypatch, snapshot, serve
     with server_factory() as config:
         monkeypatch.setattr(config_module, "settings", lambda: config)
         monkeypatch.setattr(config_module, "ROOT", config.root)
-        app = AppTest.from_file(str(app_path), default_timeout=40).run()
+        app = open_workspace(app_path, "research")
         assert not app.exception
         assert app.title[0].value == "研究工作台"
         next(b for b in app.button if b.label == "运行回购研究").click().run()
@@ -26,13 +34,13 @@ def test_research_evidence_and_manual_account_pages(monkeypatch, snapshot, serve
         assert app.session_state["result"]["status"] == "completed"
         saved_id = app.session_state["result"]["id"]
         # A new browser session must immediately show the persisted evidence.
-        app = AppTest.from_file(str(app_path), default_timeout=40).run()
+        app = open_workspace(app_path, "research")
         assert not app.exception
         assert app.session_state["result"]["id"] == saved_id
         assert any("已载入本地保存" in info.value for info in app.info)
         assert "核验状态" in app.dataframe[0].value.columns
         assert any(button.label == "查看公告证据" for button in app.button)
-        app.sidebar.radio[0].set_value("公告证据").run()
+        next(b for b in app.button if b.label == "查看公告证据").click().run()
         assert not app.exception
         next(b for b in app.button if b.label == "用这份证据开始模拟").click().run()
         assert not app.exception
@@ -56,7 +64,7 @@ def test_research_evidence_and_manual_account_pages(monkeypatch, snapshot, serve
         app.button(key="advance-day").click().run()
         assert not app.exception and not app.error
         assert any("成交" in item.value for item in app.success)
-        for page in ["JEVDB 诊断", "运行记录", "研究工作台"]:
+        for page in ["运行记录", "研究工作台", "案例演示"]:
             app.sidebar.radio[0].set_value(page).run()
             assert not app.exception
 
@@ -68,8 +76,7 @@ def test_diagnostics_compare_current_research_and_clear_stale_scope(monkeypatch,
         engine = ResearchEngine(config)
         first_task = compile_task("整理回购进展", ["600100"], date(2026, 10, 14), snapshot)
         first_report = engine.run(snapshot, first_task)
-        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=40).run()
-        app.sidebar.radio[0].set_value("JEVDB 诊断").run()
+        app = open_workspace(ROOT / "app.py", "diagnostics")
         assert app.checkbox[0].value
         next(b for b in app.button if b.label == "运行四组对照（各重复 2 次）").click().run()
         assert not app.exception and not app.error
@@ -89,8 +96,7 @@ def test_diagnostics_compare_current_research_and_clear_stale_scope(monkeypatch,
         assert app.dataframe[0].value["少判对数"].tolist() == [2, 2]
         assert any("公告 ID 配对相同" in note.value for note in app.caption)
 
-        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=40).run()
-        app.sidebar.radio[0].set_value("JEVDB 诊断").run()
+        app = open_workspace(ROOT / "app.py", "diagnostics")
         assert any("已载入本机保存的对照结果" in note.value for note in app.caption)
         assert app.dataframe[0].value["少判对数"].tolist() == [2, 2]
         app.checkbox[0].uncheck().run()
@@ -117,92 +123,75 @@ def test_diagnostics_compare_current_research_and_clear_stale_scope(monkeypatch,
         archive.set_value(index).run()
         next(b for b in app.button if b.label == "查看公告证据").click().run()
         assert not app.exception
-        assert app.sidebar.radio[0].value == "公告证据"
+        assert app.sidebar.radio[0].value == "研究工作台"
+        assert app.title[0].value == "公告证据"
         assert app.session_state["result"]["id"] == first_report["id"]
 
 
-def test_saic_demo_restores_two_reports_and_opens_replay_when_model_is_offline(monkeypatch, tmp_path):
+def test_case_demo_keeps_trade_in_the_case_and_restores_progress(monkeypatch, tmp_path):
     config = Settings(root=tmp_path, profile="live")
     monkeypatch.setattr(config_module, "settings", lambda: config)
-    monkeypatch.setattr(config_module, "ROOT", tmp_path)
 
     def offline(*_args, **_kwargs):
         raise httpx.ConnectError("simulated outage")
 
     monkeypatch.setattr(httpx, "get", offline)
-    source = historical_snapshot().model_copy(update={"id": "saic-repurchase-2024"})
-    write_snapshot(source, tmp_path / "data/local/saic.json")
-    folder = config.runtime / "runs"
-    folder.mkdir(parents=True)
-    plan, progress, completion = source.announcements
-    for day, run_hex, updates in [
-        ("2024-06-07", "a", [(progress, "进行中")]),
-        ("2024-06-14", "b", [(progress, "进行中"), (completion, "已完成")]),
+    case = CASES["saic"]
+    trade = replace(case.trade, buy_limit="10.50", sell_limit="9.50")
+    monkeypatch.setitem(CASES, "saic", replace(case, trade=trade))
+    payload = historical_snapshot().model_dump(mode="json")
+    payload["id"] = trade.snapshot_id
+    citation = "详见《关于股份回购的回购报告书》（公告编号：临2023-027）。"
+    for document, (doc_id, title, content) in zip(
+        payload["announcements"],
+        (
+            (case.plan_id, "回购报告书", "公告编号：临2023-027"),
+            ("progress", "回购进展公告", citation + "公司已累计回购股份100股。"),
+            (trade.completion_id, "回购实施结果", citation + "公司完成回购股份。"),
+        ),
+    ):
+        document.update(id=doc_id, title=title, text=content, sha256="")
+    source = Snapshot.model_validate(payload)
+    write_snapshot(source, tmp_path / f"data/local/{trade.snapshot_id}.json")
+
+    app = open_workspace(ROOT / "app.py", "saic")
+    assert not app.exception
+    assert app.query_params["view"] == "cases"
+    assert app.query_params["case"] == "saic"
+    assert app.sidebar.radio[0].value == "案例演示"
+    app.segmented_control[0].set_value("trade").run()
+    assert any("看不到完成公告" in message.value for message in app.info)
+    assert not (config.runtime / "cases/saic/practice.sqlite").exists()
+
+    for label in [
+        "切到 2024-06-14",
+        "开始模拟买卖",
+        "提交买入委托",
+        "推进到 2024-06-17",
     ]:
-        report = {
-            "id": run_hex * 32,
-            "created_at": "2026-11-20T00:00:00+08:00",
-            "snapshot": {"sha256": source.digest},
-            "profile": "live",
-            "mode": "full",
-            "enriched": True,
-            "status": "completed",
-            "task": {"as_of": day, "symbols": ["600104"], "status_filter": "全部"},
-            "events": [
-                {
-                    "symbol": "600104",
-                    "plan_id": plan.id,
-                    "update_id": update.id,
-                    "status": label,
-                    "available_at": update.available_at(source.calendar).isoformat(),
-                    "evidence_score": 2.0,
-                    "display_label": label,
-                    "evidence": [
-                        {
-                            "title": doc.title,
-                            "published_at": doc.published_at,
-                            "sha256": doc.sha256,
-                            "url": doc.source_url,
-                            "paragraphs": [{"number": 1, "text": doc.text}],
-                        }
-                        for doc in (plan, update)
-                    ],
-                }
-                for update, label in updates
-            ],
-            "pending": [],
-            "queries": [],
-        }
-        (folder / f"{report['id']}.json").write_text(json.dumps(report), encoding="utf-8")
+        next(button for button in app.button if button.label == label).click().run()
+        assert not app.exception and not app.error
+        assert app.sidebar.radio[0].value == "案例演示"
+    assert next(metric for metric in app.metric if metric.label == "可卖股数").value == "0"
+    assert not any(button.label == "提交卖出委托" for button in app.button)
+    account = app.query_params["demo"]
 
-    app = AppTest.from_file(str(ROOT / "app.py"))
-    app.query_params["view"] = "saic"
-    app.run()
-    assert not app.exception
-    assert app.title[0].value == "上汽集团回购案例"
-    assert [m.value for m in app.metric] == ["2", "3"]
-    assert [s.value for s in app.success] == ["进行中", "已完成"]
-    assert all(app.button(key=f"saic-run-{day}").disabled for day in ["2024-06-07", "2024-06-14"])
+    app = open_workspace(ROOT / "app.py", "strategies")
+    app.segmented_control[0].set_value("trade").run()
+    assert app.query_params["demo"] == account
+    assert next(metric for metric in app.metric if metric.label == "持有股数").value == "100"
+    for label in ["推进到 2024-06-18", "提交卖出委托", "推进到 2024-06-19"]:
+        next(button for button in app.button if button.label == label).click().run()
+        assert not app.exception and not app.error
+    assert next(metric for metric in app.metric if metric.label == "扣费后盈亏").value == "¥-11.52"
+    ledger = Ledger(config.runtime / "cases/saic/practice.sqlite", source)
+    for order in ledger.state(account)["orders"]:
+        assert json.loads(order["research_json"])["evidence_type"] == "official_announcement"
+    assert not (config.runtime / "ledger.sqlite").exists()
 
-    app.button(key="saic-evidence-2024-06-07").click().run()
-    assert not app.exception
-    assert app.sidebar.radio[0].value == "公告证据"
-    assert app.query_params["run"] == "a" * 32
-    app.sidebar.radio[0].set_value("上汽案例演示").run()
-    app.button(key="saic-evidence-2024-06-14").click().run()
-    assert not app.exception
-    assert next(m for m in app.metric if m.label == "核验状态").value == "已完成"
-
-    app.sidebar.radio[0].set_value("上汽案例演示").run()
-    next(b for b in app.button if b.label == "开始上汽模拟委托").click().run()
-    assert not app.exception
-    assert app.query_params["run"] == "b" * 32
-    assert app.sidebar.radio[0].value == "模拟账户"
-    assert next(s for s in app.selectbox if s.label == "开始日期").value == date(2024, 6, 14)
-    next(b for b in app.button if b.label.startswith("创建账户")).click().run()
-    assert app.button(key="advance-day").label == "推进到 2024-06-17"
-    next(b for b in app.button if b.label.startswith("填入示例买单")).click().run()
-    assert next(t for t in app.text_input if t.label == "限价（元）").value == "15.00"
-    assert not Ledger(config.runtime / "ledger.sqlite", source).state(app.session_state["selected_account"])[
-        "orders"
-    ]
+    app.segmented_control[0].set_value("rules").run()
+    next(button for button in app.button if button.label == "运行五种规则对照").click().run()
+    assert not app.exception and not app.error
+    assert len(app.dataframe[0].value) == 5
+    assert app.dataframe[0].value.iloc[-1]["扣费后盈亏（元）"] == 0
+    assert len(ledger.accounts()) == 1

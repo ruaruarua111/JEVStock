@@ -8,7 +8,7 @@ from pathlib import Path
 
 from jevstock.config import ROOT
 from jevstock.data import load_snapshot
-from jevstock.strategies import completion_signal, simulate
+from jevstock.strategies import compare_rules, completion_signal
 
 
 def main():
@@ -23,22 +23,13 @@ def main():
     protocol = json.loads(protocol_file.read_text(encoding="utf-8"))
     signal = completion_signal(snapshot, report)
     args.output.mkdir(parents=True, exist_ok=True)
-    results = []
-    for n in [protocol["primary_holding_sessions"], *protocol["sensitivity_holding_sessions"]]:
-        results.append(
-            simulate(
-                snapshot,
-                args.output / "ledger.sqlite",
-                f"完成公告-持有{n}日",
-                protocol["quantity"],
-                signal=signal,
-                holding_sessions=n,
-            )
-        )
-    for label, kind in [("窗口买入持有", "buy_hold"), ("持有现金", "cash")]:
-        results.append(
-            simulate(snapshot, args.output / "ledger.sqlite", label, protocol["quantity"], baseline=kind)
-        )
+    results = compare_rules(
+        snapshot,
+        args.output / "ledger.sqlite",
+        signal,
+        protocol["quantity"],
+        (protocol["primary_holding_sessions"], *protocol["sensitivity_holding_sessions"]),
+    )
     receipt = {
         "executed_at": datetime.now(UTC).isoformat(),
         "snapshot_sha256": snapshot.digest,
