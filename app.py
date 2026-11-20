@@ -4,6 +4,7 @@ import json
 from collections import Counter
 from datetime import date
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -15,6 +16,7 @@ from jevstock.data import Snapshot, demo_snapshot, write_snapshot
 from jevstock.evaluation_page import EVALUATION_PAGE, show_pair_evaluation
 from jevstock.experiments import benchmark, latest_benchmark
 from jevstock.i18n import app_url, event_label, localized_key, tr
+from jevstock.paper_view import trading_day_axis
 from jevstock.presentation import APP_STYLE, show_document_text
 from jevstock.research import ResearchEngine, compile_task, history, latest_workspace_report
 from jevstock.trading import Ledger
@@ -196,10 +198,10 @@ st.session_state["active_source"] = source_key
 st.query_params["dataset"] = source_key
 
 ledger = Ledger(config.runtime / "ledger.sqlite", snapshot) if page != "运行记录" else None
-accounts = ledger.accounts() if ledger else []
-account_ids = [a["id"] for a in accounts]
-account_labels = {a["id"]: f"{a['name']} · {a['day']} · {a['id'][:6]}" for a in accounts}
-account_names = {a["id"]: a["name"] for a in accounts}
+accounts = {account["id"]: account for account in ledger.accounts()} if ledger else {}
+account_ids = list(accounts)
+# Streamlit uses the displayed option when restoring a selection. Keep it stable as the account advances.
+account_labels = {key: f"{account['name']} · {key[:6]}" for key, account in accounts.items()}
 saved_account = st.query_params.get("account")
 account_id = None
 if page == "模拟账户":
@@ -242,13 +244,11 @@ elif page in research_pages and accounts:
             tr("账户（可选）", "Account (optional)"),
             [None, *account_ids],
             index=account_ids.index(saved_account) + 1 if saved_account in account_ids else 0,
-            format_func=lambda choice: (
-                f"{account_names[choice]} · {choice[:6]}" if choice else tr("独立研究", "Independent")
-            ),
+            format_func=lambda choice: account_labels[choice] if choice else tr("独立研究", "Independent"),
             key=localized_key(f"research-account-{snapshot.digest}"),
         )
         st.caption(
-            account_labels[account_id]
+            f"{account_labels[account_id]} · {accounts[account_id]['day']}"
             if account_id
             else tr("独立研究可自行设置截止日。", "Independent research lets you set any available cutoff.")
         )
@@ -459,7 +459,10 @@ def show_benchmark_results(report, *, details=True):
                 "配对结果": outcome,
             }
         )
-        for side, pairs in (("仅筛选前返回", only_cascade), ("仅筛选后返回", only_pruned)):
+        for side, pairs in (
+            (tr("仅筛选前返回", "Only before screening"), only_cascade),
+            (tr("仅筛选后返回", "Only after screening"), only_pruned),
+        ):
             for plan_id, update_id in pairs or []:
                 differences.append({"轮次": repeat, "差异": side, "方案公告": plan_id, "进展公告": update_id})
     st.dataframe(
@@ -497,7 +500,17 @@ def show_benchmark_results(report, *, details=True):
             )
     if differences:
         st.warning(tr("筛选前后的配对有差异。", "The two modes returned different pairs."))
-        st.dataframe(pd.DataFrame(differences), hide_index=True, width="stretch")
+        st.dataframe(
+            pd.DataFrame(differences),
+            hide_index=True,
+            width="stretch",
+            column_config={
+                "轮次": tr("轮次", "Repeat"),
+                "差异": tr("差异", "Difference"),
+                "方案公告": tr("方案公告", "Plan filing"),
+                "进展公告": tr("进展公告", "Update filing"),
+            },
+        )
     if not details:
         return
 
@@ -507,25 +520,52 @@ def show_benchmark_results(report, *, details=True):
         "failed": tr("失败", "Failed"),
     }
     with st.expander(tr("四组运行明细与下载", "Execution details and download")):
-        st.caption("每行是一种配置在一轮中的运行。同样正文的判断可以复用，匹配对数按返回的公告来源配对计数。")
+        st.caption(
+            tr(
+                "每行是一种配置在一轮中的运行。同样正文的判断可以复用，匹配对数按返回的公告来源配对计数。",
+                "Each row is one method in one repeat. Judgments reuse identical text; matched pairs count filing IDs.",
+            )
+        )
+        runs = []
+        for row in report["results"]:
+            notes = []
+            for item in row.get("pending", []):
+                count = item.get("count")
+                if item.get("id") == "pair-invariants" and count is not None:
+                    notes.append(
+                        tr(
+                            f"拦截 {count} 对违反公司或时间约束的匹配",
+                            f"Blocked {count} matches that violated company or date checks",
+                        )
+                    )
+                else:
+                    notes.append(item["reason"])
+            runs.append(
+                {
+                    "轮次": row["repeat"] + 1,
+                    "方法": BENCHMARK_METHODS[row["mode"]],
+                    "状态": statuses[row["status"]],
+                    "判定对数": row["native"].get("pairs"),
+                    "匹配对数": len(row["pairs_returned"]),
+                    "耗时（秒）": round(row["elapsed_ms"] / 1000, 2),
+                    "交给复核的判断数": row["slow_decisions"],
+                    "说明": row["error"] or " · ".join(notes),
+                }
+            )
         st.dataframe(
-            pd.DataFrame(
-                [
-                    {
-                        "轮次": row["repeat"] + 1,
-                        "方法": BENCHMARK_METHODS[row["mode"]],
-                        "状态": statuses[row["status"]],
-                        "判定对数": row["native"].get("pairs"),
-                        "匹配对数": len(row["pairs_returned"]),
-                        "耗时（秒）": round(row["elapsed_ms"] / 1000, 2),
-                        "交给复核的判断数": row["slow_decisions"],
-                        "错误": row["error"],
-                    }
-                    for row in report["results"]
-                ]
-            ),
+            pd.DataFrame(runs),
             hide_index=True,
             width="stretch",
+            column_config={
+                "轮次": tr("轮次", "Repeat"),
+                "方法": tr("方法", "Method"),
+                "状态": tr("状态", "Status"),
+                "判定对数": tr("判定对数", "Judged pairs"),
+                "匹配对数": tr("匹配对数", "Matched pairs"),
+                "耗时（秒）": tr("耗时（秒）", "Elapsed (s)"),
+                "交给复核的判断数": tr("交给复核的判断数", "Judgments sent to review"),
+                "说明": st.column_config.TextColumn(tr("说明", "Notes"), width="large"),
+            },
         )
         st.download_button(
             tr("下载实验原始数据", "Download benchmark JSON"),
@@ -704,8 +744,40 @@ if page == "研究工作台":
             )
             if price_rows:
                 frame = pd.DataFrame(price_rows)
-                st.line_chart(frame, x="日期", y="收盘", color="证券", y_label="收盘价（元）")
-                st.dataframe(frame, hide_index=True, width="stretch")
+                prices = frame.assign(日期=frame["日期"].map(date.isoformat))
+                trading_date = tr("交易日", "Trading date")
+                ticker = tr("证券", "Ticker")
+                close = tr("收盘价（元）", "Close (CNY)")
+                chart = (
+                    alt.Chart(prices)
+                    .mark_line(point=True)
+                    .encode(
+                        x=trading_day_axis(sorted(prices["日期"].unique()), title=trading_date),
+                        y=alt.Y("收盘:Q", title=close, scale=alt.Scale(zero=False)),
+                        color=alt.Color("证券:N", title=ticker),
+                        tooltip=[
+                            alt.Tooltip("日期:N", title=trading_date),
+                            alt.Tooltip("证券:N", title=ticker),
+                            alt.Tooltip("收盘:Q", title=close, format=".2f"),
+                        ],
+                    )
+                )
+                st.altair_chart(chart, width="stretch", key="historical-prices")
+                st.dataframe(
+                    frame,
+                    hide_index=True,
+                    width="stretch",
+                    column_config={
+                        "证券": ticker,
+                        "日期": trading_date,
+                        "开盘": tr("开盘", "Open"),
+                        "最高": tr("最高", "High"),
+                        "最低": tr("最低", "Low"),
+                        "收盘": tr("收盘", "Close"),
+                        "前收盘": tr("前收盘", "Previous close"),
+                        "成交量（股）": tr("成交量（股）", "Volume (shares)"),
+                    },
+                )
             else:
                 st.info(tr("截止日前暂无已导入日线。", "No prices were imported for this cutoff."))
     with st.expander(

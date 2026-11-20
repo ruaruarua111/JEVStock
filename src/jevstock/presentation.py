@@ -23,10 +23,10 @@ APP_STYLE = """
 [data-testid="stMain"] :is(h1,h2,h3,button,summary) { scroll-margin-top: .5rem; }
 [data-testid="stMain"] h1 { font-size: clamp(1.88rem, 3.2vw, 2.55rem); letter-spacing: -.028em; text-wrap: balance; }
 [data-testid="stMain"] h3 { text-wrap: pretty; }
-[data-testid="stApp"] button[kind="primary"]:not(:disabled) {
+[data-testid="stApp"] button:is([kind="primary"], [kind="primaryFormSubmit"]):not(:disabled) {
     color: light-dark(#ffffff, #101115);
 }
-[data-testid="stApp"] button[kind="primary"]:not(:disabled):hover {
+[data-testid="stApp"] button:is([kind="primary"], [kind="primaryFormSubmit"]):not(:disabled):hover {
     background: light-dark(#17479f, #a6c5ff);
     border-color: transparent;
 }

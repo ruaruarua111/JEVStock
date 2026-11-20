@@ -63,8 +63,17 @@ def test_research_evidence_and_manual_account_pages(monkeypatch, snapshot, serve
         assert len(ledger.state(account)["orders"]) == 2
         next(b for b in app.button if b.label == "撤销所选委托").click().run()
         assert ledger.state(account)["orders"][0]["state"] == "cancelled"
+        other = ledger.create_account("另一练习账户", snapshot.calendar[0])
+        other_before = ledger.state(other)
+        app.run()
+        account_picker = f"manual-account-{snapshot.digest}"
+        options_before = app.selectbox(key=account_picker).options
+        assert len(options_before) == 2
         app.button(key="advance-day").click().run()
         assert not app.exception and not app.error
+        assert app.selectbox(key=account_picker).options == options_before
+        assert app.query_params["account"] == account
+        assert ledger.state(other) == other_before
         assert any("成交" in item.value for item in app.success)
         assert app.get("vega_lite_chart")
         restored = AppTest.from_file(str(app_path), default_timeout=40)

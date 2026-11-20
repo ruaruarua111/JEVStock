@@ -102,9 +102,12 @@ def equity_series(state: dict) -> pd.DataFrame:
                 "现金": row["cash"] / 100,
                 "持仓市值": row["market_value"] / 100,
                 "回撤": 100 * (peak - total) / peak,
-                "成交": f"买入 {daily_fills['buy']} 笔、卖出 {daily_fills['sell']} 笔"
+                "成交": tr(
+                    f"买入 {daily_fills['buy']} 笔、卖出 {daily_fills['sell']} 笔",
+                    f"Buy: {daily_fills['buy']} · Sell: {daily_fills['sell']}",
+                )
                 if daily_fills
-                else "无",
+                else tr("无", "None"),
                 "有成交": bool(daily_fills),
                 "当前日": day == state["day"],
             }
@@ -112,7 +115,7 @@ def equity_series(state: dict) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def trading_day_axis(days: list[str], *, title: str | None = "交易日") -> alt.X:
+def trading_day_axis(days: list[str], *, title: str | None) -> alt.X:
     return alt.X(
         "日期:O",
         title=title,
@@ -155,13 +158,13 @@ def show_account_chart(state: dict, *, key: str):
     )
     st.html(f'<div class="jev-plot-context">{context}</div>')
     tooltip = [
-        alt.Tooltip("日期:N", title="交易日"),
-        alt.Tooltip("权益:Q", title="账户权益（元）", format=",.2f"),
-        alt.Tooltip("现金:Q", title="现金（元）", format=",.2f"),
-        alt.Tooltip("持仓市值:Q", title="持仓市值（元）", format=",.2f"),
-        alt.Tooltip("净值:Q", title="相对初始资金（倍）", format=".6f"),
-        alt.Tooltip("回撤:Q", title="回撤（%）", format=".4f"),
-        alt.Tooltip("成交:N", title="当日成交"),
+        alt.Tooltip("日期:N", title=tr("交易日", "Trading date")),
+        alt.Tooltip("权益:Q", title=tr("账户权益（元）", "Equity (CNY)"), format=",.2f"),
+        alt.Tooltip("现金:Q", title=tr("现金（元）", "Cash (CNY)"), format=",.2f"),
+        alt.Tooltip("持仓市值:Q", title=tr("持仓市值（元）", "Holdings (CNY)"), format=",.2f"),
+        alt.Tooltip("净值:Q", title=tr("相对初始资金（倍）", "Equity / starting cash"), format=".6f"),
+        alt.Tooltip("回撤:Q", title=tr("回撤（%）", "Drawdown (%)"), format=".4f"),
+        alt.Tooltip("成交:N", title=tr("当日成交", "Fills")),
     ]
     base = alt.Chart(frame).encode(x=trading_day_axis(frame["日期"].tolist(), title=None))
     values = base.encode(
@@ -200,8 +203,12 @@ def show_account_chart(state: dict, *, key: str):
             strokeJoin="round",
             point=alt.OverlayMarkDef(filled=True, size=24) if len(frame) <= 32 else False,
         ),
-        values.transform_filter(alt.datum["有成交"]).mark_point(size=112, strokeWidth=2, opacity=1),
-        values.transform_filter(nearest).mark_point(filled=True, size=76, opacity=1),
+        values.mark_point(size=112, strokeWidth=2).encode(
+            opacity=alt.when(alt.datum["有成交"]).then(alt.value(1)).otherwise(alt.value(0))
+        ),
+        values.mark_point(filled=True, size=76).encode(
+            opacity=alt.when(nearest).then(alt.value(1)).otherwise(alt.value(0))
+        ),
         # No Y encoding: the hit area spans the plot height at each trading date.
         base.mark_rule(color="#8190a5")
         .encode(
@@ -223,7 +230,7 @@ def show_account_chart(state: dict, *, key: str):
         .configure_view(stroke=None)
     )
     st.altair_chart(chart, height=260, width="stretch", key=f"{key}-chart")
-    legend = f'<span class="jev-plot-key" data-kind="trade">{tr("成交日", "Trade")}</span>'
+    legend = f'<span class="jev-plot-key" data-kind="trade">{tr("成交日", "Fill date")}</span>'
     legend += f'<span class="jev-plot-key" data-kind="today">{tr("当前交易日", "Current session")}</span>'
     if not drawdown:
         legend += f'<span class="jev-plot-key" data-kind="start">{tr("初始资金", "Starting cash")}</span>'

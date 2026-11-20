@@ -22,11 +22,11 @@ STUDY_PURPOSES = {
     "haier-2025-2026": "单独核对同一公司多轮回购，查看编号缺失时哪些公告对仍需保留。",
 }
 PAIR_LABELS = {
-    "正确归属，已保留": ("正确", "#24634b", "green"),
-    "公司不同，已排除": ("跨公司", "#555f70", "gray"),
-    "回购轮次不同，已排除": ("不同轮", "#8b4c24", "orange"),
-    "候选保留，待核验": ("待核验", "#2d55a3", "blue"),
-    "正确归属被误删": ("误筛", "#983941", "red"),
+    "正确归属，已保留": (("正确", "Match"), "Verified match retained", "#24634b", "green"),
+    "公司不同，已排除": (("跨公司", "Company"), "Excluded: different company", "#555f70", "gray"),
+    "回购轮次不同，已排除": (("不同轮", "Round"), "Excluded: different round", "#8b4c24", "orange"),
+    "候选保留，待核验": (("待核验", "Review"), "Retained for review", "#2d55a3", "blue"),
+    "正确归属被误删": (("误筛", "Missed"), "Verified match removed", "#983941", "red"),
 }
 
 
@@ -38,6 +38,10 @@ def describe_pair(pair):
     return "公司不同，已排除" if pair["removed_by"] == "company" else "回购轮次不同，已排除"
 
 
+def pair_status_label(status):
+    return tr(status, PAIR_LABELS[status][1])
+
+
 def show_matrix(matrix: pd.DataFrame, result: dict, docs: dict, short_title):
     rows = []
     for pair in result["pairs"]:
@@ -47,41 +51,44 @@ def show_matrix(matrix: pd.DataFrame, result: dict, docs: dict, short_title):
             {
                 "方案": short_title(plan),
                 "更新": short_title(update),
-                "标识": PAIR_LABELS[status][0],
-                "结果": status,
+                "标识": tr(*PAIR_LABELS[status][0]),
+                "结果": pair_status_label(status),
                 "方案公告": plan["title"],
                 "更新公告": update["title"],
                 "原文标注": pair["reason"],
             }
         )
     if not rows:
-        st.info("截至该日尚无可对照的方案与更新。")
+        st.info(tr("截至该日尚无可对照的方案与更新。", "No plan-update pairs are visible by this cutoff."))
         return
     base = alt.Chart(pd.DataFrame(rows)).encode(
         x=alt.X(
             "更新:N",
-            title="更新公告",
+            title=tr("更新公告", "Update filings"),
             sort=list(matrix.columns),
             axis=alt.Axis(labelAngle=-30, labelLimit=120),
             scale=alt.Scale(paddingInner=0.045, paddingOuter=0.015),
         ),
         y=alt.Y(
             "方案:N",
-            title="回购方案",
+            title=tr("回购方案", "Buyback plans"),
             sort=list(matrix.index),
             scale=alt.Scale(paddingInner=0.08, paddingOuter=0.04),
         ),
         tooltip=[
-            alt.Tooltip("结果:N"),
-            alt.Tooltip("方案公告:N"),
-            alt.Tooltip("更新公告:N"),
-            alt.Tooltip("原文标注:N"),
+            alt.Tooltip("结果:N", title=tr("结果", "Screening result")),
+            alt.Tooltip("方案公告:N", title=tr("方案公告", "Plan filing")),
+            alt.Tooltip("更新公告:N", title=tr("更新公告", "Update filing")),
+            alt.Tooltip("原文标注:N", title=tr("原文标注", "Source annotation")),
         ],
     )
     tiles = base.mark_rect(cornerRadius=6).encode(
         color=alt.Color(
             "结果:N",
-            scale=alt.Scale(domain=list(PAIR_LABELS), range=[color for _, color, _ in PAIR_LABELS.values()]),
+            scale=alt.Scale(
+                domain=[pair_status_label(status) for status in PAIR_LABELS],
+                range=[color for _, _, color, _ in PAIR_LABELS.values()],
+            ),
             legend=None,
         )
     )
@@ -95,13 +102,12 @@ def show_matrix(matrix: pd.DataFrame, result: dict, docs: dict, short_title):
     )
     legend = "".join(
         f'<span><span style="background:{color};color:white;padding:.12rem .4rem;border-radius:.4rem">'
-        f"{short}</span> {status}</span>"
-        for status, (short, color, _) in PAIR_LABELS.items()
+        f"{tr(*short)}</span> {tr(status, label_en)}</span>"
+        for status, (short, label_en, color, _) in PAIR_LABELS.items()
     )
     st.html(
-        '<div aria-label="矩阵图例" style="display:flex;flex-wrap:wrap;gap:.5rem 1rem;font-size:.8rem">'
-        + legend
-        + "</div>"
+        f'<div aria-label="{tr("矩阵图例", "Matrix legend")}" '
+        'style="display:flex;flex-wrap:wrap;gap:.5rem 1rem;font-size:.8rem">' + legend + "</div>"
     )
 
 
@@ -223,14 +229,18 @@ def show_pair_evaluation(config: Settings):
 
     def short_title(doc):
         day = doc["published_at"][2:]
-        return f"{companies[doc['symbol']][:2]} {day}"
+        symbol = doc["symbol"]
+        return f"{tr(companies[symbol][:2], symbol)} {day}"
 
     plans = [doc for doc in docs.values() if doc["role"] == "plan"]
     updates = [doc for doc in docs.values() if doc["role"] == "update"]
-    cells = {(pair["plan_id"], pair["update_id"]): describe_pair(pair) for pair in result["pairs"]}
+    cells = {
+        (pair["plan_id"], pair["update_id"]): pair_status_label(describe_pair(pair))
+        for pair in result["pairs"]
+    }
     matrix = pd.DataFrame(
         {short_title(update): [cells[(plan["id"], update["id"])] for plan in plans] for update in updates},
-        index=pd.Index([short_title(plan) for plan in plans], name="方案"),
+        index=pd.Index([short_title(plan) for plan in plans], name=tr("方案", "Plan")),
     )
     show_matrix(matrix, result, docs, short_title)
     if not matrix.empty:
@@ -252,7 +262,12 @@ def show_pair_evaluation(config: Settings):
         update = docs[selected]
         with st.container(border=True):
             evidence, action = st.columns([3, 1])
-            evidence.write(update["key_evidence"] or "这份公告缺少明确编号，无法靠编号排除方案。")
+            evidence.write(
+                update["key_evidence"]
+                or tr(
+                    "这份公告缺少明确编号，无法靠编号排除方案。", "This update lacks a plan ID for screening."
+                )
+            )
             action.link_button(
                 tr("更新原文", "Open update"),
                 update["source_url"],
@@ -265,16 +280,18 @@ def show_pair_evaluation(config: Settings):
             if pair["update_id"] == selected and docs[pair["plan_id"]]["symbol"] == update["symbol"]
         ]
         if not same_company:
-            st.info("截至当日，资料里没有这家公司的可见方案。")
+            st.info(
+                tr("截至当日，资料里没有这家公司的可见方案。", "No plan from this company is visible yet.")
+            )
         else:
             columns = st.columns(2) if len(same_company) > 1 else [st.container()]
             for index, pair in enumerate(same_company):
                 plan = docs[pair["plan_id"]]
                 with columns[index % len(columns)], st.container(border=True):
                     note = describe_pair(pair)
-                    st.badge(note, color=PAIR_LABELS[note][2])
+                    st.badge(pair_status_label(note), color=PAIR_LABELS[note][3])
                     st.write(plan["title"])
-                    st.caption(plan["key_evidence"] or "方案编号未核对")
+                    st.caption(plan["key_evidence"] or tr("方案编号未核对", "Plan ID unverified"))
                     st.link_button(tr("打开方案 PDF", "Open plan PDF"), plan["source_url"])
 
     st.link_button(

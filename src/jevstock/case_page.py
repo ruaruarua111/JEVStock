@@ -35,6 +35,13 @@ CASE_TITLES_EN = {
     "wuxi-third": "WuXi AppTec · Third buyback in 2024",
     "haier": "Haier Smart Home · 2025–2026 buyback plans",
 }
+RULE_NAMES_EN = {
+    "完成公告-持有2日": "Hold 2 sessions",
+    "完成公告-持有3日": "Hold 3 sessions",
+    "完成公告-持有4日": "Hold 4 sessions",
+    "窗口买入持有": "Buy and hold",
+    "持有现金": "Cash only",
+}
 
 
 def show_cases(config: Settings, *, default_case: str = "saic", default_step: str = "replay"):
@@ -409,7 +416,12 @@ def show_case_rules(
     st.subheader(tr("比较五种交易规则", "Compare five trading rules"))
     if model_based:
         st.badge(f"信号来自模型报告 {signal['research']['run_id'][:8]}", color="blue")
-    st.caption("用同一段行情比较扣费后结果。每组起始资金相同，比较持有 2、3、4 日、买入持有与持有现金。")
+    st.caption(
+        tr(
+            "用同一段行情比较扣费后结果。每组起始资金相同，比较持有 2、3、4 日、买入持有与持有现金。",
+            "Compare 2-, 3-, and 4-session holds, buy and hold, and cash over the same dates and starting cash.",
+        )
+    )
     run_dir = folder / "strategies" / signal["research"]["run_id"]
     report = run_dir / "results.json"
     label = (
@@ -419,7 +431,7 @@ def show_case_rules(
     )
     if st.button(label, key=f"rules-run-{signal['research']['run_id']}", type="primary"):
         try:
-            with st.spinner("在独立账本中逐日模拟、计算费用与净值…"):
+            with st.spinner(tr("在独立账本中逐日模拟、计算费用与净值…", "Simulating trades and fees…")):
                 rows = compare_rules(snapshot, run_dir / "ledger.sqlite", signal)
                 result = {
                     "run_at": datetime.now(UTC).isoformat(),
@@ -449,7 +461,12 @@ def show_case_rules(
     if not report.is_file() and previous and previous.is_file():
         report, legacy = previous, True
     if not report.is_file():
-        st.info("运行后可比较扣费后的盈亏，也可以查看每条规则的买入日、卖出日和净值。")
+        st.info(
+            tr(
+                "运行后可比较扣费后的盈亏，也可以查看每条规则的买入日、卖出日和净值。",
+                "Run the comparison to see each rule's trade dates, net profit or loss, and equity.",
+            )
+        )
         return
     try:
         result = json.loads(report.read_text(encoding="utf-8"))
@@ -475,15 +492,24 @@ def show_case_rules(
 
 def _show_rule_results(result: dict, snapshot_id: str):
     rows = result["rows"]
+    names = {row["name"]: tr(row["name"], RULE_NAMES_EN.get(row["name"], row["name"])) for row in rows}
+    rule_title = tr("规则", "Rule")
+    net_pnl = tr("扣费后盈亏（元）", "Net P&L (CNY)")
+    trading_date = tr("交易日", "Trading date")
+    equity_change = tr("相对初始资金（元）", "Change from starting cash (CNY)")
     run_id = result["signal"]["research"]["run_id"]
     saved_at = datetime.fromisoformat(result["run_at"]).astimezone(SHANGHAI)
+    start, end = result["window"][0], result["window"][-1]
     st.caption(
-        f"行情区间 {result['window'][0]} 至 {result['window'][-1]} · 保存于 {saved_at:%Y-%m-%d %H:%M}（上海时间）"
+        tr(
+            f"行情区间 {start} 至 {end} · 保存于 {saved_at:%Y-%m-%d %H:%M}（上海时间）",
+            f"Market window {start} to {end} · Saved {saved_at:%Y-%m-%d %H:%M} (Shanghai time)",
+        )
     )
     st.dataframe(
         [
             {
-                "规则": row["name"],
+                "规则": names[row["name"]],
                 "买入日": next(
                     (order["filled_on"] for order in row["orders"] if order["side"] == "buy"), "—"
                 ),
@@ -500,26 +526,38 @@ def _show_rule_results(result: dict, snapshot_id: str):
         hide_index=True,
         width="stretch",
         column_config={
-            key: st.column_config.NumberColumn(format="%.2f") for key in ("费用（元）", "扣费后盈亏（元）")
+            "规则": rule_title,
+            "买入日": tr("买入日", "Buy date"),
+            "卖出日": tr("卖出日", "Sell date"),
+            "费用（元）": st.column_config.NumberColumn(tr("费用（元）", "Fees (CNY)"), format="%.2f"),
+            "扣费后盈亏（元）": st.column_config.NumberColumn(net_pnl, format="%.2f"),
+            "投入资金收益率": tr("投入资金收益率", "Return on deployed cash"),
+            "账户最大回撤": tr("账户最大回撤", "Max drawdown"),
         },
     )
-    st.caption("买入持有覆盖整个窗口，持有现金不交易。这里比较同一历史案例下的规则结果。")
+    st.caption(
+        tr(
+            "买入持有覆盖整个窗口，持有现金不交易。这里比较同一历史案例下的规则结果。",
+            "Buy and hold covers the full window. Cash only places no orders.",
+        )
+    )
     chart = pd.DataFrame(
         {
             "日期": point["day"],
             "相对初始资金（元）": (point["total"] - row["initial_cash_fen"]) / 100,
-            "规则": row["name"],
+            "规则": names[row["name"]],
         }
         for row in rows
         for point in row["equity_history"]
     )
     comparison, curves = st.tabs([tr("扣费后盈亏对照", "Net P&L"), tr("逐日权益走势", "Daily equity")])
     with comparison:
+        profit, loss, flat = tr("盈利", "Profit"), tr("亏损", "Loss"), tr("持平", "Break-even")
         totals = pd.DataFrame(
             {
-                "规则": row["name"],
+                "规则": names[row["name"]],
                 "扣费后盈亏": row["pnl_fen"] / 100,
-                "结果": "盈利" if row["pnl_fen"] > 0 else "亏损" if row["pnl_fen"] < 0 else "持平",
+                "结果": profit if row["pnl_fen"] > 0 else loss if row["pnl_fen"] < 0 else flat,
             }
             for row in rows
         )
@@ -527,7 +565,7 @@ def _show_rule_results(result: dict, snapshot_id: str):
             alt.Chart(totals)
             .mark_bar(cornerRadiusEnd=5)
             .encode(
-                x=alt.X("扣费后盈亏:Q", title="扣费后盈亏（元）", axis=alt.Axis(tickCount=8)),
+                x=alt.X("扣费后盈亏:Q", title=net_pnl, axis=alt.Axis(tickCount=8)),
                 y=alt.Y(
                     "规则:N",
                     sort=totals["规则"].tolist(),
@@ -536,12 +574,12 @@ def _show_rule_results(result: dict, snapshot_id: str):
                 ),
                 color=alt.Color(
                     "结果:N",
-                    scale=alt.Scale(domain=["盈利", "亏损", "持平"], range=["#238264", "#b0574a", "#758097"]),
+                    scale=alt.Scale(domain=[profit, loss, flat], range=["#238264", "#b0574a", "#758097"]),
                     legend=alt.Legend(title=None, orient="bottom"),
                 ),
                 tooltip=[
-                    alt.Tooltip("规则:N"),
-                    alt.Tooltip("扣费后盈亏:Q", title="净盈亏（元）", format=".2f"),
+                    alt.Tooltip("规则:N", title=rule_title),
+                    alt.Tooltip("扣费后盈亏:Q", title=net_pnl, format=".2f"),
                 ],
             )
         )
@@ -552,13 +590,15 @@ def _show_rule_results(result: dict, snapshot_id: str):
             alt.Chart(chart)
             .mark_line(point=True)
             .encode(
-                x=trading_day_axis(sorted(chart["日期"].unique().tolist())),
-                y=alt.Y("相对初始资金（元）:Q"),
-                color=alt.Color("规则:N", legend=alt.Legend(orient="bottom")),
+                x=trading_day_axis(sorted(chart["日期"].unique()), title=trading_date),
+                y=alt.Y("相对初始资金（元）:Q", title=equity_change),
+                color=alt.Color(
+                    "规则:N", sort=list(names.values()), legend=alt.Legend(title=rule_title, orient="bottom")
+                ),
                 tooltip=[
-                    alt.Tooltip("日期:N", title="交易日"),
-                    alt.Tooltip("规则:N"),
-                    alt.Tooltip("相对初始资金（元）:Q", format=".2f"),
+                    alt.Tooltip("日期:N", title=trading_date),
+                    alt.Tooltip("规则:N", title=rule_title),
+                    alt.Tooltip("相对初始资金（元）:Q", title=equity_change, format=".2f"),
                 ],
             )
         )
@@ -566,14 +606,17 @@ def _show_rule_results(result: dict, snapshot_id: str):
     with st.expander(tr("逐笔成交与完整结果", "Fills and full results")):
         by_name = {row["name"]: row for row in rows}
         selected = st.selectbox(
-            tr("查看哪条规则", "Trading rule"), list(by_name), key=f"rule-detail-{run_id}"
+            tr("查看哪条规则", "Trading rule"),
+            list(by_name),
+            format_func=names.__getitem__,
+            key=f"rule-detail-{run_id}",
         )
         if by_name[selected]["orders"]:
             show_order_table(by_name[selected]["orders"])
         else:
-            st.write("持有现金基准没有委托。")
+            st.write(tr("持有现金基准没有委托。", "The cash-only rule places no orders."))
         st.download_button(
-            "下载规则结果与独立账本",
+            tr("下载规则结果与独立账本", "Download rule results and ledgers"),
             json.dumps(result, ensure_ascii=False, indent=2),
             f"{snapshot_id}-strategies.json",
             "application/json",
