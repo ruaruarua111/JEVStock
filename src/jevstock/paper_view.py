@@ -8,6 +8,7 @@ import pandas as pd
 import streamlit as st
 
 ORDER_STATUS = {"open": "待成交", "filled": "已成交", "cancelled": "已撤销", "expired": "已失效"}
+ADVANCE_LABEL = "推进到下一个交易日"
 
 
 def money(fen: int) -> str:
@@ -76,18 +77,28 @@ def equity_series(state: dict) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def trading_day_axis(days: list[str]) -> alt.X:
+def trading_day_axis(days: list[str], *, title: str | None = "交易日") -> alt.X:
     return alt.X(
         "日期:O",
-        title="交易日",
+        title=title,
         sort=days,
         scale=alt.Scale(type="point"),
-        axis=alt.Axis(labelAngle=0, labelOverlap="greedy", labelExpr="slice(datum.label, 5)"),
+        axis=alt.Axis(
+            labelAngle=0,
+            labelOverlap="greedy",
+            labelExpr="slice(datum.label, 5)",
+            labelFontSize=12,
+            labelPadding=10,
+            ticks=False,
+            domain=False,
+            grid=False,
+        ),
     )
 
 
 def show_account_chart(state: dict, *, key: str):
     frame = equity_series(state)
+    st.subheader("账户曲线")
     mode = st.segmented_control(
         "账户曲线",
         ["权益走势", "回撤"],
@@ -98,6 +109,12 @@ def show_account_chart(state: dict, *, key: str):
     )
     drawdown = mode == "回撤"
     amount = "回撤" if drawdown else "权益"
+    context = (
+        f"回撤 · %　｜　最大回撤 {state['max_drawdown']:.4%}"
+        if drawdown
+        else "账户权益 · 元　｜　按交易日收盘估值"
+    )
+    st.html(f'<div class="jev-plot-context">{context}</div>')
     tooltip = [
         alt.Tooltip("日期:N", title="交易日"),
         alt.Tooltip("权益:Q", title="账户权益（元）", format=",.2f"),
@@ -107,30 +124,52 @@ def show_account_chart(state: dict, *, key: str):
         alt.Tooltip("回撤:Q", title="回撤（%）", format=".4f"),
         alt.Tooltip("成交:N", title="当日成交"),
     ]
-    base = alt.Chart(frame).encode(x=trading_day_axis(frame["日期"].tolist()))
+    base = alt.Chart(frame).encode(x=trading_day_axis(frame["日期"].tolist(), title=None))
     values = base.encode(
         y=alt.Y(
             f"{amount}:Q",
-            title="距峰值的回撤（%）" if drawdown else "账户权益（元）",
+            title=None,
             scale=alt.Scale(zero=drawdown),
-            axis=alt.Axis(format=".4~f" if drawdown else ",.2f"),
+            axis=alt.Axis(
+                format=".4~f" if drawdown else ",.2~f",
+                labelFontSize=12,
+                labelPadding=10,
+                tickCount=4,
+                domain=False,
+                ticks=False,
+                grid=True,
+                gridOpacity=0.55,
+            ),
         ),
         tooltip=tooltip,
     )
     layers = [
-        base.transform_filter(alt.datum["当前日"]).mark_rule(opacity=0.35, strokeDash=[2, 4]),
-        values.mark_line(strokeWidth=2.5, point=len(frame) <= 32),
-        values.transform_filter(alt.datum["有成交"]).mark_point(size=125, strokeWidth=2.5, opacity=1),
+        base.transform_filter(alt.datum["当前日"]).mark_rule(
+            color="#8190a5", opacity=0.65, strokeDash=[3, 4]
+        ),
+        values.mark_line(
+            strokeWidth=2.6,
+            strokeCap="round",
+            strokeJoin="round",
+            point=alt.OverlayMarkDef(filled=True, size=24) if len(frame) <= 32 else False,
+        ),
+        values.transform_filter(alt.datum["有成交"]).mark_point(size=112, strokeWidth=2, opacity=1),
     ]
     if not drawdown:
         layers.insert(
             0,
-            base.mark_line(opacity=0.45, strokeDash=[5, 4]).encode(y=alt.Y("初始资金:Q")),
+            alt.Chart(pd.DataFrame({"初始资金": [state["initial_cash"] / 100]}))
+            .mark_rule(color="#8190a5", opacity=0.65, strokeDash=[5, 4])
+            .encode(y=alt.Y("初始资金:Q", title=None, scale=alt.Scale(zero=False))),
         )
-    st.altair_chart(alt.layer(*layers), height=243, width="stretch", key=f"{key}-chart")
-    note = "圆环标记成交日，竖虚线标记当前交易日。"
-    if drawdown:
-        note += f" 截至当前的最大回撤为 {state['max_drawdown']:.4%}。"
-    else:
-        note += " 横虚线为初始资金，纵轴按权益区间缩放。"
-    st.caption(note)
+    chart = (
+        alt.layer(*layers)
+        .properties(background="transparent", padding={"top": 9, "right": 12, "bottom": 4, "left": 2})
+        .configure_view(stroke=None)
+    )
+    st.altair_chart(chart, height=260, width="stretch", key=f"{key}-chart")
+    legend = '<span class="jev-plot-key" data-kind="trade">成交日</span>'
+    legend += '<span class="jev-plot-key" data-kind="today">当前交易日</span>'
+    if not drawdown:
+        legend += '<span class="jev-plot-key" data-kind="start">初始资金</span>'
+    st.html('<div class="jev-plot-legend" aria-label="图例">' + legend + "</div>")

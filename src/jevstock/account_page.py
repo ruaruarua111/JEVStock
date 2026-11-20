@@ -11,7 +11,7 @@ import streamlit as st
 
 from .catalog import default_research_day
 from .data import Snapshot
-from .paper_view import ORDER_STATUS, money, show_account_chart, show_order_table
+from .paper_view import ADVANCE_LABEL, ORDER_STATUS, money, show_account_chart, show_order_table
 from .trading import Ledger, TradingError
 
 
@@ -27,11 +27,17 @@ def show_independent_account(ledger: Ledger, state: dict | None, context: dict |
         evidence_date = date.fromisoformat(context["as_of"])
         if evidence_date in snapshot.calendar:
             start_day = evidence_date
-    with st.expander("创建独立模拟账户", expanded=state is None), st.form("new_account"):
+    with st.expander("创建独立模拟账户", expanded=state is None), st.form("new_account", border=False):
+        st.caption("起始资金 ¥100,000.00 · 从所选交易日收盘开始回放")
         name_box, date_box = st.columns(2)
         name = name_box.text_input("账户名称", "回购研究练习")
-        start = date_box.selectbox("开始日期", snapshot.calendar, index=snapshot.calendar.index(start_day))
-        if st.form_submit_button("创建账户 · 初始 100,000 元", type="primary"):
+        start = date_box.selectbox(
+            "起始交易日",
+            snapshot.calendar,
+            index=snapshot.calendar.index(start_day),
+            format_func=lambda day: f"{day} · 周{'一二三四五六日'[day.weekday()]}",
+        )
+        if st.form_submit_button("创建账户", type="primary"):
             try:
                 st.session_state["next_account"] = ledger.create_account(name, start)
                 st.rerun()
@@ -46,23 +52,23 @@ def show_independent_account(ledger: Ledger, state: dict | None, context: dict |
     pending = [order for order in state["orders"] if order["state"] == "open"]
     _show_clock(ledger, state, next_day, len(pending))
     _show_receipt(state)
-    for column, (label, amount) in zip(
-        st.columns(4),
-        (
-            ("账户权益", state["equity"]),
-            ("可用现金", state["available_cash"]),
-            ("冻结现金", state["frozen_cash"]),
-            ("已实现盈亏", state["realized"]),
-        ),
-    ):
-        column.metric(label, money(amount), border=True)
+    with st.container(key="account-metrics"):
+        for column, (label, amount) in zip(
+            st.columns(4),
+            (
+                ("账户权益", state["equity"]),
+                ("可用现金", state["available_cash"]),
+                ("冻结现金", state["frozen_cash"]),
+                ("已实现盈亏", state["realized"]),
+            ),
+        ):
+            column.metric(label, money(amount), border=True)
 
-    chart, form = st.columns([1.55, 1], gap="medium")
-    with chart.container(border=True, key="paper-chart"):
-        st.subheader("账户曲线")
-        show_account_chart(state, key=f"account-{state['id']}")
-    with form.container(border=True):
-        _show_order_form(ledger, state, day, next_day, context)
+    with st.container(horizontal=True, vertical_alignment="distribute", gap="small", key="paper-panels"):
+        with st.container(border=True, height="stretch", key="paper-chart"):
+            show_account_chart(state, key=f"account-{state['id']}")
+        with st.container(border=True, height="stretch", key="order-entry"):
+            _show_order_form(ledger, state, day, next_day, context)
 
     positions, orders = st.tabs(["持仓与可卖数量", "订单与成交"])
     with positions:
@@ -100,7 +106,7 @@ def _show_clock(ledger: Ledger, state: dict, next_day: date | None, pending: int
             else:
                 st.badge("回放已结束", color="gray")
             if st.button(
-                f"推进到 {next_day}" if next_day else "行情已回放完毕",
+                ADVANCE_LABEL if next_day else "回放已结束",
                 key="advance-day",
                 type="primary",
                 icon=":material/arrow_forward:",
@@ -112,7 +118,16 @@ def _show_clock(ledger: Ledger, state: dict, next_day: date | None, pending: int
                     st.rerun()
                 except TradingError as exc:
                     st.error(str(exc))
-        st.progress(elapsed / total, text=f"回放进度 {elapsed} / {total} 个交易日")
+        st.html(
+            f"""
+            <div class="jev-progress">
+              <div class="jev-progress-label">
+                <span>回放进度</span><span class="jev-progress-value">{elapsed} / {total} 个交易日</span>
+              </div>
+              <progress value="{elapsed}" max="{total}" aria-label="回放进度"></progress>
+            </div>
+            """
+        )
 
 
 def _show_receipt(state: dict):
@@ -181,7 +196,7 @@ def _show_order_form(
         st.caption(f"{day} 收盘 ¥{quote.close} · 当前可卖 {available} 股")
     else:
         st.caption("当前交易日缺少这只证券的行情。")
-    with st.form("order"):
+    with st.form("order", border=False):
         side = st.radio(
             "方向",
             ["buy", "sell"],

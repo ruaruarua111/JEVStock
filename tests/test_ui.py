@@ -11,6 +11,7 @@ from jevstock.cases import CASES
 from jevstock.config import ROOT, Settings
 from jevstock.data import Snapshot, write_snapshot
 from jevstock.experiments import latest_benchmark
+from jevstock.paper_view import ADVANCE_LABEL
 from jevstock.research import ResearchEngine, compile_task
 from jevstock.trading import Ledger
 
@@ -46,7 +47,7 @@ def test_research_evidence_and_manual_account_pages(monkeypatch, snapshot, serve
         next(b for b in app.button if b.label == "用这份证据开始模拟").click().run()
         assert not app.exception
         assert app.sidebar.radio[0].value == "模拟账户"
-        next(b for b in app.button if b.label == "创建账户 · 初始 100,000 元").click().run()
+        next(b for b in app.button if b.label == "创建账户").click().run()
         assert not app.exception
         next(b for b in app.button if b.label == "提交模拟委托").click().run()
         assert not app.exception and not app.error
@@ -184,7 +185,7 @@ def test_case_demo_keeps_trade_in_the_case_and_restores_progress(monkeypatch, tm
         "切到 2024-06-14",
         "开始模拟买卖",
         "提交买入委托",
-        "推进到 2024-06-17",
+        ADVANCE_LABEL,
     ]:
         next(button for button in app.button if button.label == label).click().run()
         assert not app.exception and not app.error
@@ -198,7 +199,7 @@ def test_case_demo_keeps_trade_in_the_case_and_restores_progress(monkeypatch, tm
     app.segmented_control[0].set_value("trade").run()
     assert app.query_params["demo"] == account
     assert next(metric for metric in app.metric if metric.label == "持有股数").value == "100"
-    for label in ["推进到 2024-06-18", "提交卖出委托", "推进到 2024-06-19"]:
+    for label in [ADVANCE_LABEL, "提交卖出委托", ADVANCE_LABEL]:
         next(button for button in app.button if button.label == label).click().run()
         assert not app.exception and not app.error
     assert next(metric for metric in app.metric if metric.label == "扣费后盈亏").value == "¥-11.52"

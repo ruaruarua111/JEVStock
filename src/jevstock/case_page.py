@@ -16,7 +16,7 @@ import streamlit as st
 from .cases import CASES, Case, TradeSetup, case_signal
 from .config import Settings
 from .data import SHANGHAI, Snapshot, load_snapshot
-from .paper_view import show_account_chart, show_order_table, trading_day_axis
+from .paper_view import ADVANCE_LABEL, show_account_chart, show_order_table, trading_day_axis
 from .replay_page import show_repurchase_replay
 from .research import compile_task, latest_workspace_report
 from .strategies import compare_rules, completion_signal
@@ -177,8 +177,6 @@ def _research_link(snapshot: Snapshot, report: dict | None = None, *, as_of: dat
 
 
 def show_case_trading(case: Case, trade: TradeSetup, snapshot: Snapshot, signal: dict, folder: Path):
-    st.subheader("完成一次历史模拟买卖")
-    st.caption("从完成公告可见日开始。每次推进一个交易日，委托按下一交易日开盘与限价撮合。")
     try:
         ledger = Ledger(folder / "practice.sqlite", snapshot)
         accounts = ledger.accounts()
@@ -190,9 +188,10 @@ def show_case_trading(case: Case, trade: TradeSetup, snapshot: Snapshot, signal:
         if account is None:
             if "demo" in st.query_params:
                 del st.query_params["demo"]
-            with st.container(border=True):
-                st.markdown("**开立案例账户**")
-                st.write("起始现金 100,000 元，练习买卖 100 股。每个案例单独保存。")
+            with st.container(border=True, key="case-summary"):
+                st.subheader("案例买卖")
+                st.caption("从完成公告可见日开始，按预设委托练习买卖 100 股。")
+                st.write("起始现金 ¥100,000.00。自填委托可在左侧打开「模拟账户」。")
                 if st.button("开始模拟买卖", type="primary"):
                     st.session_state[account_key] = ledger.create_account(case.title, trade.signal_day)
                     st.rerun()
@@ -204,24 +203,28 @@ def show_case_trading(case: Case, trade: TradeSetup, snapshot: Snapshot, signal:
         next_day = next((value for value in snapshot.calendar if value > day), None)
         orders = sorted(state["orders"], key=lambda order: order["submitted_on"])
         position = next((item for item in state["positions"] if item["symbol"] == case.symbol), {})
-        trading_day, next_session, holding, available = st.columns(4)
-        trading_day.metric("账户交易日", day.isoformat(), border=True)
         completed = any(order["state"] == "filled" and order["side"] == "sell" for order in orders)
-        next_session.metric(
-            "下一交易日",
-            "练习已结算" if completed else next_day.isoformat() if next_day else "已到末日",
-            border=True,
-        )
-        holding.metric("持有股数", position.get("qty", 0), border=True)
-        available.metric("可卖股数", position.get("available", 0), border=True)
-        with st.container(border=True, key="case-stage"):
-            _show_trade_action(ledger, case, signal, state, next_day, orders, position)
-        with st.container(border=True, key="paper-chart"):
-            st.subheader("账户曲线")
-            show_account_chart(state, key=f"case-paper-{account}")
+        with st.container(border=True, key="case-summary"):
+            st.subheader("案例买卖")
+            st.caption("使用预设委托完成一买一卖。自填委托可在左侧打开「模拟账户」。")
+            trading_day, next_session, holding, available = st.columns(4)
+            trading_day.metric("账户交易日", day.isoformat())
+            next_session.metric(
+                "下一交易日",
+                "—" if completed or next_day is None else next_day.isoformat(),
+            )
+            holding.metric("持有股数", position.get("qty", 0))
+            available.metric("可卖股数", position.get("available", 0))
+        with st.container(horizontal=True, vertical_alignment="distribute", gap="small", key="paper-panels"):
+            with st.container(border=True, height="stretch", key="paper-chart"):
+                show_account_chart(state, key=f"case-paper-{account}")
+            card_key = "case-settlement" if completed else "case-stage"
+            with st.container(border=True, height="stretch", key=card_key):
+                _show_trade_action(ledger, case, signal, state, next_day, orders, position)
         if orders:
-            st.subheader("委托与成交")
-            show_order_table(orders)
+            with st.container(border=True, key="case-orders"):
+                st.subheader("委托与成交")
+                show_order_table(orders)
             with st.expander("账户明细与导出"):
                 st.write(
                     f"可用现金 ¥{state['available_cash'] / 100:,.2f}　·　冻结现金 ¥{state['frozen_cash'] / 100:,.2f}"
@@ -263,16 +266,19 @@ def _show_trade_action(ledger, case, signal, state, next_day, orders, position):
     pending = next((order for order in orders if order["state"] == "open"), None)
     filled = [order for order in orders if order["state"] == "filled"]
     if filled and any(order["side"] == "sell" for order in filled) and not position:
+        st.subheader("成交结算")
         st.badge("买卖已完成", color="green")
         fees = sum(sum(json.loads(order["fee_json"]).values()) for order in filled)
         pnl = state["cash"] - state["initial_cash"]
-        total, cost, net = st.columns(3)
-        total.metric("价差盈亏", f"¥{(pnl + fees) / 100:,.2f}")
-        cost.metric("买卖费用", f"¥{fees / 100:,.2f}")
-        net.metric("扣费后盈亏", f"¥{pnl / 100:,.2f}")
+        with st.container(key="settlement-result"):
+            st.metric("扣费后盈亏", f"¥{pnl / 100:,.2f}", border=True)
+        total, cost = st.columns(2)
+        total.metric("价差盈亏", f"¥{(pnl + fees) / 100:,.2f}", border=True)
+        cost.metric("买卖费用", f"¥{fees / 100:,.2f}", border=True)
         if st.button("再做一次演示"):
             start_again()
         return
+    st.subheader("下一步")
     if next_day is None or (orders and orders[-1]["state"] in {"cancelled", "expired"}):
         if next_day is None:
             st.warning("可用行情已用完。")
@@ -288,18 +294,23 @@ def _show_trade_action(ledger, case, signal, state, next_day, orders, position):
         else:
             st.markdown("**已买入，等待 T+1**")
             st.write("当天买入的股份要到下一交易日才能卖出。")
-        main, secondary = st.columns([2, 3])
-        if main.button(f"推进到 {next_day}", type="primary"):
+        if st.button(
+            ADVANCE_LABEL,
+            type="primary",
+            key="case-advance",
+            icon=":material/arrow_forward:",
+            width="stretch",
+        ):
             ledger.advance(account, f"case-advance-{state['day']}")
             st.rerun()
-        if pending and secondary.button("撤销这笔委托"):
+        if pending and st.button("撤销这笔委托"):
             ledger.cancel(account, pending["id"])
             st.rerun()
         return
     side, label, limit = ("sell", "卖出", trade.sell_limit) if position else ("buy", "买入", trade.buy_limit)
     st.markdown(f"**{label} 100 股**")
     st.write(f"演示限价 ¥{limit} / 股。实际价格在下一交易日开盘撮合时计算。")
-    if st.button(f"提交{label}委托", type="primary"):
+    if st.button(f"提交{label}委托", type="primary", width="stretch"):
         ledger.submit(
             account, signal["symbol"], side, 100, limit, f"case-{side}", research=signal["research"]
         )
@@ -314,10 +325,10 @@ def show_case_rules(
     previous: Path | None = None,
     model_based: bool = False,
 ):
-    st.subheader("五种规则的历史结果")
+    st.subheader("比较五种交易规则")
     if model_based:
         st.badge(f"信号来自模型报告 {signal['research']['run_id'][:8]}", color="blue")
-    st.caption("每组初始 100,000 元。三组按完成公告买入并持有 2、3 或 4 个交易日，另两组作为基准。")
+    st.caption("用同一段行情比较扣费后结果。每组起始资金相同，比较持有 2、3、4 日、买入持有与持有现金。")
     run_dir = folder / "strategies" / signal["research"]["run_id"]
     report = run_dir / "results.json"
     label = "按模型报告运行规则对照" if model_based else "运行五种规则对照"

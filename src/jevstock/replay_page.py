@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from html import escape
 
 import streamlit as st
 
@@ -10,45 +11,70 @@ from .cases import Case
 from .config import Settings
 from .data import Announcement, Snapshot, load_snapshot
 from .evaluation_data import load_study, read_manifest
+from .presentation import show_document_text, show_quote
 from .repurchase_replay import PAIR_SQL, Replay, replay_announcements, screening_counts
 
 STATUS_COLORS = {"已完成": "green", "进行中": "blue", "已披露方案": "gray", "已终止": "red"}
 
 
-def _show_evidence(replay: Replay, doc: Announcement, snapshot: Snapshot, *, pending=False):
-    with st.container(border=True):
-        heading, action = st.columns([4, 1])
-        heading.markdown(f"**{doc.title}**")
-        heading.caption(
-            f"披露 {doc.published_at[:10]} · 首次可见 {doc.available_at(snapshot.calendar):%Y-%m-%d}"
-        )
-        action.link_button("公告原文 ↗", doc.source_url, width="stretch")
-    if doc.role == "plan":
-        header = replay.plan_headers[doc.id]
-        with st.container(border=True):
-            st.caption("方案编号 · 公告页首")
-            st.write(header.quote if header else "页首未识别出可核对的方案编号。")
-        return
+def _excerpt(title: str, quotes: list[str], fallback: str, notes: tuple[str, ...] = ()) -> str:
+    body = "".join(f"<blockquote>{escape(text)}</blockquote>" for text in quotes)
+    notes_html = "".join(f"<p>{escape(note)}</p>" for note in notes)
+    return (
+        f'<section class="jev-evidence-item"><h4>{escape(title)}</h4>'
+        + (body or f"<p>{escape(fallback)}</p>")
+        + notes_html
+        + "</section>"
+    )
 
-    evidence = replay.updates[doc.id]
-    if evidence.review_reason:
-        st.warning(evidence.review_reason)
-    reference, status = st.columns(2)
-    with reference.container(border=True):
-        st.caption("正文里的方案引用" if pending else "本轮归属 · 正文里的方案引用")
-        if not evidence.plan_citations:
-            st.write("没有识别到带明确编号的方案引文。")
-        for quote in dict.fromkeys(citation.quote for citation in evidence.plan_citations):
-            st.write(quote)
-        for quote in dict.fromkeys(evidence.first_disclosure):
-            st.caption(quote)
-    with status.container(border=True):
-        st.caption("状态依据 · 公告原句")
-        st.write(evidence.status_quote or "需要核对正文才能确定本次更新的状态。")
-    if evidence.background:
-        with st.expander("背景中提及的历史回购"):
-            for quote in dict.fromkeys(evidence.background):
-                st.write(quote)
+
+def _show_evidence(replay: Replay, doc: Announcement, snapshot: Snapshot, *, pending=False):
+    with st.container(border=True, key=f"announcement-sheet-{doc.id}"):
+        heading, action = st.columns([4, 1.2], vertical_alignment="center")
+        category = "方案公告" if doc.role == "plan" else "回购更新公告"
+        published = escape(doc.published_at[:10])
+        visible = doc.available_at(snapshot.calendar).date().isoformat()
+        heading.html(
+            f'<p class="jev-announcement-meta">{category}</p>'
+            f'<h3 class="jev-announcement-title">{escape(doc.title)}</h3>'
+            f'<p class="jev-announcement-meta">公告披露 {published} · 回放首次可见 {visible}</p>'
+        )
+        action.link_button(
+            "查看 PDF",
+            doc.source_url,
+            width="stretch",
+            icon=":material/open_in_new:",
+        )
+        st.html('<hr class="jev-announcement-divider">')
+        if doc.role == "plan":
+            header = replay.plan_headers[doc.id]
+            st.markdown("**方案编号**")
+            if header:
+                show_quote(header.quote)
+            else:
+                st.caption("页首未识别出可核对的方案编号。")
+        else:
+            evidence = replay.updates[doc.id]
+            if evidence.review_reason:
+                st.warning(evidence.review_reason)
+            reference = _excerpt(
+                "正文里的方案引用" if pending else "本轮归属",
+                list(dict.fromkeys(citation.quote for citation in evidence.plan_citations)),
+                "没有识别到带明确编号的方案引文。",
+                tuple(dict.fromkeys(evidence.first_disclosure)),
+            )
+            status = _excerpt(
+                "状态依据",
+                [evidence.status_quote] if evidence.status_quote else [],
+                "需要核对正文才能确定本次更新的状态。",
+            )
+            st.html('<div class="jev-evidence-grid">' + reference + status + "</div>")
+            if evidence.background:
+                with st.expander("背景中提及的历史回购"):
+                    for quote in dict.fromkeys(evidence.background):
+                        show_quote(quote)
+        with st.expander("阅读全文"):
+            show_document_text(doc.text)
 
 
 def _assigned_updates(replay: Replay, plan_id: str, snapshot: Snapshot) -> list[Announcement]:
@@ -106,7 +132,7 @@ def _show_candidate_decisions(replay: Replay, update_id: str, docs: dict[str, An
         else:
             reason = "保留 · 等待模型或人工核验"
         rows.append({"候选方案": docs[pair.plan_id].title, "处理结果": reason})
-    with st.expander("对照其他方案"):
+    with st.expander("与其他回购轮次核对"):
         st.dataframe(rows, hide_index=True, width="stretch")
 
 
@@ -148,7 +174,7 @@ def show_repurchase_replay(config: Settings, case: Case, as_of: date):
                 _show_date_change(snapshot, plan, updates, current, as_of, earlier, before)
 
     timeline_tab, review_tab, comparison_tab = st.tabs(
-        ["时间线与证据", f"待核验（{len(pending_ids)}）", "筛选过程"]
+        ["时间线与证据", f"待核验（{len(pending_ids)}）", "筛选前后"]
     )
     with timeline_tab:
         if timeline:
@@ -181,6 +207,7 @@ def show_repurchase_replay(config: Settings, case: Case, as_of: date):
         else:
             st.info("当前没有待核验公告。")
     with comparison_tab:
+        st.caption("查看各步筛选还剩多少候选，以及是否保留了原文确认的归属。")
         positives = {(pair.plan_id, pair.update_id) for pair in manifest.references if pair.update_id in docs}
         st.dataframe(screening_counts(replay, positives), hide_index=True, width="stretch")
         st.caption("漏筛指原文已核对为正确、但在模型判断之前就被排除的公告对。")

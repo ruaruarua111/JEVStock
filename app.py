@@ -13,6 +13,7 @@ from jevstock.config import settings
 from jevstock.data import Snapshot, demo_snapshot, write_snapshot
 from jevstock.evaluation_page import EVALUATION_PAGE, show_pair_evaluation
 from jevstock.experiments import benchmark, latest_benchmark
+from jevstock.presentation import APP_STYLE, show_document_text
 from jevstock.research import ResearchEngine, compile_task, history, latest_workspace_report
 from jevstock.trading import Ledger
 from jevstock.workspace import show_service, show_topbar
@@ -24,30 +25,7 @@ BENCHMARK_METHODS = {
     "full": "先筛选公告对，再判断",
 }
 st.set_page_config(page_title="JEVStock · 回购研究台", page_icon="◈", layout="wide")
-st.markdown(
-    """<style>
-.block-container{padding-top:2.9rem;max-width:1320px}
-[data-testid="stMain"] h1{letter-spacing:-.035em}
-[data-testid="stApp"] button[kind="primary"]:not(:disabled){
-    color:light-dark(#ffffff,#101115);
-}
-.st-key-workspace [role="radiogroup"] label{
-    min-height:2.5rem;padding:.4rem .6rem;border-radius:.75rem;width:100%;
-}
-.st-key-workspace [role="radiogroup"] label:hover{
-    background:color-mix(in srgb,currentColor 5%,transparent);
-}
-.st-key-workspace [role="radiogroup"] label:has(input:checked){
-    background:color-mix(in srgb,currentColor 9%,transparent);
-}
-.st-key-case-controls,.st-key-case-stage,.st-key-replay-overview,.st-key-manual-account,
-.st-key-service-status,.st-key-account-clock,.st-key-paper-chart{
-    background:color-mix(in srgb,currentColor 4%,transparent);
-    border-radius:1rem;
-}
-</style>""",
-    unsafe_allow_html=True,
-)
+st.html(APP_STYLE)
 config = settings()
 views = {
     CASE_PAGE: "cases",
@@ -173,7 +151,9 @@ with account_controls:
         else None
     )
     if page == "模拟账户":
-        st.caption(snapshot.description)
+        st.caption(
+            f"行情区间 {snapshot.calendar[0]} 至 {snapshot.calendar[-1]} · {len(snapshot.calendar)} 个交易日"
+        )
     if account_id:
         st.query_params["account"] = account_id
     elif "account" in st.query_params:
@@ -513,9 +493,10 @@ elif page == "公告证据":
                     st.link_button("打开公告来源", evidence["url"])
                 else:
                     st.caption("自编演示正文，无真实上市公司来源")
-                with st.expander("查看提取正文"):
-                    for paragraph in evidence["paragraphs"]:
-                        st.text(f"[{paragraph['number']}] {paragraph['text']}")
+                with st.expander("阅读全文"):
+                    show_document_text(
+                        "\n\n".join(f"[{item['number']}] {item['text']}" for item in evidence["paragraphs"])
+                    )
         if snapshot.bars:
             st.button(
                 "用这份证据开始模拟",

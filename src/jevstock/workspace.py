@@ -31,7 +31,9 @@ def show_service(config: Settings) -> bool:
     ready = online and health["profile"] == config.profile
     with st.container(border=True, key="service-status"):
         title, refresh = st.columns([3, 2], vertical_alignment="center")
-        title.markdown("**推理服务**")
+        title.html(
+            '<div class="jev-card-title"><span class="jev-icon" aria-hidden="true">⇄</span>推理服务</div>'
+        )
         refresh.button(
             "刷新",
             icon=":material/refresh:",
@@ -71,8 +73,8 @@ def show_topbar(page: str):
 .jev-topbar[hidden],.stElementContainer:has(#jev-topbar-source[hidden]){display:none}
 .jev-topbar-page{font-size:.84rem;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [data-testid="stHeader"]:has(.jev-topbar){
-    background:light-dark(#f6f7faf2,#101115f2);
-    border-bottom:1px solid light-dark(#dde2ea,#343a48);
+    background:light-dark(#fafbfdf2,#121419f2);
+    border-bottom:1px solid var(--jev-edge);
     backdrop-filter:blur(12px);
 }
 [data-testid="stHeader"] .jev-topbar{
@@ -82,14 +84,16 @@ def show_topbar(page: str):
 [data-testid="stHeader"] .jev-appearance{pointer-events:auto}
 .jev-appearance{display:flex;align-items:center;justify-content:flex-end;gap:.6rem;flex-wrap:wrap}
 .jev-appearance-label{font-size:.8rem;font-weight:600}
-.jev-appearance-options{display:inline-flex;padding:.2rem;border-radius:.8rem;
-    background:color-mix(in srgb,currentColor 7%,transparent)}
-.jev-appearance button{font:inherit;font-size:.8rem;color:inherit;border:0;
-    background:transparent;padding:.32rem .64rem;border-radius:.6rem;cursor:pointer;min-height:2rem}
-.jev-appearance button[aria-pressed="true"]{background:light-dark(#fff,#292e38);
-    box-shadow:0 1px 3px #0002;font-weight:650}
-.jev-appearance button:hover:not([aria-pressed="true"]){background:color-mix(in srgb,currentColor 6%,transparent)}
-.jev-appearance button:focus-visible{outline:2px solid light-dark(#2258bf,#8ab2ff);outline-offset:1px}
+.jev-appearance-toggle{
+    display:grid;grid-template-columns:1.62rem minmax(3.25rem,auto) 1.62rem;align-items:center;
+    column-gap:.38rem;font:inherit;font-size:.81rem;font-weight:650;color:inherit;
+    padding:.2rem .32rem;border:1px solid var(--jev-edge);border-radius:.72rem;cursor:pointer;
+    background:var(--jev-panel);
+}
+.jev-appearance-toggle::after{content:""}
+.jev-appearance-toggle .jev-icon{width:1.62rem;height:1.62rem}
+.jev-appearance-toggle:hover{background:var(--jev-soft)}
+.jev-appearance-toggle:focus-visible{outline:2px solid var(--jev-accent);outline-offset:1px}
 .jev-appearance [role="status"]:empty{display:none}
 .jev-appearance [role="status"]{flex-basis:100%;text-align:right;font-size:.8rem}
 .jev-setting-appearance [data-testid="stMainMenuList"]{visibility:hidden}
@@ -102,11 +106,11 @@ def show_topbar(page: str):
   <span class="jev-topbar-page">__JEV_PAGE__</span>
   <div class="jev-appearance">
     <span class="jev-appearance-label" aria-hidden="true">外观</span>
-    <div class="jev-appearance-options" role="group" aria-label="界面外观">
-      <button type="button" data-mode="System" aria-pressed="true">跟随系统</button>
-      <button type="button" data-mode="Light" aria-pressed="false">浅色</button>
-      <button type="button" data-mode="Dark" aria-pressed="false">深色</button>
-    </div>
+    <button type="button" class="jev-appearance-toggle" data-mode="System"
+            aria-label="外观，当前跟随系统，点击切换到深色">
+      <span class="jev-icon" aria-hidden="true">◐</span>
+      <span class="jev-appearance-mode">跟随系统</span>
+    </button>
     <span role="status"></span>
   </div>
 </nav>
@@ -128,9 +132,15 @@ def show_topbar(page: str):
   }
   if (root.dataset.ready) return;
   root.dataset.ready = "true";
-  const modes = ["System", "Light", "Dark"];
+  const modes = ["System", "Dark", "Light"];
+  const appearances = {
+    System: {label: "跟随系统", icon: "◐"},
+    Dark: {label: "深色", icon: "☾"},
+    Light: {label: "浅色", icon: "☀︎"},
+  };
   const menuPrefix = "stMainMenuItem-theme-";
   const menuItem = mode => document.querySelector('[data-testid="' + menuPrefix + mode + '"]');
+  const nextMode = mode => modes[(modes.indexOf(mode) + 1) % modes.length];
 
   function savedMode() {
     try {
@@ -143,8 +153,15 @@ def show_topbar(page: str):
   }
 
   function markMode(mode) {
-    document.querySelectorAll(".jev-topbar button[data-mode]").forEach(button => {
-      button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+    const current = appearances[mode];
+    if (!current) return;
+    const description = "外观，当前" + current.label + "，点击切换到" + appearances[nextMode(mode)].label;
+    document.querySelectorAll(".jev-appearance-toggle").forEach(button => {
+      button.dataset.mode = mode;
+      button.querySelector(".jev-appearance-mode").textContent = current.label;
+      button.querySelector(".jev-icon").textContent = current.icon;
+      button.setAttribute("aria-label", description);
+      button.title = description;
     });
   }
 
@@ -158,15 +175,18 @@ def show_topbar(page: str):
   }
 
   root.addEventListener("click", async event => {
-    const button = event.target.closest("button[data-mode]");
-    if (!button || root.dataset.switching || button.getAttribute("aria-pressed") === "true") return;
+    const button = event.target.closest(".jev-appearance-toggle");
+    if (!button || root.dataset.switching) return;
     root.dataset.switching = "true";
+    button.disabled = true;
     const note = root.querySelector('[role="status"]');
     note.textContent = "";
-    const mode = button.dataset.mode;
-    const menu = document.querySelector('[data-testid="stMainMenuButton"]');
+    const mode = nextMode(button.dataset.mode);
     document.documentElement.classList.add("jev-setting-appearance");
     try {
+      // Open the native menu after the external click has finished bubbling.
+      await new Promise(resolve => setTimeout(resolve, 0));
+      const menu = document.querySelector('[data-testid="stMainMenuButton"]');
       if (!menuItem(mode)) menu?.click();
       for (let attempt = 0; attempt < 20 && !menuItem(mode); attempt += 1) {
         await new Promise(resolve => setTimeout(resolve, 30));
@@ -180,10 +200,12 @@ def show_topbar(page: str):
       item.click();
       markMode(mode);
       if (menu?.getAttribute("aria-expanded") === "true") menu.click();
-      requestAnimationFrame(() => button.focus({preventScroll: true}));
+      await new Promise(resolve => requestAnimationFrame(resolve));
     } finally {
       document.documentElement.classList.remove("jev-setting-appearance");
       delete root.dataset.switching;
+      button.disabled = false;
+      button.focus({preventScroll: true});
     }
   });
 })();
