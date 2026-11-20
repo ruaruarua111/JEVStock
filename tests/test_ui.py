@@ -29,6 +29,7 @@ def test_research_evidence_and_manual_account_pages(monkeypatch, snapshot, serve
         app = open_workspace(app_path, "research")
         assert not app.exception
         assert app.title[0].value == "研究工作台"
+        assert any("推理服务已连接" in item.value for item in app.sidebar.markdown)
         next(b for b in app.button if b.label == "运行回购研究").click().run()
         assert not app.exception
         assert app.session_state["result"]["status"] == "completed"
@@ -64,6 +65,21 @@ def test_research_evidence_and_manual_account_pages(monkeypatch, snapshot, serve
         app.button(key="advance-day").click().run()
         assert not app.exception and not app.error
         assert any("成交" in item.value for item in app.success)
+        assert app.get("vega_lite_chart")
+        restored = AppTest.from_file(str(app_path), default_timeout=40)
+        restored.query_params.update(view="account", account=account)
+        restored.run()
+        assert not restored.exception and not restored.error
+        assert any("已成交" in item.value for item in restored.success)
+        start_index = snapshot.calendar.index(date.fromisoformat(before["day"]))
+        assert {
+            metric.label: metric.value
+            for metric in restored.metric
+            if metric.label in {"当前交易日", "下一交易日"}
+        } == {
+            "当前交易日": snapshot.calendar[start_index + 1].isoformat(),
+            "下一交易日": snapshot.calendar[start_index + 2].isoformat(),
+        }
         for page in ["运行记录", "研究工作台", "案例演示"]:
             app.sidebar.radio[0].set_value(page).run()
             assert not app.exception
@@ -129,7 +145,7 @@ def test_diagnostics_compare_current_research_and_clear_stale_scope(monkeypatch,
 
 
 def test_case_demo_keeps_trade_in_the_case_and_restores_progress(monkeypatch, tmp_path):
-    config = Settings(root=tmp_path, profile="live")
+    config = Settings(root=tmp_path, profile="live", fast_url="http://127.0.0.1:1/v1/")
     monkeypatch.setattr(config_module, "settings", lambda: config)
 
     def offline(*_args, **_kwargs):
@@ -156,6 +172,7 @@ def test_case_demo_keeps_trade_in_the_case_and_restores_progress(monkeypatch, tm
 
     app = open_workspace(ROOT / "app.py", "saic")
     assert not app.exception
+    assert any("推理服务未连接" in item.value for item in app.sidebar.markdown)
     assert app.query_params["view"] == "cases"
     assert app.query_params["case"] == "saic"
     assert app.sidebar.radio[0].value == "案例演示"
@@ -173,6 +190,7 @@ def test_case_demo_keeps_trade_in_the_case_and_restores_progress(monkeypatch, tm
         assert not app.exception and not app.error
         assert app.sidebar.radio[0].value == "案例演示"
     assert next(metric for metric in app.metric if metric.label == "可卖股数").value == "0"
+    assert app.get("vega_lite_chart")
     assert not any(button.label == "提交卖出委托" for button in app.button)
     account = app.query_params["demo"]
 

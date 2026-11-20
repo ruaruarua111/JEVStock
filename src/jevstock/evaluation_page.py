@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -14,21 +15,88 @@ from .pruning_evaluation import audit_pruning
 
 EVALUATION_PAGE = "真实公告评测"
 STUDIES = {STUDY_ID: "上汽集团与药明康德", "haier-2025-2026": "海尔智家"}
-PAIR_COLORS = {
-    "正确配对 · 保留": "green",
-    "排除 · 公司不同": "gray",
-    "排除 · 编号不同": "orange",
-    "保留 · 待判断": "blue",
-    "正确配对 · 误筛": "red",
+PAIR_LABELS = {
+    "正确归属，已保留": ("正确", "#24634b", "green"),
+    "公司不同，已排除": ("跨公司", "#555f70", "gray"),
+    "回购轮次不同，已排除": ("不同轮", "#8b4c24", "orange"),
+    "候选保留，待核验": ("待核验", "#2d55a3", "blue"),
+    "正确归属被误删": ("误筛", "#983941", "red"),
 }
 
 
 def describe_pair(pair):
     if pair["retained"]:
-        return "正确配对 · 保留" if pair["truth"] else "保留 · 待判断"
+        return "正确归属，已保留" if pair["truth"] else "候选保留，待核验"
     if pair["truth"]:
-        return "正确配对 · 误筛"
-    return "排除 · 公司不同" if pair["removed_by"] == "company" else "排除 · 编号不同"
+        return "正确归属被误删"
+    return "公司不同，已排除" if pair["removed_by"] == "company" else "回购轮次不同，已排除"
+
+
+def show_matrix(matrix: pd.DataFrame, result: dict, docs: dict, short_title):
+    rows = []
+    for pair in result["pairs"]:
+        plan, update = docs[pair["plan_id"]], docs[pair["update_id"]]
+        status = describe_pair(pair)
+        rows.append(
+            {
+                "方案": short_title(plan),
+                "更新": short_title(update),
+                "标识": PAIR_LABELS[status][0],
+                "结果": status,
+                "方案公告": plan["title"],
+                "更新公告": update["title"],
+                "原文标注": pair["reason"],
+            }
+        )
+    if not rows:
+        st.info("截至该日尚无可对照的方案与更新。")
+        return
+    base = alt.Chart(pd.DataFrame(rows)).encode(
+        x=alt.X(
+            "更新:N",
+            title="更新公告",
+            sort=list(matrix.columns),
+            axis=alt.Axis(labelAngle=-30, labelLimit=120),
+            scale=alt.Scale(paddingInner=0.045, paddingOuter=0.015),
+        ),
+        y=alt.Y(
+            "方案:N",
+            title="回购方案",
+            sort=list(matrix.index),
+            scale=alt.Scale(paddingInner=0.08, paddingOuter=0.04),
+        ),
+        tooltip=[
+            alt.Tooltip("结果:N"),
+            alt.Tooltip("方案公告:N"),
+            alt.Tooltip("更新公告:N"),
+            alt.Tooltip("原文标注:N"),
+        ],
+    )
+    tiles = base.mark_rect(cornerRadius=6).encode(
+        color=alt.Color(
+            "结果:N",
+            scale=alt.Scale(domain=list(PAIR_LABELS), range=[color for _, color, _ in PAIR_LABELS.values()]),
+            legend=None,
+        )
+    )
+    labels = base.mark_text(color="#ffffff", fontSize=13, fontWeight=600).encode(text="标识:N")
+    height = max(246, len(matrix) * 50 + 92)
+    st.altair_chart(
+        tiles + labels,
+        height=height,
+        width="stretch",
+        key="pair-screening-matrix",
+    )
+    legend = "".join(
+        f'<span><span style="background:{color};color:white;padding:.12rem .4rem;border-radius:.4rem">'
+        f"{short}</span> {status}</span>"
+        for status, (short, color, _) in PAIR_LABELS.items()
+    )
+    st.html(
+        '<div aria-label="矩阵图例" style="display:flex;flex-wrap:wrap;gap:.5rem 1rem;font-size:.8rem">'
+        + legend
+        + "</div>"
+    )
 
 
 def show_model_comparison(config, report, labels):
@@ -65,7 +133,7 @@ def show_model_comparison(config, report, labels):
 
 def show_pair_evaluation(config: Settings):
     st.title("真实公告配对评测")
-    st.caption("用人工核对过的配对检验筛选规则。先看候选数量，再看有没有漏掉正确配对。")
+    st.caption("一份进展或结果公告属于哪一轮回购？用原文核对答案，再检查筛选有没有留下正确归属。")
     scope, cutoff = st.columns(2)
     study = scope.selectbox("评测样本", list(STUDIES), format_func=STUDIES.__getitem__)
     try:
@@ -93,7 +161,7 @@ def show_pair_evaluation(config: Settings):
     counts = result["counts"]
     for column, label, key in zip(
         st.columns(4),
-        ("全部候选对", "留下同公司", "再按方案编号筛选", "误筛的正确配对"),
+        ("全部候选", "同公司候选", "编号筛选后", "正确归属被误删"),
         ("initial", "after_company", "after_plan_key", "positive_removed"),
     ):
         column.metric(label, counts[key], border=True)
@@ -103,12 +171,12 @@ def show_pair_evaluation(config: Settings):
         st.success(
             f"排除了 {counts['initial'] - counts['after_plan_key']} 对候选，保留了全部 {counts['labelled_positive']} 对正确配对。"
         )
-    st.subheader("筛选结果矩阵")
-    st.caption("每格是一份方案与一份后续公告的组合。用下方的公告选择框查看原文依据。")
+    st.subheader("方案与更新公告的筛选结果")
+    st.caption("每行是一份回购方案，每列是一份更新公告。悬停看一格的依据，下方可选公告查原文。")
     docs = {doc["id"]: doc for doc in result["documents"]}
 
     def short_title(doc):
-        day = doc["published_at"][2:] if doc["role"] == "plan" else doc["published_at"][5:]
+        day = doc["published_at"][2:]
         return f"{companies[doc['symbol']][:2]} {day}"
 
     plans = [doc for doc in docs.values() if doc["role"] == "plan"]
@@ -118,15 +186,10 @@ def show_pair_evaluation(config: Settings):
         {short_title(update): [cells[(plan["id"], update["id"])] for plan in plans] for update in updates},
         index=pd.Index([short_title(plan) for plan in plans], name="方案"),
     )
-    st.dataframe(
-        matrix,
-        width="stretch",
-        height=(len(plans) + 1) * 35 + 2,
-        column_config={
-            "_index": st.column_config.Column(width=140),
-            **{column: st.column_config.Column(width=123) for column in matrix},
-        },
-    )
+    show_matrix(matrix, result, docs, short_title)
+    if not matrix.empty:
+        with st.expander("表格明细"):
+            st.dataframe(matrix, width="stretch")
     if updates:
         st.subheader("同一份公告，对照不同轮次")
         options = [doc["id"] for doc in updates]
@@ -157,16 +220,16 @@ def show_pair_evaluation(config: Settings):
                 plan = docs[pair["plan_id"]]
                 with columns[index % len(columns)], st.container(border=True):
                     note = describe_pair(pair)
-                    st.badge(note, color=PAIR_COLORS[note])
+                    st.badge(note, color=PAIR_LABELS[note][2])
                     st.write(plan["title"])
                     st.caption(plan["key_evidence"] or "方案编号未核对")
                     st.link_button("打开方案 PDF", plan["source_url"])
 
+    st.link_button(
+        "看同一轮回购的状态变化",
+        "?view=cases&case=haier" if study == "haier-2025-2026" else "?view=cases&case=wuxi-third",
+    )
     with st.expander("筛选查询与报告下载"):
-        st.link_button(
-            "查看对应的公告案例",
-            "?view=cases&case=haier" if study == "haier-2025-2026" else "?view=cases&case=wuxi-third",
-        )
         st.caption(f"JEVDB 查询 {result['sql_elapsed_ms']:.3f} ms · 快照 {snapshot.digest[:12]}")
         st.latex(r"M=A\odot C\odot K,\qquad \mathrm{miss}=\sum_{i,j}Y_{ij}(1-M_{ij})")
         st.caption("A 是候选矩阵，C 和 K 分别是公司和方案编号的保留条件，Y 是按原文核对的标注。")

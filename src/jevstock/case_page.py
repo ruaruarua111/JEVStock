@@ -9,12 +9,14 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.parse import urlencode
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
 from .cases import CASES, Case, TradeSetup, case_signal
 from .config import Settings
-from .data import Snapshot, load_snapshot
+from .data import SHANGHAI, Snapshot, load_snapshot
+from .paper_view import show_account_chart, show_order_table, trading_day_axis
 from .replay_page import show_repurchase_replay
 from .research import compile_task, latest_workspace_report
 from .strategies import compare_rules, completion_signal
@@ -22,33 +24,6 @@ from .trading import Ledger, TradingError
 
 CASE_PAGE = "案例演示"
 STEPS = {"replay": "公告回放", "trade": "模拟买卖", "rules": "策略对照"}
-ORDER_STATUS = {"open": "待成交", "filled": "已成交", "cancelled": "已撤销", "expired": "已失效"}
-
-
-def _show_order_table(orders):
-    rows = [
-        {
-            "方向": "买入" if order["side"] == "buy" else "卖出",
-            "数量（股）": order["qty"],
-            "委托日": order["submitted_on"],
-            "限价（元）": order["limit_price"] / 100,
-            "订单状态": ORDER_STATUS[order["state"]],
-            "成交日": order["filled_on"],
-            "成交价（元）": order["fill_price"] / 100 if order["fill_price"] else None,
-            "费用（元）": sum(json.loads(order["fee_json"]).values()) / 100 if order["fee_json"] else None,
-            "说明": order["reason"],
-        }
-        for order in orders
-    ]
-    st.dataframe(
-        rows,
-        hide_index=True,
-        width="stretch",
-        column_config={
-            key: st.column_config.NumberColumn(format="%.2f")
-            for key in ("限价（元）", "成交价（元）", "费用（元）")
-        },
-    )
 
 
 def show_cases(config: Settings, *, default_case: str = "saic", default_step: str = "replay"):
@@ -229,15 +204,24 @@ def show_case_trading(case: Case, trade: TradeSetup, snapshot: Snapshot, signal:
         next_day = next((value for value in snapshot.calendar if value > day), None)
         orders = sorted(state["orders"], key=lambda order: order["submitted_on"])
         position = next((item for item in state["positions"] if item["symbol"] == case.symbol), {})
-        trading_day, holding, available = st.columns(3)
+        trading_day, next_session, holding, available = st.columns(4)
         trading_day.metric("账户交易日", day.isoformat(), border=True)
+        completed = any(order["state"] == "filled" and order["side"] == "sell" for order in orders)
+        next_session.metric(
+            "下一交易日",
+            "练习已结算" if completed else next_day.isoformat() if next_day else "已到末日",
+            border=True,
+        )
         holding.metric("持有股数", position.get("qty", 0), border=True)
         available.metric("可卖股数", position.get("available", 0), border=True)
         with st.container(border=True, key="case-stage"):
             _show_trade_action(ledger, case, signal, state, next_day, orders, position)
+        with st.container(border=True, key="paper-chart"):
+            st.subheader("账户曲线")
+            show_account_chart(state, key=f"case-paper-{account}")
         if orders:
             st.subheader("委托与成交")
-            _show_order_table(orders)
+            show_order_table(orders)
             with st.expander("账户明细与导出"):
                 st.write(
                     f"可用现金 ¥{state['available_cash'] / 100:,.2f}　·　冻结现金 ¥{state['frozen_cash'] / 100:,.2f}"
@@ -396,8 +380,9 @@ def show_case_rules(
 def _show_rule_results(result: dict, snapshot_id: str):
     rows = result["rows"]
     run_id = result["signal"]["research"]["run_id"]
+    saved_at = datetime.fromisoformat(result["run_at"]).astimezone(SHANGHAI)
     st.caption(
-        f"行情区间 {result['window'][0]} 至 {result['window'][-1]} · 保存于 {result['run_at'][:16].replace('T', ' ')} UTC"
+        f"行情区间 {result['window'][0]} 至 {result['window'][-1]} · 保存于 {saved_at:%Y-%m-%d %H:%M}（上海时间）"
     )
     st.dataframe(
         [
@@ -425,19 +410,68 @@ def _show_rule_results(result: dict, snapshot_id: str):
     st.caption("买入持有覆盖整个窗口，持有现金不交易。这里比较同一历史案例下的规则结果。")
     chart = pd.DataFrame(
         {
-            "交易日": pd.Timestamp(point["day"]),
+            "日期": point["day"],
             "相对初始资金（元）": (point["total"] - row["initial_cash_fen"]) / 100,
             "规则": row["name"],
         }
         for row in rows
         for point in row["equity_history"]
     )
-    st.line_chart(chart, x="交易日", y="相对初始资金（元）", color="规则")
+    comparison, curves = st.tabs(["扣费后盈亏对照", "逐日权益走势"])
+    with comparison:
+        totals = pd.DataFrame(
+            {
+                "规则": row["name"],
+                "扣费后盈亏": row["pnl_fen"] / 100,
+                "结果": "盈利" if row["pnl_fen"] > 0 else "亏损" if row["pnl_fen"] < 0 else "持平",
+            }
+            for row in rows
+        )
+        bars = (
+            alt.Chart(totals)
+            .mark_bar(cornerRadiusEnd=5)
+            .encode(
+                x=alt.X("扣费后盈亏:Q", title="扣费后盈亏（元）", axis=alt.Axis(tickCount=8)),
+                y=alt.Y(
+                    "规则:N",
+                    sort=totals["规则"].tolist(),
+                    title=None,
+                    axis=alt.Axis(labelOverlap=False, labelFontSize=12, labelLimit=185),
+                ),
+                color=alt.Color(
+                    "结果:N",
+                    scale=alt.Scale(domain=["盈利", "亏损", "持平"], range=["#238264", "#b0574a", "#758097"]),
+                    legend=alt.Legend(title=None, orient="bottom"),
+                ),
+                tooltip=[
+                    alt.Tooltip("规则:N"),
+                    alt.Tooltip("扣费后盈亏:Q", title="净盈亏（元）", format=".2f"),
+                ],
+            )
+        )
+        zero = alt.Chart(pd.DataFrame({"零": [0]})).mark_rule(opacity=0.55).encode(x="零:Q")
+        st.altair_chart(bars + zero, height=250, width="stretch", key=f"rule-bars-{run_id}")
+    with curves:
+        lines = (
+            alt.Chart(chart)
+            .mark_line(point=True)
+            .encode(
+                x=trading_day_axis(sorted(chart["日期"].unique().tolist())),
+                y=alt.Y("相对初始资金（元）:Q"),
+                color=alt.Color("规则:N", legend=alt.Legend(orient="bottom")),
+                tooltip=[
+                    alt.Tooltip("日期:N", title="交易日"),
+                    alt.Tooltip("规则:N"),
+                    alt.Tooltip("相对初始资金（元）:Q", format=".2f"),
+                ],
+            )
+        )
+        st.altair_chart(lines, height=285, width="stretch", key=f"rule-curves-{run_id}")
     with st.expander("逐笔成交与完整结果"):
         by_name = {row["name"]: row for row in rows}
         selected = st.selectbox("查看哪条规则", list(by_name), key=f"rule-detail-{run_id}")
         if by_name[selected]["orders"]:
-            _show_order_table(by_name[selected]["orders"])
+            show_order_table(by_name[selected]["orders"])
         else:
             st.write("持有现金基准没有委托。")
         st.download_button(

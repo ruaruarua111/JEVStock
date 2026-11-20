@@ -1,22 +1,21 @@
 """Local Streamlit UI: user task -> visible tool trace -> evidence -> manual paper orders."""
 
 import json
-import uuid
 from datetime import date
-from hashlib import sha256
 
-import httpx
 import pandas as pd
 import streamlit as st
 
-from jevstock.case_page import CASE_PAGE, ORDER_STATUS, show_cases
+from jevstock.account_page import show_independent_account
+from jevstock.case_page import CASE_PAGE, show_cases
 from jevstock.catalog import default_research_day, snapshot_catalog, visible_prices
 from jevstock.config import settings
 from jevstock.data import Snapshot, demo_snapshot, write_snapshot
 from jevstock.evaluation_page import EVALUATION_PAGE, show_pair_evaluation
 from jevstock.experiments import benchmark, latest_benchmark
 from jevstock.research import ResearchEngine, compile_task, history, latest_workspace_report
-from jevstock.trading import Ledger, TradingError
+from jevstock.trading import Ledger
+from jevstock.workspace import show_service, show_topbar
 
 BENCHMARK_METHODS = {
     "slow": "只用复核",
@@ -27,13 +26,13 @@ BENCHMARK_METHODS = {
 st.set_page_config(page_title="JEVStock · 回购研究台", page_icon="◈", layout="wide")
 st.markdown(
     """<style>
-.block-container{padding-top:3.5rem;max-width:1280px}
+.block-container{padding-top:2.9rem;max-width:1320px}
 [data-testid="stMain"] h1{letter-spacing:-.035em}
 [data-testid="stApp"] button[kind="primary"]:not(:disabled){
     color:light-dark(#ffffff,#101115);
 }
 .st-key-workspace [role="radiogroup"] label{
-    min-height:2.5rem;padding:.4rem .6rem;border-radius:.75rem;
+    min-height:2.5rem;padding:.4rem .6rem;border-radius:.75rem;width:100%;
 }
 .st-key-workspace [role="radiogroup"] label:hover{
     background:color-mix(in srgb,currentColor 5%,transparent);
@@ -41,7 +40,8 @@ st.markdown(
 .st-key-workspace [role="radiogroup"] label:has(input:checked){
     background:color-mix(in srgb,currentColor 9%,transparent);
 }
-.st-key-case-controls,.st-key-case-stage,.st-key-replay-overview,.st-key-manual-account{
+.st-key-case-controls,.st-key-case-stage,.st-key-replay-overview,.st-key-manual-account,
+.st-key-service-status,.st-key-account-clock,.st-key-paper-chart{
     background:color-mix(in srgb,currentColor 4%,transparent);
     border-radius:1rem;
 }
@@ -59,6 +59,13 @@ views = {
     "JEVDB 诊断": "diagnostics",
 }
 workspaces = [CASE_PAGE, "研究工作台", "模拟账户", EVALUATION_PAGE, "运行记录"]
+workspace_help = {
+    CASE_PAGE: "按历史日期看公告，做示例买卖和策略对照。",
+    "研究工作台": "自己选公司和日期，查公告关系与模型依据。",
+    "模拟账户": "自填限价委托，逐日查看成交、持仓与权益。",
+    EVALUATION_PAGE: "用人工核对的公告配对检查筛选规则。",
+    "运行记录": "恢复保存的研究报告与公告证据。",
+}
 requested_view = st.query_params.get("view")
 legacy_cases = {
     "saic": ("saic", "replay"),
@@ -82,8 +89,15 @@ if "workspace" not in st.session_state:
     open_page(target)
 with st.sidebar:
     st.markdown("### JEVStock")
-    st.radio("工作区", workspaces, key="workspace", on_change=switch_workspace)
+    workspace = st.radio("工作区", workspaces, key="workspace", on_change=switch_workspace)
+    st.caption(workspace_help[workspace])
+    if workspace == "研究工作台":
+        evidence_nav, diagnostics_nav = st.columns(2)
+        evidence_nav.button("公告证据", on_click=open_page, args=("公告证据",), width="stretch")
+        diagnostics_nav.button("配对对照", on_click=open_page, args=("JEVDB 诊断",), width="stretch")
+    inference_ready = show_service(config)
 page = st.session_state["page"]
+show_topbar(page)
 
 if page == CASE_PAGE:
     default_case, default_step = legacy_cases.get(requested_view, ("saic", "replay"))
@@ -102,9 +116,7 @@ dataset_index = dataset_ids.index(requested_dataset) if requested_dataset in dat
 if config.profile == "fixture" and not requested_dataset:
     dataset_index = next((i for i, (_, s) in enumerate(datasets) if s.kind == "synthetic"), 0)
 
-inference_ready = False
 with st.sidebar:
-    st.divider()
     st.markdown("**数据范围**")
     selected = (
         st.selectbox(
@@ -123,28 +135,10 @@ with st.sidebar:
     st.query_params["dataset"] = snapshot.id
     for error in dataset_errors:
         st.warning("未载入无效快照：" + error)
-    with st.expander("数据来源与模型服务"):
+    with st.expander("数据来源"):
         st.caption(f"{snapshot.id} · SHA256 {snapshot.digest[:12]}")
         st.caption(snapshot.description)
-        if page in {"研究工作台", "公告证据", "JEVDB 诊断"}:
-            st.caption("本地 Laya 初判、Codex 复核" if config.profile == "live" else "合成测试判定器")
-            try:
-                health = httpx.get(
-                    config.fast_url.removesuffix("v1/") + "health", timeout=2, trust_env=False
-                ).json()
-                inference_ready = health["profile"] == config.profile
-                st.badge(
-                    "推理服务已连接" if inference_ready else "服务模式不同",
-                    color="green" if inference_ready else "orange",
-                )
-                if inference_ready and health.get("slow_model"):
-                    st.caption(f"Codex 复核 · {health['slow_model']}")
-            except (httpx.HTTPError, ValueError, KeyError):
-                st.badge("推理服务未连接", color="orange")
-            if not inference_ready:
-                st.button("重新检查服务")
-        else:
-            st.write(snapshot.source_note)
+        st.write(snapshot.source_note)
 
 ledger = Ledger(config.runtime / "ledger.sqlite", snapshot)
 accounts = ledger.accounts()
@@ -214,10 +208,6 @@ if current_result is None:
         st.session_state["result_origin"] = "saved"
 
 
-def money(value):
-    return f"¥{value / 100:,.2f}"
-
-
 def header(title, subtitle):
     st.title(title)
     st.caption(subtitle)
@@ -238,11 +228,6 @@ def open_report(report, page):
     st.session_state["result_origin"] = "saved"
     st.query_params["run"] = report["id"]
     open_page(page)
-
-
-def prepare_order():
-    st.session_state["order_nonce"] = uuid.uuid4().hex
-    st.session_state.pop("last_order", None)
 
 
 def show_result(result):
@@ -628,229 +613,7 @@ elif page == "模拟账户":
             "as_of": current_result["task"]["as_of"],
             "snapshot_sha256": snapshot.digest,
         }
-    default_start = min(2, len(snapshot.calendar) - 1)
-    if context:
-        evidence_date = date.fromisoformat(context["as_of"])
-        if evidence_date in snapshot.calendar:
-            default_start = snapshot.calendar.index(evidence_date)
-    with st.expander("创建独立模拟账户", expanded=not bool(state)), st.form("new_account"):
-        name = st.text_input("账户名称", "回购研究练习")
-        start = st.selectbox("开始日期", snapshot.calendar, index=default_start)
-        if st.form_submit_button("创建账户 · 初始 100,000 元", type="primary"):
-            try:
-                st.session_state["next_account"] = ledger.create_account(name, start)
-                st.rerun()
-            except TradingError as exc:
-                st.error(str(exc))
-    if state:
-        day = date.fromisoformat(state["day"])
-        next_day = next((trade_day for trade_day in snapshot.calendar if trade_day > day), None)
-        open_orders = [order for order in state["orders"] if order["state"] == "open"]
-        future_context = bool(context and context["as_of"] > state["day"])
-        with st.container(border=True):
-            clock, action = st.columns(2)
-            clock.metric("当前交易日", day.isoformat())
-            with action:
-                st.caption(f"{len(open_orders)} 笔委托等待撮合" if open_orders else "当前没有待成交委托")
-                if st.button(
-                    f"推进到 {next_day}" if next_day else "已到行情最后一天",
-                    key="advance-day",
-                    type="primary" if open_orders else "secondary",
-                    disabled=next_day is None,
-                ):
-                    try:
-                        receipt = ledger.advance(account_id, f"ui-advance-{state['day']}")
-                        st.session_state["advance_receipt"] = (account_id, receipt)
-                        st.rerun()
-                    except TradingError as exc:
-                        st.error(str(exc))
-        receipt_account, receipt = st.session_state.get("advance_receipt", (None, {}))
-        if receipt_account == account_id and receipt["date"] == state["day"] and receipt["orders"]:
-            orders_by_id = {order["id"]: order for order in state["orders"]}
-            for fill in receipt["orders"]:
-                order = orders_by_id[fill["id"]]
-                side_label = "买入" if order["side"] == "buy" else "卖出"
-                if fill["state"] == "filled":
-                    st.success(
-                        f"{day} · {side_label} {order['qty']} 股成交 · 每股 {money(fill['price_fen'])}"
-                        f" · 费用 {money(sum(fill['fees_fen'].values()))}"
-                    )
-                else:
-                    st.warning(f"{day} · {side_label} {order['qty']} 股未成交 · {fill['reason']}")
-        cols = st.columns(4)
-        for column, label, value in zip(
-            cols,
-            ["账户净值", "可用现金", "冻结现金", "已实现盈亏"],
-            [
-                money(state["equity"]),
-                money(state["available_cash"]),
-                money(state["frozen_cash"]),
-                money(state["realized"]),
-            ],
-        ):
-            column.metric(label, value, border=True)
-        left, right = st.columns([1, 1.2])
-        with left, st.container(border=True):
-            st.subheader("提交委托")
-            nonce = st.session_state.setdefault("order_nonce", uuid.uuid4().hex)
-            if context:
-                st.caption(f"关联研究截止日 {context['as_of']}")
-            if future_context:
-                st.warning(f"账户尚未到 {context['as_of']}，请先推进日期或创建该日的账户。")
-            elif next_day is None:
-                st.caption("行情已回放完毕，可以查看成交与账户结果。")
-            with st.form("order"):
-                companies = {company.symbol: company.name for company in snapshot.companies}
-                codes = list(companies)
-                selected = st.session_state.get("order_symbol", codes[0])
-                symbol_key = f"order-symbol-{account_id}"
-                side_key = f"order-side-{account_id}"
-                qty_key = f"order-quantity-{account_id}"
-                limit_key = f"order-limit-{account_id}"
-                st.session_state.setdefault(symbol_key, selected if selected in companies else codes[0])
-                st.session_state.setdefault(side_key, "buy")
-                st.session_state.setdefault(qty_key, 100)
-                reference = snapshot.bar(st.session_state[symbol_key], day)
-                st.session_state.setdefault(
-                    limit_key, reference.close if reference and snapshot.kind == "source" else "11.00"
-                )
-                symbol = st.selectbox(
-                    "证券",
-                    codes,
-                    index=None,
-                    format_func=lambda code: f"{companies[code]} · {code}",
-                    key=symbol_key,
-                )
-                side = st.radio(
-                    "方向",
-                    ["buy", "sell"],
-                    format_func=lambda x: "买入" if x == "buy" else "卖出",
-                    horizontal=True,
-                    index=None,
-                    key=side_key,
-                )
-                qty = st.number_input(
-                    "数量（股）", min_value=1, max_value=10000000, value=None, step=100, key=qty_key
-                )
-                limit = st.text_input("限价（元）", value=None, key=limit_key, help="买入上限或卖出下限。")
-                submit = st.form_submit_button(
-                    "提交模拟委托",
-                    type="secondary" if open_orders else "primary",
-                    disabled=future_context or next_day is None,
-                )
-            if submit:
-                try:
-                    if symbol is None or side is None or qty is None or not limit:
-                        raise TradingError("请填齐证券、方向、数量和限价。")
-                    signature = json.dumps(
-                        [account_id, state["day"], symbol, side, int(qty), limit, context, nonce],
-                        sort_keys=True,
-                    )
-                    request_key = "ui-" + sha256(signature.encode()).hexdigest()
-                    order = ledger.submit(
-                        account_id, symbol, side, int(qty), limit, request_key, research=context
-                    )
-                    st.session_state["last_order"] = order["id"]
-                    st.rerun()
-                except TradingError as exc:
-                    st.error(str(exc))
-            if st.session_state.get("last_order"):
-                last = next((o for o in state["orders"] if o["id"] == st.session_state["last_order"]), None)
-                if last:
-                    label = ORDER_STATUS[last["state"]]
-                    st.caption(f"最近提交的委托 · {label}")
-            if state["orders"] and next_day is not None:
-                with st.expander("更多委托操作"):
-                    st.button("准备另一笔相同委托", on_click=prepare_order)
-        with right, st.container(border=True):
-            st.subheader("持仓与可卖数量")
-            if state["positions"]:
-                st.dataframe(
-                    pd.DataFrame(
-                        [
-                            {
-                                "证券": p["symbol"],
-                                "持仓": p["qty"],
-                                "可卖": p["available"],
-                                "冻结股数": p["frozen_qty"],
-                                "成本（元）": p["cost"] / 100,
-                                "市值（元）": p["market_value"] / 100,
-                                "浮动盈亏（元）": p["unrealized"] / 100,
-                            }
-                            for p in state["positions"]
-                        ]
-                    )
-                )
-            else:
-                st.info("暂无持仓。委托成交后会在这里显示。")
-            if any(
-                pos["qty"] > 0 and pos["available"] == 0 and pos["frozen_qty"] == 0
-                for pos in state["positions"]
-            ):
-                st.caption("当日买入的股票到下一交易日才可卖出（T+1）。")
-        st.subheader("订单与成交")
-        counts = {
-            key: sum(o["state"] == key for o in state["orders"])
-            for key in ("open", "filled", "cancelled", "expired")
-        }
-        st.caption(
-            f"订单记录：{len(state['orders'])} · 待成交 {counts['open']} · 已成交 {counts['filled']} · 已撤销 {counts['cancelled']} · 已失效 {counts['expired']}"
-        )
-        if state["orders"]:
-            st.dataframe(
-                pd.DataFrame(
-                    [
-                        {
-                            "订单": o["id"][:12],
-                            "证券": o["symbol"],
-                            "方向": "买入" if o["side"] == "buy" else "卖出",
-                            "数量": o["qty"],
-                            "限价（元）": o["limit_price"] / 100,
-                            "状态": ORDER_STATUS[o["state"]],
-                            "成交日期": o["filled_on"] or "—",
-                            "成交价（元）": o["fill_price"] / 100 if o["fill_price"] else None,
-                            "手续费（元）": sum(json.loads(o["fee_json"]).values()) / 100
-                            if o["fee_json"]
-                            else None,
-                            "关联研究": json.loads(o["research_json"])["run_id"][:8]
-                            if o["research_json"]
-                            else "手工委托",
-                            "说明": o["reason"],
-                        }
-                        for o in state["orders"]
-                    ]
-                ),
-                hide_index=True,
-            )
-            st.caption("页面金额单位为元；导出的完整账本使用整数分，并逐项记录费用与研究出处。")
-            open_orders = [o for o in state["orders"] if o["state"] == "open"]
-            if open_orders:
-                cancel_id = st.selectbox("待撤销订单", [o["id"] for o in open_orders])
-                if st.button("撤销所选委托"):
-                    try:
-                        ledger.cancel(account_id, cancel_id)
-                        st.rerun()
-                    except TradingError as exc:
-                        st.error(str(exc))
-        with st.expander("净值曲线、费用规则与账本导出"):
-            curve = pd.DataFrame(state["equity_history"])
-            curve["净值"] = curve["total"] / state["initial_cash"]
-            st.line_chart(curve.set_index("day")[["净值"]])
-            st.caption(f"历史最大回撤 {state['max_drawdown']:.2%}")
-            st.write(
-                "沪市普通主板、100 股买入、T+1；不支持 ST、新股涨跌幅例外、除权除息等公司行动。开盘不满足限价即失效，涨停不开买、跌停不开卖。"
-            )
-            st.write(
-                "佣金双边万三、最低 5 元；卖出印花税万五；过户费双边十万分之一；滑点 5 bp。佣金是模拟假设。所有费用按分四舍五入。"
-            )
-            st.json(json.loads(state["rules"]))
-            st.dataframe(pd.DataFrame(state["cash_events"]))
-            st.download_button(
-                "导出账户与完整账本",
-                json.dumps(state, ensure_ascii=False, indent=2),
-                f"account-{account_id[:8]}.json",
-                "application/json",
-            )
+    show_independent_account(ledger, state, context)
 
 elif page == "运行记录":
     header("运行记录", "选择一份已经保存的研究报告，查看当时的结果。")

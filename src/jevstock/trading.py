@@ -421,7 +421,13 @@ class Ledger:
 
     def state(self, account: str) -> dict:
         with self.connection() as conn:
+            conn.execute("BEGIN")
             a = dict(self._account(conn, account))
+            last_advance = conn.execute(
+                "SELECT result FROM actions WHERE account=? AND kind='advance' ORDER BY rowid DESC LIMIT 1",
+                [account],
+            ).fetchone()
+            a["last_advance"] = json.loads(last_advance["result"]) if last_advance else None
             a["orders"] = [
                 dict(r)
                 for r in conn.execute("SELECT * FROM orders WHERE account=? ORDER BY rowid DESC", [account])

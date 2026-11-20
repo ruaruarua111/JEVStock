@@ -81,6 +81,7 @@ def test_evaluation_page_switches_dates_from_the_same_source(prepared_evaluation
     assert not app.exception and not app.error
     assert app.title[0].value == "真实公告配对评测"
     assert [m.value for m in app.metric] == ["18", "10", "6", "0"]
+    assert app.get("vega_lite_chart")
     assert app.dataframe[0].value.shape == (3, 6)
     assert app.dataframe[1].value["漏配"].tolist() == [1]
     next(box for box in app.selectbox if box.label.startswith("截至日")).set_value(date(2024, 9, 27)).run()
