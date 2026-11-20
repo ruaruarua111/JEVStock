@@ -53,7 +53,7 @@ bash scripts/start.sh live
 
 先停止已启动的 `fixture`，再启动 `live`。慢系统需要官方 Codex CLI 和有效登录：将 CLI 加入 `PATH`，或设置 `JEVSTOCK_CODEX_BIN`。项目配置 [jevstock.toml](jevstock.toml) 默认使用 `gpt-6.1-sol` / `max`，请按账户实际支持的模型调整；仅影响项目子进程，不修改全局设置。真实调用消耗已登录账户额度。
 
-首次安装会下载 CPU PyTorch、Laya 和约 647 MB 的固定版本权重。模型冷加载可能需数分钟；网页打开后，等侧栏显示“推理服务已连接”和“本地 Laya + Codex”再运行研究。模型文件保存在 `models/`，日志在 `runtime/`。安装需要网络，已下载文件会校验后复用。
+首次安装会下载 CPU PyTorch、Laya 和约 647 MB 的固定版本权重。模型冷加载可能需数分钟。网页打开后，等侧栏显示 **推理服务已连接**，展开 **推理服务详情** 确认显示 **Laya + Codex**，再运行研究。模型文件保存在 `models/`，日志在 `runtime/`。安装需要网络，已下载文件会校验后复用。完整的数据准备、文件路径与复验流程见[使用指南](docs/usage-guide.md#开始运行)。
 
 Windows PowerShell 也可从项目根目录直接运行：
 

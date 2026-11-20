@@ -15,7 +15,9 @@
 
 ## 浏览器验收
 
-先按 README 启动 `live` 并导入真实数据，再安装 Playwright 浏览器：
+当前界面按[使用指南](usage-guide.md)验收。先准备对应资料，分别在 `fixture` 和 `live` 下核对研究入口、报告恢复、案例切换、账户和公告评测。
+
+下列浏览器脚本用于复验 2026-11-09 的演示档案，页面选择器对应首版界面（`81a0caa`）。在首版环境中按 README 启动 `live`、导入真实数据，再安装 Playwright 浏览器。
 
 ```bash
 .venv/bin/python -m pip install playwright==1.64.1
@@ -31,13 +33,15 @@ PLAYWRIGHT_BROWSERS_PATH="$PWD/.cache/ms-playwright" .venv/bin/python scripts/ve
 ## 命令行研究、策略和模型对比
 
 ```bash
-JEVSTOCK_PROFILE=live .venv/bin/python -m jevstock.cli research
-.venv/bin/python scripts/backtest_real_demo.py --research runtime/real-demo/browser-final/research.json
+JEVSTOCK_PROFILE=live .venv/bin/python -m jevstock.cli research \
+  --snapshot data/local/saic-repurchase-2024.json --symbols 600104 --as-of 2024-06-14
+# 将 run-id 替换为上一步输出的运行编号
+.venv/bin/python scripts/backtest_real_demo.py --research runtime/runs/run-id.json
 .venv/bin/python scripts/acceptance_models.py --repeats 2
 .venv/bin/python scripts/component_inventory.py
 ```
 
-CLI 参数见 `python -m jevstock.cli --help`；上述命令均使用项目虚拟环境。模型对比使用 [24 个配对的合成标注集](../data/evaluation/repurchase-labels.json)，对相同语义连接比较仅慢、仅快、全量慢核验以及剪枝后的级联，记录质量、耗时和调用数量。标签由实现者按正文编写，不是独立专家评测，不可据此校准真实公告阈值。
+命令行研究会输出运行编号，也可以把对应的 `runtime/runs/` 报告路径传给 `backtest_real_demo.py --research`。CLI 参数见 `python -m jevstock.cli --help`。模型对比使用 [24 个配对的合成标注集](../data/evaluation/repurchase-labels.json)，对相同语义连接比较仅慢、仅快、全量慢核验以及剪枝后的级联，记录质量、耗时和调用数量。标签由实现者按正文编写，不是独立专家评测，不可据此校准真实公告阈值。
 
 每次新研究建立新 DuckDB 连接，没有应用层推理缓存；JEVDB 在单次查询内复用重复输入。保存报告和网页恢复只是读取历史记录。
 

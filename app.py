@@ -175,12 +175,14 @@ source_label = {
 
 
 with source_area:
+    source_widget_key = localized_key("source-selection")
+    if st.session_state.get(source_widget_key) not in sources:
+        st.session_state[source_widget_key] = initial_source
     source_key = st.selectbox(
         tr("行情资料", "Market data") if page == "模拟账户" else tr("研究资料", "Research data"),
         source_keys,
-        index=source_keys.index(initial_source),
         format_func=source_label,
-        key=localized_key("source-selection"),
+        key=source_widget_key,
     )
     snapshot = sources[source_key]
     st.caption(
@@ -205,7 +207,7 @@ account_labels = {key: f"{account['name']} · {key[:6]}" for key, account in acc
 saved_account = st.query_params.get("account")
 account_id = None
 if page == "模拟账户":
-    st.title(page_labels[page])
+    st.title(page_labels[page], anchor="paper-accounts")
     st.caption(
         tr(
             "填写限价委托，逐日查看成交、持仓和权益。",
@@ -220,21 +222,26 @@ if page == "模拟账户":
                 f"Market window {snapshot.calendar[0]} to {snapshot.calendar[-1]} · {len(snapshot.calendar)} sessions",
             )
         )
-        if account_ids:
-            new_account = st.session_state.pop("next_account", None)
-            chosen = new_account or saved_account or st.session_state.get("selected_account")
-            if chosen not in account_ids:
-                chosen = account_ids[-1]
-            key = f"manual-account-{snapshot.digest}"
-            if new_account or key not in st.session_state:
-                st.session_state[key] = chosen
-            account_id = st.selectbox(
-                tr("当前账户", "Current account"),
-                account_ids,
-                format_func=account_labels.__getitem__,
-                key=key,
-            )
-        st.session_state["selected_account"] = account_id
+    with st.bottom.container(horizontal=True, gap="small", vertical_alignment="center", key="account-dock"):
+        with st.container(key="account-dock-picker"):
+            if account_ids:
+                new_account = st.session_state.pop("next_account", None)
+                chosen = new_account or saved_account or st.session_state.get("selected_account")
+                if chosen not in account_ids:
+                    chosen = account_ids[-1]
+                key = f"manual-account-{snapshot.digest}"
+                if new_account or key not in st.session_state:
+                    st.session_state[key] = chosen
+                account_id = st.selectbox(
+                    tr("当前账户", "Current account"),
+                    account_ids,
+                    format_func=account_labels.__getitem__,
+                    key=key,
+                )
+            else:
+                st.caption(tr("当前行情尚无账户", "No account for this dataset"))
+        dock_status = st.container(key="account-dock-status")
+    st.session_state["selected_account"] = account_id
 elif page in research_pages and accounts:
     with (
         source_area,
@@ -664,10 +671,27 @@ if page == "研究工作台":
                 disabled=bool(service_blocker) or not symbols,
                 key="run-research",
             )
-            if service_blocker:
-                st.caption(service_blocker)
-            elif not symbols:
+            if not service_blocker and not symbols:
                 st.caption(tr("至少选择一家公司。", "Select at least one company."))
+        if service_blocker:
+            st.info(service_blocker)
+            if snapshot.kind == "source" and config.profile == "fixture":
+                if sample_key:
+                    st.button(
+                        tr("切换到合成样本试跑", "Try the synthetic sample"),
+                        key="research-try-fixture",
+                        on_click=switch_source,
+                        args=(sample_key,),
+                    )
+                with st.expander(tr("启动真实研究", "Start live research")):
+                    st.caption(
+                        tr(
+                            "在项目根目录执行。若测试模式正在运行，先在启动终端按 Ctrl+C。",
+                            "Run from the project root. If fixture mode is running, stop it with Ctrl+C first.",
+                        )
+                    )
+                    st.code(r".\run-wsl.ps1 live", language="powershell")
+                    st.code("bash scripts/start.sh live", language="bash")
     if submitted:
         try:
             task = compile_task(query, symbols, as_of, snapshot)
@@ -1069,7 +1093,7 @@ elif page == "模拟账户":
                 )
             )
             clear_query("run", "order_symbol")
-    show_independent_account(ledger, state, context)
+    show_independent_account(ledger, state, context, dock_status=dock_status)
 
 elif page == "运行记录":
     header(
@@ -1136,6 +1160,10 @@ elif page == "运行记录":
                 args=(selected_report, "研究工作台"),
             )
             show_result(selected_report)
+    if st.session_state.pop("snapshot-imported", False):
+        st.success(
+            tr("快照已通过结构与哈希校验，可从左栏选择。", "Snapshot validated and added to the sidebar.")
+        )
     with st.expander(tr("导入已核验的 JSON 快照", "Import a verified JSON snapshot")):
         st.caption(
             tr(
@@ -1149,7 +1177,8 @@ elif page == "运行记录":
                 imported = Snapshot.model_validate_json(uploaded.getvalue())
                 target = config.root / "data" / "local" / f"snapshot-{imported.digest[:16]}.json"
                 write_snapshot(imported, target)
-                st.success("快照已通过结构与哈希校验；可从侧栏选择")
+                st.session_state["snapshot-imported"] = True
+                st.rerun()
             except (OSError, ValueError) as exc:
                 st.error(f"导入失败：{exc}")
 st.caption(

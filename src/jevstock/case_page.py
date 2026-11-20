@@ -44,74 +44,87 @@ RULE_NAMES_EN = {
 }
 
 
+def _request_case_scroll():
+    st.session_state["reset-case-scroll"] = True
+
+
 def show_cases(config: Settings, *, default_case: str = "saic", default_step: str = "replay"):
     st.title(tr(CASE_PAGE, "Case Demos"))
-    st.caption(
-        tr(
-            "选择一轮回购，查看当时可见的公告。",
-            "Choose a buyback and replay filings as they became visible.",
-        )
-    )
     requested = st.query_params.get("case", st.session_state.get("active-case", default_case))
     case_key = localized_key("case-selection")
     slug = st.session_state.get(case_key, requested)
     options = list(CASES)
     preferences = st.session_state.setdefault("case-preferences", {})
-    with st.container(border=True, key="case-controls"):
-        left, right = st.columns([3, 2])
-        slug = left.selectbox(
-            tr("回购案例", "Buyback case"),
-            options,
-            index=options.index(slug) if slug in CASES else 0,
-            format_func=lambda key: tr(CASES[key].title, CASE_TITLES_EN[key]),
-            key=case_key,
-        )
-        st.session_state["active-case"] = slug
-        case = CASES[slug]
-        dates = [day.isoformat() for day in case.days]
-        same_case = slug == requested
-        saved_day, saved_step = preferences.get(slug, (None, "replay"))
-        requested_day = st.query_params.get("on", saved_day) if same_case else saved_day
-        requested_step = (
-            st.query_params.get("step", saved_step if saved_day else default_step)
-            if same_case
-            else saved_step
-        )
-        day_key, step_key = f"case-date-{slug}", localized_key(f"case-step-{slug}")
-        if day_key not in st.session_state:
-            st.session_state[day_key] = (
-                requested_day
-                if requested_day in dates
-                else dates[-1]
-                if requested_step in ("trade", "rules") or case.start_on_latest
-                else dates[0]
+    with st.container(border=True, gap="small", key="case-controls"):
+        with st.container(key="case-filters"):
+            left, right = st.columns([3, 2])
+            slug = left.selectbox(
+                tr("回购案例", "Buyback case"),
+                options,
+                index=options.index(slug) if slug in CASES else 0,
+                format_func=lambda key: tr(CASES[key].title, CASE_TITLES_EN[key]),
+                key=case_key,
+                on_change=_request_case_scroll,
             )
-        as_of = date.fromisoformat(
-            right.selectbox(tr("观察日（收盘 15:00）", "Replay date (15:00 close)"), dates, key=day_key)
-        )
-        st.caption(
-            f"{case.symbol} · "
-            + tr(
-                "含已核验日线，可继续示例买卖与策略对照。" if case.trade else case.purpose,
-                "Verified daily prices support guided trades and strategy comparison."
-                if case.trade
-                else "Filing replay and source evidence are available for this case.",
+            st.session_state["active-case"] = slug
+            case = CASES[slug]
+            dates = [day.isoformat() for day in case.days]
+            same_case = slug == requested
+            saved_day, saved_step = preferences.get(slug, (None, "replay"))
+            requested_day = st.query_params.get("on", saved_day) if same_case else saved_day
+            requested_step = (
+                st.query_params.get("step", saved_step if saved_day else default_step)
+                if same_case
+                else saved_step
             )
+            day_key, step_key = f"case-date-{slug}", localized_key(f"case-step-{slug}")
+            if day_key not in st.session_state:
+                st.session_state[day_key] = (
+                    requested_day
+                    if requested_day in dates
+                    else dates[-1]
+                    if requested_step in ("trade", "rules") or case.start_on_latest
+                    else dates[0]
+                )
+            as_of = date.fromisoformat(
+                right.selectbox(
+                    tr("观察日（收盘 15:00）", "Replay date (15:00 close)"),
+                    dates,
+                    key=day_key,
+                    on_change=_request_case_scroll,
+                )
+            )
+        with st.container(key="case-actions"):
+            if case.trade:
+                if step_key not in st.session_state:
+                    st.session_state[step_key] = requested_step if requested_step in STEPS else "replay"
+                step = st.segmented_control(
+                    tr("案例内操作", "Case actions"),
+                    list(STEPS),
+                    format_func=lambda key: tr(*STEPS[key]),
+                    key=step_key,
+                    label_visibility="collapsed",
+                    required=True,
+                    width="stretch",
+                    wrap=False,
+                    on_change=_request_case_scroll,
+                )
+            else:
+                step = "replay"
+                st.badge(tr("公告专题", "Filings only"), color="blue")
+    if st.session_state.pop("reset-case-scroll", False):
+        # Include the current selection so the client runs this after each change.
+        st.html(
+            f"""<script>
+            requestAnimationFrame(() => document.querySelector('[data-testid="stMain"]')
+                ?.scrollTo({{top: 0, behavior: 'instant'}}));
+            </script><!-- {slug}/{as_of}/{step} -->""",
+            unsafe_allow_javascript=True,
         )
-    if case.trade:
-        if step_key not in st.session_state:
-            st.session_state[step_key] = requested_step if requested_step in STEPS else "replay"
-        step = st.segmented_control(
-            tr("案例内操作", "Case actions"),
-            list(STEPS),
-            format_func=lambda key: tr(*STEPS[key]),
-            key=step_key,
-            label_visibility="collapsed",
-            required=True,
-        )
-    else:
-        step = "replay"
-        st.badge(tr("公告专题", "Filings only"), color="blue")
+    st.caption(
+        f"{case.symbol} · "
+        + tr(case.purpose, "Verified daily prices" if case.trade else "Replay filings and source evidence")
+    )
     preferences[slug] = (as_of.isoformat(), step)
     st.query_params.update(case=slug, on=as_of.isoformat(), step=step)
     if (not same_case or step != "trade") and "demo" in st.query_params:
@@ -157,7 +170,7 @@ def show_cases(config: Settings, *, default_case: str = "saic", default_step: st
             tr(f"切到 {trade.signal_day}", f"Go to {trade.signal_day}"),
             type="primary",
             on_click=st.session_state.update,
-            args=({day_key: trade.signal_day.isoformat()},),
+            args=({day_key: trade.signal_day.isoformat(), "reset-case-scroll": True},),
         )
         return
     try:

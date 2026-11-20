@@ -6,9 +6,17 @@ JEVStock 面向研究上市公司回购的个人研究者和课程演示者。�
 
 ## 开始运行
 
+在仓库根目录执行本节命令。推荐 Ubuntu 24.04、x86_64、Python 3.12，预留约 4 GB 可用内存。Windows 使用 PowerShell 和 WSL2 的 `Ubuntu-24.04` 发行版，可用 `wsl.exe --list --verbose` 检查。启动后从浏览器打开 `http://localhost:8501`。切换模式时，先在当前启动终端按 Ctrl+C，再启动另一种模式。[开发环境说明](development.md)
+
+| 要做什么 | 启动模式 | 需要准备的资料 |
+| --- | --- | --- |
+| 体验研究、配对对照和模拟账户 | `fixture` | 仓库自带合成样本 |
+| 回放真实公告、模拟买卖、对照策略和做公告评测 | `fixture` 或 `live` | 下载对应案例的公告和行情 |
+| 新建真实研究报告、对真实资料跑四组对照 | `live` | 真实资料、本地 Laya 模型和已登录的 Codex CLI |
+
 ### 先用合成样本
 
-在 Ubuntu 24.04 的项目根目录运行原有启动命令。[开发环境说明](development.md)
+在 Ubuntu 项目根目录运行。
 
 ```bash
 bash scripts/bootstrap.sh
@@ -24,26 +32,76 @@ wsl.exe -d Ubuntu-24.04 --exec bash scripts/bootstrap.sh
 
 启动后打开 [研究工作台](http://localhost:8501/?view=research)，在左栏 **研究资料** 选 **合成测试样本**。已有依赖的环境可直接执行启动命令。若之前手动安装的 Streamlit 或 Altair 版本过旧，先执行上面的 `bootstrap.sh` 安装锁定版本。
 
-### 查看真实案例或运行模型
+### 下载真实案例资料
 
-以前导入过的公告、日线和本地研究报告可以直接打开。首次准备上汽资料时，在 **Ubuntu 的项目根目录** 执行下列命令。`prepare_real_demo.py` 默认准备上汽集团。
+在 **Windows PowerShell** 依次执行。第二行准备上汽，第三行准备药明康德第二轮，最后两行准备公告回放和配对评测的资料组。Ubuntu 可直接执行每行 `--exec` 后面的部分。
 
-```bash
-.venv/bin/python -m pip install pypdf==6.1.3
-.venv/bin/python scripts/prepare_real_demo.py
+```powershell
+wsl.exe -d Ubuntu-24.04 --exec .venv/bin/python -m pip install pypdf==6.1.3
+wsl.exe -d Ubuntu-24.04 --exec .venv/bin/python scripts/prepare_real_demo.py
+wsl.exe -d Ubuntu-24.04 --exec .venv/bin/python scripts/prepare_real_demo.py --case wuxi-second
+wsl.exe -d Ubuntu-24.04 --exec .venv/bin/python -m jevstock.cli prepare-evaluation
+wsl.exe -d Ubuntu-24.04 --exec .venv/bin/python -m jevstock.cli prepare-evaluation --study haier-2025-2026
 ```
 
-需要其他案例时，按演示所需执行对应命令。
+| 资料 | 下载成功时的输出 | 网页入口 |
+| --- | --- | --- |
+| 上汽集团第三轮 | `data/local/saic-repurchase-2024.json`，3 份公告、19 条日线 | 研究工作台、模拟账户、案例演示 |
+| 药明康德第二轮 | `data/local/wuxi-second-repurchase-2024.json`，3 份公告、10 条日线 | 研究工作台、模拟账户、案例演示 |
+| 上汽与药明评测组 | `data/local/evaluation/multi-issuer-2024/snapshot.json`，9 份公告及按日期核对的配对标注 | 真实公告评测、药明康德第三轮案例 |
+| 海尔智家评测组 | `data/local/evaluation/haier-2025-2026/snapshot.json`，5 份公告及按日期核对的配对标注 | 真实公告评测、海尔智家案例 |
 
-| 要演示的内容 | 准备命令 |
+启动后打开 [案例演示](http://localhost:8501/?view=cases)，或在研究工作台左栏选已准备的资料。下载脚本会复用已校验的文件。需要重新从来源核验时，在相应数据命令末尾加 `--refresh`。出现下载、校验值或行情对账错误时，检查该命令的报错，再重新执行对应步骤。[资料格式与核验规则](data-contract.md)
+
+### 用真实模型运行研究
+
+`live` 在本机用 Laya 做初判，经 JEVDB 组织输入，再调用已登录账户的 Codex CLI 做复核。首次安装会获取 CPU PyTorch、Laya 和约 647 MB 的权重。已安装的模型与登录可以复用，在启动前用 `doctor` 检查。
+
+```powershell
+wsl.exe -d Ubuntu-24.04 --exec bash scripts/bootstrap.sh --models
+wsl.exe -d Ubuntu-24.04 --exec .venv/bin/python -m jevstock.cli doctor
+.\run-wsl.ps1 live
+```
+
+Ubuntu 使用 `bash scripts/bootstrap.sh --models`、`.venv/bin/python -m jevstock.cli doctor` 和 `bash scripts/start.sh live`。使用 ChatGPT 账户时，`doctor` 应显示 `jevdb_native` 为 `ok`、`laya_downloaded` 为 `true`、`codex_login` 为 `ChatGPT`。若找不到 CLI，按官方方式安装后把它加入 WSL 的 `PATH`，或将 `JEVSTOCK_CODEX_BIN` 设为可执行文件路径。若登录未验证，在相应的 CLI 终端执行 `codex login`，再用 `codex login status` 核对。[Codex CLI 登录说明](https://developers.openai.com/codex/cli/reference#codex-login)
+
+首次在 Ubuntu 配置 Codex CLI 时，可在已安装 Node.js 和 npm 的环境执行下面的命令。`doctor` 已识别到的 Windows Codex CLI 登录也可用于本项目。[Codex CLI 安装说明](https://developers.openai.com/codex/cli)
+
+```bash
+npm install -g @openai/codex
+codex login
+codex login status
+```
+
+页面可能先于模型服务打开。等左下显示 **推理服务已连接**，展开确认是 **Laya + Codex**。如果仍显示未连接，可以点 **刷新连接** 并查看 `runtime/server-live.log`。连接后选真实资料、公司和截止日，再点 **运行回购研究**。新的真实研究会使用账户额度，可能等待数分钟。若请求失败，可先核对 `doctor`、`jevstock.toml` 中的模型名和页面中的执行记录，再重试。[真实模型配置](../README.md#快速开始)
+
+### 导入自己的资料和复验已保存结果
+
+如果同学提供的是已校验的完整快照 JSON，打开 **运行记录 → 导入已核验的 JSON 快照**，选择文件后点 **校验并保存快照**。程序保存到 `data/local/snapshot-<校验值前16位>.json`，选择左栏新出现的资料即可使用。也可以先在 Ubuntu 用 `.venv/bin/python -m jevstock.cli validate 文件名.json` 检查。
+
+如果手上是 CSV，先按数据契约准备 `manifest.json`（公司和交易日历）、`announcements.csv`（完整公告与来源）及 `bars.csv`（未复权历史日线），再合成快照。下面的路径相对仓库根目录。[字段要求与 CSV 示例](data-contract.md)
+
+```bash
+.venv/bin/python -m jevstock.cli import-csv \
+  --manifest data/local/manifest.json \
+  --announcements data/local/announcements.csv \
+  --bars data/local/bars.csv \
+  --output data/local/snapshot-reviewed.json
+```
+
+| 保存位置 | 内容 |
 | --- | --- |
-| 药明康德第二轮的行情与模拟买卖 | `.venv/bin/python scripts/prepare_real_demo.py --case wuxi-second` |
-| 上汽与药明的配对评测、药明第三轮回放 | `.venv/bin/python -m jevstock.cli prepare-evaluation` |
-| 海尔智家的公告回放与配对评测 | `.venv/bin/python -m jevstock.cli prepare-evaluation --study haier-2025-2026` |
+| `data/demo/snapshot.json` | 自带合成行情和公告 |
+| `data/local/` | 可选择的真实快照或手工导入的快照 |
+| `data/local/raw/` | 上汽公告原件、两家行情源的响应及带 SHA256 的上汽和药明来源记录 |
+| `data/local/evaluation/<评测组>/` | 公告快照、`labels-<日期>.json`，以及 `raw/` 中的公告原件与来源记录。药明第二轮公告原件也在 `multi-issuer-2024/raw/` |
+| `models/laya-multilingual/` | 本地 Laya 权重、分词器和固定版本校验文件 |
+| `runtime/runs/<运行编号>.json` | 研究报告。通过运行记录按资料、日期或编号找回 |
+| `runtime/experiments/` | 四组配对对照的执行明细 |
+| `runtime/ledger.sqlite`、`runtime/cases/` | 独立账户、案例练习账本和策略结果 |
+| `runtime/ui.log`、`runtime/server-live.log`、`runtime/model-calls.jsonl` | 网页、真实推理服务和模型调用日志 |
 
-导入后打开 [案例演示](http://localhost:8501/?view=cases)，或到 **运行记录** 载入已有报告。要发起新的真实模型研究，按 README 准备模型和 Codex 登录，然后用 `bash scripts/start.sh live` 启动。Windows PowerShell 对应命令为 `.\run-wsl.ps1 live`。[真实模型启动步骤](../README.md#快速开始)
-
-案例账本和策略结果保存在 `runtime/cases/`，独立模拟账户保存在 `runtime/ledger.sqlite`。药明康德第二轮的行情来源和校验值在 `data/local/raw/wuxi-second-provenance.json`。
+在另一台电脑复验已有报告时，将相同的快照和 `runtime/runs/` 中的对应 JSON 放回这些相对路径，然后重新打开运行记录。复验委托时，先停止运行中的服务，再在组内迁移对应快照和账本。账户和报告按快照校验值关联。对照日期、公司和原文后再比较结果。团队成员可各自运行上面的下载步骤准备素材。[本地数据与权限说明](components.md)
 
 ## 顶部栏和工作区
 
@@ -53,9 +111,9 @@ wsl.exe -d Ubuntu-24.04 --exec bash scripts/bootstrap.sh
 
 | 工作区 | 适合做什么 | 在哪看结果 |
 | --- | --- | --- |
-| 案例演示 | 选一个真实案例，从公告回放走到模拟买卖或策略对照。 | 和选案例、选日期在同一页。 |
+| 案例演示 | 选一个真实案例，从公告回放走到模拟买卖或策略对照。 | 下滑后案例、观察日和内容入口收在页顶，可以随时切换。 |
 | 研究工作台 | 左栏选「研究资料」，正文设置研究公司、截止日和问题。 | 正文顶部的「研究条件」「公告证据」「配对对照」可以随时切换。 |
-| 模拟账户 | 左栏选「行情资料」，正文选或创建账户，再手动报价。 | 交易日、成交回执、账户曲线、持仓和订单表。 |
+| 模拟账户 | 左栏选「行情资料」，正文创建账户，再手动报价。 | 底栏切换当前账户，查看下一交易日，或跳到回放和订单。 |
 | 真实公告评测 | 用已人工核对的配对检查筛选效果。 | 候选数量、去留矩阵、两组公告原文。 |
 | 运行记录 | 按左栏的研究资料找本机报告，也可校验导入快照。 | 搜索日期、证券代码或运行编号，选中后打开证据或载入研究工作台。 |
 
@@ -80,6 +138,8 @@ wsl.exe -d Ubuntu-24.04 --exec bash scripts/bootstrap.sh
 3. 6 月 7 日报告显示「进行中」。把截止日改为 **2024-06-14** 再运行，或从运行记录载入 6 月 14 日的报告。在顶部点 **公告证据**，从下拉框选「已完成」，对照并列的计划与结果公告。展开 **阅读全文** 可选择任一份原文。
 4. 返回 **研究条件**，展开 **研究条件下的历史日线（未复权）**。悬停最后一个点，查看所选公司的截止日及收盘价。切换回 6 月 7 日后，图和表的日期也收窄到 6 月 7 日。
 
+如果 **运行回购研究** 置灰，先读按钮下方的提示。用 `fixture` 打开真实资料时，可展开 **启动真实研究** 看启动命令，也可点 **切换到合成样本试跑**。开启 `live` 并连接推理服务后，真实资料可以新建报告。
+
 ![上汽 6 月 14 日报告，左侧工作区固定在资料上方，正文可直接打开证据和对照](demo/current-guide/02-current-workspace.png)
 
 **图 1　恢复上汽报告。** 正文有报告截止日和事件状态，左侧研究资料保持为上汽集团。结果上方的入口可直接打开证据和对照。
@@ -92,6 +152,10 @@ wsl.exe -d Ubuntu-24.04 --exec bash scripts/bootstrap.sh
 
 **图 3　核对截止日行情。** 图中最后一点是 2024-06-14。悬停提示与下方行情表使用同一份数据。
 
+![合成模式打开真实资料时的提示与真实模式启动命令](demo/current-guide/19-fixture-research-help.png)
+
+**图 4　按钮置灰时的入口。** 「切换到合成样本试跑」可立即体验查询。展开「启动真实研究」可以看到 Windows 和 Ubuntu 的命令。
+
 ### 运行四组配对对照
 
 1. 在研究页顶部点 **配对对照**。保留 **沿用当前研究的公司和日期** 复用报告条件，取消勾选后可在当前资料的交易日范围内手选。
@@ -100,7 +164,7 @@ wsl.exe -d Ubuntu-24.04 --exec bash scripts/bootstrap.sh
 
 ![合成样本运行四组对照后显示两轮汇总与执行明细](demo/current-guide/11-pairing-benchmark.png)
 
-**图 4　四组各跑两次。** 上方逐轮比较筛选前后返回的公告对，展开区按方法显示实际判定对数、匹配对数和耗时。
+**图 5　四组各跑两次。** 上方逐轮比较筛选前后返回的公告对，展开区按方法显示实际判定对数、匹配对数和耗时。
 
 ### JEVDB 在哪一步工作
 
@@ -112,7 +176,7 @@ wsl.exe -d Ubuntu-24.04 --exec bash scripts/bootstrap.sh
 
 ## 2. 回放公告，找到完成状态首次出现的日期
 
-在左栏选 **案例演示**，再选 **回购案例** 和 **观察日**。案例名标明公司与回购轮次。观察日按上海时间收盘计算。只有披露日期的公告在下一交易日才进入回放。
+在左栏选 **案例演示**，再选 **回购案例** 和 **观察日**。下方的 **公告回放**、**模拟买卖**、**策略对照** 分别切换正文。案例和入口随滚动留在页顶，长公告里也能直接切换，页面会回到所选内容开头。药明第三轮和海尔属公告专题，可直接阅读原文与归属证据。观察日按上海时间收盘计算。只有披露日期的公告在下一交易日才进入回放。
 
 ```mermaid
 flowchart LR
@@ -134,7 +198,11 @@ flowchart LR
 
 ![药明第三轮的日期对照、时间线与原文证据](demo/current-guide/03-date-comparison.png)
 
-**图 5　药明康德第三轮公告回放。** 正文把 9 月 27 日的进行中与 9 月 30 日的已完成并排列出，下方可按时间线找到对应公告。
+**图 6　药明康德第三轮公告回放。** 正文把 9 月 27 日的进行中与 9 月 30 日的已完成并排列出，下方可按时间线找到对应公告。
+
+![上汽公告正文向下滚动时的案例、日期和三个操作入口](demo/current-guide/17-case-navigation-scrolled.png)
+
+**图 7　滚动后切换案例内容。** 回购案例、观察日及三个入口留在页顶。点「模拟买卖」或「策略对照」会切换下方内容。
 
 ## 3. 在同一案例里做完一买一卖
 
@@ -153,11 +221,13 @@ flowchart LR
 
 ![上汽完成买卖后的持仓、价差、费用和扣费结果](demo/current-guide/05-trading-outcome.png)
 
-**图 6　走完一买一卖。** 上汽示例买入价 14.26 元，卖出价 14.33 元，100 股价差 7.00 元。费用 10.74 元，已实现盈亏为 −3.74 元。
+**图 8　走完一买一卖。** 上汽示例买入价 14.26 元，卖出价 14.33 元，100 股价差 7.00 元。费用 10.74 元，已实现盈亏为 −3.74 元。
 
 ## 4. 在独立模拟账户里自己下单
 
-左栏选 **模拟账户** 并在左上 **行情资料** 选 **上汽集团 · 真实历史**。在正文展开 **创建独立模拟账户**，输入名称，将 **起始交易日** 选为 **2024-06-14**，点 **创建账户**。起始资金是 100,000 元，从当日收盘开始。**当前账户** 按名称和编号区分，进度日期在下方 **交易日回放** 查看。
+左栏选 **模拟账户**，将 **行情资料** 设为 **上汽集团 · 真实历史**。底栏提示「当前行情尚无账户」时，点 **创建账户** 回到表单。输入名称，将 **起始交易日** 选为 **2024-06-14**，再点表单里的 **创建账户**。起始资金是 100,000 元，从当日收盘开始。
+
+底栏的 **当前账户** 按名称和编号区分，旁边显示当前与下一交易日。往下滚动时仍可切换账户，点 **回放** 或 **订单** 可回到对应区域。
 
 | 操作 | 同时看哪里 |
 | --- | --- |
@@ -172,19 +242,19 @@ flowchart LR
 
 ![上汽 6 月 17 日已成交，还不能卖出，图上标记了成交日](demo/current-guide/07-trading-settlement.png)
 
-**图 7　买入日的 T+1 交收。** 6 月 17 日开盘买入后持有 100 股，当日可卖 0 股。回放区同时给出下一交易日。
+**图 9　买入日的 T+1 交收。** 6 月 17 日开盘买入后持有 100 股，当日可卖 0 股。回放区同时给出下一交易日。
 
 ![同一账户完成买卖后的交易日、成交、权益曲线和委托区](demo/current-guide/08-independent-account.png)
 
-**图 8　独立账户概览。** 顶部汇总账户资金和已实现盈亏，左边是账户曲线，右边可自己填写下一笔委托。
+**图 10　独立账户概览。** 左边是权益曲线，右边可填写下一笔委托。底栏保留账户、当前和下一交易日，并提供回放及订单入口。
 
 ![深色英语账户曲线，悬停显示权益、现金、回撤和成交笔数](demo/current-guide/12-account-chart-en-dark.png)
 
-**图 9　核对成交日的账户值。** 点 **EN** 并切到 **Dark**，鼠标移到账户曲线的成交日。提示中的日期、权益、现金和买卖笔数使用英文，浅蓝底的提交按钮使用深色文字。
+**图 11　核对成交日的账户值。** 点 **EN** 并切到 **Dark**，鼠标移到账户曲线的成交日。提示中的日期、权益、现金和买卖笔数使用英文，浅蓝底的提交按钮使用深色文字。
 
 ![独立账户的订单状态筛选与成交记录](demo/current-guide/09-account-records.png)
 
-**图 10　按状态找订单。** 切到「已成交」可核对成交价与费用，切到「已撤销」可核对取消的买单。
+**图 12　按状态找订单。** 切到「已成交」可核对成交价与费用，切到「已撤销」可核对取消的买单。
 
 ## 5. 在相同历史条件下比较五种规则
 
@@ -199,11 +269,11 @@ flowchart LR
 
 ![药明康德第二轮规则对照的表格与扣费后盈亏图，深色模式](demo/current-guide/06-rules-dark.png)
 
-**图 11　五种规则的净盈亏。** 药明第二轮的窗口买入持有为 +20.79 元，三种持有期规则均为负，现金基准为 0 元。截图使用深色英文界面。
+**图 13　五种规则的净盈亏。** 药明第二轮的窗口买入持有为 +20.79 元，三种持有期规则均为负，现金基准为 0 元。截图使用深色英文界面。
 
 ![五种规则的逐日权益变化，含英文图例和英文坐标轴](demo/current-guide/14-rules-equity-en.png)
 
-**图 12　逐日对照。** 各规则从同一初始资金开始，横轴是交易日，纵轴是相对初始资金的变化。现金基准保持在零线上。
+**图 14　逐日对照。** 各规则从同一初始资金开始，横轴是交易日，纵轴是相对初始资金的变化。现金基准保持在零线上。
 
 ## 6. 用彩色矩阵看公告属于哪一轮
 
@@ -221,21 +291,21 @@ flowchart LR
 
 ![从真实公告评测查看候选数、配对矩阵与原文](demo/current-guide/04-screening.png)
 
-**图 13　跨公司与跨轮次筛选。** 上汽与药明组从 18 个组合缩到 6 个，六个正确配对都保留。英文图例解释每种颜色，悬停可看中文公告原文标注。
+**图 15　跨公司与跨轮次筛选。** 上汽与药明组从 18 个组合缩到 6 个，六个正确配对都保留。英文图例解释每种颜色，悬停可看中文公告原文标注。
 
 ![海尔智家配对矩阵，含正确归属和待核验两种状态](demo/current-guide/15-haier-matrix-en.png)
 
-**图 14　编号不足时保留候选。** 海尔组的蓝色格表示需要读原文核验的配对，绿色格表示已确认归属。
+**图 16　编号不足时保留候选。** 海尔组的蓝色格表示需要读原文核验的配对，绿色格表示已确认归属。
 
 ## 7. 找回一份已保存的报告
 
 1. 选 **运行记录**，左栏资料切到 **上汽集团 · 真实历史**。
 2. 在 **搜索运行记录** 输入 `2024-06-07`。选命中的报告，点 **查看公告证据** 可直接核对，点 **载入并返回研究工作台** 可恢复其公司和截止日。
-3. 换用 `2024-06-14` 搜索，能打开包含完成证据的报告。没有导入或运行过的资料会显示空记录提示。
+3. 换用 `2024-06-14` 搜索，能打开包含完成证据的报告。首次安装时，请先运行研究，或按前文放入同学发来的报告 JSON，再在当前资料下查看。
 
 ![运行记录按日期过滤上汽报告](demo/current-guide/16-run-history.png)
 
-**图 15　按日期找回旧报告。** 搜索框过滤当前资料的记录，选中后可读证据或恢复研究条件。
+**图 17　按日期找回旧报告。** 搜索框过滤当前资料的记录，选中后可读证据或恢复研究条件。
 
 ### 已导入药明康德，为什么还没有报告
 
@@ -244,26 +314,31 @@ flowchart LR
 - **看已导入的案例**。选 **案例演示 → 药明康德第二轮**，观察日选 **2024-05-27**。可以查看完成公告，再切到 **模拟买卖** 或 **策略对照**。
 - **生成一份研究报告**。按[开始运行](#开始运行)中的说明启动 `live`，确认推理服务已连接。进入 **研究工作台**，选 **药明康德 · 真实历史**、**603259** 和 **2024-05-27**，点 **运行回购研究**。执行后在 **运行记录** 选择同一份研究资料，即可找回保存的报告。
 
+![真实模式下已保存的药明康德第二轮研究，显示完成和进展两条证据](demo/current-guide/18-live-research-wuxi.png)
+
+**图 18　真实模式实测。** 研究编号 `fba2f1f8`，截止 2024-05-27。结果包含「进行中」和「已完成」两条公告证据，左下可见实际连接的 Laya 和 Codex 服务。
+
 ## 从首次 clone 到当前界面
 
 | 区域 | 首次 clone 的 1.0（`81a0caa`） | 当前界面 |
 | --- | --- | --- |
 | 导航与连接 | 左栏显示连接、数据与原有工作区。 | 工作区位置固定，资料按页面显示在下方，连接收在左下。顶部可切换界面语言和外观。 |
 | 研究与运行记录 | 已有时点过滤、原生 JEVDB 查询、模型判断、证据和报告恢复。 | 研究、证据、对照入口可直接切换。证据并排，原文单独阅读。支持搜索活动资料的运行记录。 |
-| 模拟账户 | 已有日期推进、委托、持仓、账本和净值图。 | 独立账户按行情绑定，研究证据可显式关联。图表与委托对齐，持仓和订单直接显示，状态可筛选。 |
-| 真实案例与评测 | 已有上汽历史公告、日线、JEVDB 和模型核验。 | 多案例可回放，两个有完整历史模拟。用真实标注检查公司和编号筛选，彩色矩阵能核对原文。 |
+| 模拟账户 | 已有日期推进、委托、持仓、账本和净值图。 | 底栏可切换独立账户、查看交易日并跳到订单。账户按行情绑定，持仓和订单直接显示，状态可筛选。 |
+| 真实案例与评测 | 已有上汽历史公告、日线、JEVDB 和模型核验。 | 多案例可回放，两个有完整历史模拟。案例入口滚动时留在页顶，彩色矩阵能核对公告筛选和原文。 |
 | 策略 | 已有固定持有期对照、费用和权益结果。 | 案例内比较五种规则，提供表格、扣费后盈亏图和逐日权益曲线。 |
 
 应用层补充的是可逐日复现的多案例工作流、基于真实公告的去留矩阵、五种固定规则比较和账户操作呈现。界面参考了考前复习页的分组与底部状态、Apple 的布局与图表标注、TDesign 和 Semi Design 的主题变量，以及 Ant Design 的网格对齐。[Apple 图表](https://developer.apple.com/design/human-interface-guidelines/charts) · [Apple 布局](https://developer.apple.com/design/human-interface-guidelines/layout) · [TDesign 主题](https://github.com/Tencent/tdesign-common/blob/develop/docs/web/theme.md) · [Semi Design 设计变量](https://semi.design/zh-CN/basic/tokens) · [Ant Design 布局](https://ant.design/docs/spec/layout/) · [Altair 悬停示例](https://altair-viz.github.io/gallery/multiline_tooltip_standard.html)
 
 ![首次 clone 版的研究工作台。用于对照第 1 节新版上汽 6 月 14 日的截图](demo/current-guide/01-cloned-workspace.png)
 
-**图 16　首次克隆版。** 上汽研究已经能查询公告、显示证据和记录工具调用。对照图 1，可看到新版把资料、证据和配对对照放到了固定的入口。
+**图 19　首次克隆版。** 上汽研究已经能查询公告、显示证据和记录工具调用。对照图 1，可看到新版把资料、证据和配对对照放到了固定的入口。
 
-### 本轮设计与功能复核
+### 本轮复验结果
 
-- **界面**。历史日线、账户曲线、规则对照和配对矩阵的标题、图例与悬停值跟随语言。深色、浅色和跟随系统均可从右上角切换。设计与审查参考了 [Oil UI](https://github.com/oil-oil/oil-ui) 和 [Vercel Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines)。
-- **功能**。恢复上汽 6 月 7 日与 6 月 14 日的真实报告，使用真实日线走完模拟买卖与策略对照。修复推进日期时可能切换账户的问题。两组真实公告分别演示如何排除错配、如何保留待核验候选。新执行的四组配对对照使用合成样本。
-- **验收**。82 项软件测试通过。浏览器核对了英文图表、三种外观、报告恢复、案例买卖、配对对照和多账户下单。推进、卖出和刷新后均能恢复正在操作的账户。
+- **数据**。从空目录重下上汽、药明第二轮及两组公告评测资料，四套快照的校验值与现有资料相同。CSV 转 JSON、校验和网页导入均可复现。
+- **真实研究**。从命令行发起药明第二轮研究，实测约 9 分钟，完成 7 次 Laya 请求和 4 次 Codex 请求，保存两条公告证据。浏览器确认真实研究按钮可用，能打开完成原文，并从运行记录恢复报告。
+- **合成研究与交易**。新执行了四种方法各两轮的对照并下载结果。用上汽日线跑通案例买卖和独立账户，核对撤单、T+1、扣费后 −3.74 元、两个账户切换和刷新恢复。
+- **界面与检查**。案例页顶栏和账户页底栏均经过桌面与窄屏验证，82 项软件测试通过。界面参考 AgriVision 中随滚动保留关键入口的布局方式。[Oil UI](https://github.com/oil-oil/oil-ui) · [Vercel Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines)
 
 主要改动对应[工作区与报告路由](../app.py)、[界面翻译](../src/jevstock/i18n.py)、[顶栏与服务状态](../src/jevstock/workspace.py)、[独立账户](../src/jevstock/account_page.py)、[账户曲线与订单表](../src/jevstock/paper_view.py)、[案例演示](../src/jevstock/case_page.py)和[公告配对评测](../src/jevstock/evaluation_page.py)。

@@ -29,7 +29,7 @@ def _prepare_order():
     st.session_state.pop("last_order", None)
 
 
-def show_independent_account(ledger: Ledger, state: dict | None, context: dict | None):
+def show_independent_account(ledger: Ledger, state: dict | None, context: dict | None, *, dock_status):
     snapshot = ledger.snapshot
     start_day = default_research_day(snapshot)
     if context:
@@ -61,6 +61,10 @@ def show_independent_account(ledger: Ledger, state: dict | None, context: dict |
             except TradingError as exc:
                 st.error(str(exc))
     if state is None:
+        dock_status.html(
+            f'<div class="jev-account-dock-links"><a href="#paper-accounts">'
+            f"{tr('创建账户', 'Create account')}</a></div>"
+        )
         st.caption(
             tr(
                 "创建后即可提交委托和推进交易日。",
@@ -71,6 +75,13 @@ def show_independent_account(ledger: Ledger, state: dict | None, context: dict |
 
     day = date.fromisoformat(state["day"])
     next_day = next((day_in_snapshot for day_in_snapshot in snapshot.calendar if day_in_snapshot > day), None)
+    dock_status.html(
+        f'<div class="jev-account-dock-links">'
+        f"<span>{tr('当前', 'Current')} <strong>{day}</strong></span>"
+        f"<span>{tr('下一交易日', 'Next')} <strong>{next_day or '—'}</strong></span>"
+        f'<a href="#paper-replay">{tr("回放", "Replay")}</a>'
+        f'<a href="#paper-orders">{tr("订单", "Orders")}</a></div>'
+    )
     pending = [order for order in state["orders"] if order["state"] == "open"]
     _show_clock(ledger, state, next_day, len(pending))
     _show_receipt(state)
@@ -96,7 +107,7 @@ def show_independent_account(ledger: Ledger, state: dict | None, context: dict |
         st.subheader(tr("持仓与可卖数量", "Positions and sellable shares"))
         _show_positions(state)
     with st.container(border=True, key="account-orders"):
-        st.subheader(tr("订单与成交", "Orders and fills"))
+        st.subheader(tr("订单与成交", "Orders and fills"), anchor="paper-orders")
         _show_orders(ledger, state, pending)
 
     with st.expander(tr("费用规则与账本导出", "Fees and ledger export")):
@@ -117,7 +128,7 @@ def _show_clock(ledger: Ledger, state: dict, next_day: date | None, pending: int
     total = len(ledger.snapshot.calendar) - ledger.snapshot.calendar.index(first)
     elapsed = len(state["equity_history"])
     with st.container(border=True, key="account-clock"):
-        st.subheader(tr("交易日回放", "Trading day replay"))
+        st.subheader(tr("交易日回放", "Trading day replay"), anchor="paper-replay")
         current, upcoming, action = st.columns([1, 1, 1.25], vertical_alignment="center")
         current.metric(tr("当前交易日", "Current session"), state["day"])
         upcoming.metric(tr("下一交易日", "Next session"), next_day.isoformat() if next_day else "—")
