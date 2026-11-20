@@ -36,7 +36,7 @@ CHOICE_CONDITION = "根据本次披露主体给回购公告分类；忽略其他
 SCORE_CONDITION = "只评价回购公告证据的完整程度，按是否明确方案、进展和金额分级。不是收益预测。"
 COMPANY_KEY_OVERLAP = "jev_keys_overlap(p.company_keys, u.company_keys)"
 PLAN_KEY_OVERLAP = "jev_keys_overlap(p.plan_keys, u.plan_keys)"
-PLAN_PRECEDES_UPDATE = "p.available_at <= u.available_at"
+PLAN_PRECEDES_UPDATE = "(p.disclosed_on <= u.disclosed_on AND p.available_at <= u.available_at)"
 PLAN_CANDIDATE_OVERLAP = "jev_keys_overlap(p.candidate_plan_ids, u.candidate_plan_ids)"
 
 
@@ -147,8 +147,8 @@ SELECT p.id AS plan_id, u.id AS update_id, p.symbol,
        u.symbol AS update_symbol, p.available_at AS plan_available_at
 FROM plan_candidates p JOIN update_candidates u
   ON jev_holds({sql_string(MATCH_CONDITION)},
-       struct_pack(symbol := p.symbol, published_at := CAST(p.available_at AS VARCHAR), text := p.text),
-       struct_pack(symbol := u.symbol, published_at := CAST(u.available_at AS VARCHAR), text := u.text))
+       struct_pack(symbol := p.symbol, published_at := p.published_at, text := p.text),
+       struct_pack(symbol := u.symbol, published_at := u.published_at, text := u.text))
  {filters}
 ORDER BY u.available_at, p.id, u.id
 """.strip()
@@ -160,19 +160,18 @@ def plan_ids_for_updates(
     plans = defaultdict(list)
     for doc in documents:
         if doc.role == "plan":
-            plans[doc.symbol].append((doc.available_at(calendar), doc.id))
+            plans[doc.symbol].append(doc)
 
     restrictions = {}
     for doc in documents:
         if doc.role != "update":
             continue
         # 引用唯一时用原文指向的方案，其余更新排除当时尚不可见的方案。
-        if doc.id in references:
-            restrictions[doc.id] = [references[doc.id]]
-            continue
-        cutoff = doc.available_at(calendar)
-        prior = [plan_id for at, plan_id in plans[doc.symbol] if at <= cutoff]
-        if len(prior) < len(plans[doc.symbol]):
+        prior = [plan.id for plan in plans[doc.symbol] if plan.can_precede(doc, calendar)]
+        reference = references.get(doc.id)
+        if reference in prior:
+            restrictions[doc.id] = [reference]
+        elif len(prior) < len(plans[doc.symbol]):
             restrictions[doc.id] = prior
     # A missing entry means all same-company plans remain eligible. An empty list means none is old enough.
     return restrictions
@@ -310,11 +309,11 @@ class ResearchEngine:
             )
             con.execute(
                 "CREATE TEMP TABLE documents(id VARCHAR, symbol VARCHAR, role VARCHAR, title VARCHAR, "
-                "text VARCHAR, plan_keys VARCHAR[], candidate_plan_ids VARCHAR[], available_at TIMESTAMPTZ, usable BOOLEAN)"
+                "text VARCHAR, plan_keys VARCHAR[], candidate_plan_ids VARCHAR[], published_at VARCHAR, available_at TIMESTAMPTZ, usable BOOLEAN)"
             )
             if visible:
                 con.executemany(
-                    "INSERT INTO documents VALUES (?,?,?,?,?,?,?,?,?)",
+                    "INSERT INTO documents VALUES (?,?,?,?,?,?,?,?,?,?)",
                     [
                         [
                             a.id,
@@ -324,6 +323,7 @@ class ResearchEngine:
                             a.text,
                             None if a.id in conflicting_keys else a.plan_keys,
                             [a.id] if a.role == "plan" else restrictions.get(a.id),
+                            a.published_at,
                             a.available_at(snapshot.calendar),
                             a.id in usable,
                         ]
@@ -351,7 +351,8 @@ class ResearchEngine:
             invalid = [
                 p
                 for p in pairs
-                if p["symbol"] != p["update_symbol"] or p["plan_available_at"] > p["available_at"]
+                if p["symbol"] != p["update_symbol"]
+                or not usable[p["plan_id"]].can_precede(usable[p["update_id"]], snapshot.calendar)
             ]
             if invalid:
                 result["pending"].append(

@@ -95,6 +95,32 @@ def test_research_evidence_and_manual_account_pages(monkeypatch, snapshot, serve
             assert not app.exception
 
 
+def test_linked_research_order_uses_the_linked_account(monkeypatch, snapshot, server_factory):
+    with server_factory() as config:
+        monkeypatch.setattr(config_module, "settings", lambda: config)
+        day = date(2026, 10, 14)
+        ledger = Ledger(config.runtime / "ledger.sqlite", snapshot)
+        linked = ledger.create_account("研究账户", day)
+        other = ledger.create_account("另一账户", day)
+        task = compile_task("整理回购进展", ["600100"], day, snapshot)
+        report = ResearchEngine(config).run(snapshot, task)
+
+        app = open_workspace(ROOT / "app.py", "account")
+        assert app.query_params["account"] == other
+        app.sidebar.radio[0].set_value("研究工作台").run()
+        app.selectbox(key=f"research-account-{snapshot.digest}").set_value(linked).run()
+        next(b for b in app.button if b.label == "查看公告证据").click().run()
+        next(b for b in app.button if b.label == "用这份证据开始模拟").click().run()
+        assert app.query_params["account"] == linked
+        assert app.selectbox(key=f"manual-account-{snapshot.digest}").value == linked
+
+        next(b for b in app.button if b.label == "提交模拟委托").click().run()
+        assert not app.exception and not app.error
+        (order,) = ledger.state(linked)["orders"]
+        assert json.loads(order["research_json"])["run_id"] == report["id"]
+        assert ledger.state(other)["orders"] == []
+
+
 def test_diagnostics_compare_current_research_and_clear_stale_scope(monkeypatch, snapshot, server_factory):
     with server_factory() as config:
         monkeypatch.setattr(config_module, "settings", lambda: config)

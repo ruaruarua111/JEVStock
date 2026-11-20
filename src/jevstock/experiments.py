@@ -8,7 +8,14 @@ from pathlib import Path
 
 from .config import MODEL_REVISION, Settings
 from .data import SHANGHAI, Snapshot
-from .research import MATCH_CONDITION, ResearchEngine, compile_task, native_connection, sql_string
+from .research import (
+    MATCH_CONDITION,
+    PLAN_PRECEDES_UPDATE,
+    ResearchEngine,
+    compile_task,
+    native_connection,
+    sql_string,
+)
 
 
 def metrics(actual: set, expected: set) -> dict:
@@ -308,21 +315,30 @@ def collect_probabilities(snapshot: Snapshot, config: Settings, as_of: date, out
     con, _ = native_connection(config, "fast")
     try:
         con.execute(
-            "CREATE TEMP TABLE annotation_docs(id VARCHAR, symbol VARCHAR, role VARCHAR, text VARCHAR, published_at TIMESTAMPTZ)"
+            "CREATE TEMP TABLE annotation_docs(id VARCHAR, symbol VARCHAR, role VARCHAR, text VARCHAR, "
+            "published_at VARCHAR, disclosed_on DATE, available_at TIMESTAMPTZ)"
         )
         if documents:
             con.executemany(
-                "INSERT INTO annotation_docs VALUES (?,?,?,?,?)",
+                "INSERT INTO annotation_docs VALUES (?,?,?,?,?,?,?)",
                 [
-                    [d.id, d.symbol, d.role, d.text, d.available_at(snapshot.calendar).isoformat()]
+                    [
+                        d.id,
+                        d.symbol,
+                        d.role,
+                        d.text,
+                        d.published_at,
+                        d.disclosure_day(),
+                        d.available_at(snapshot.calendar),
+                    ]
                     for d in documents
                 ],
             )
         sql = f"""SELECT p.id, u.id, jev_probability({sql_string(MATCH_CONDITION)},
-            struct_pack(symbol := p.symbol, published_at := CAST(p.published_at AS VARCHAR), text := p.text),
-            struct_pack(symbol := u.symbol, published_at := CAST(u.published_at AS VARCHAR), text := u.text))
+            struct_pack(symbol := p.symbol, published_at := p.published_at, text := p.text),
+            struct_pack(symbol := u.symbol, published_at := u.published_at, text := u.text))
             FROM annotation_docs p JOIN annotation_docs u ON p.role='plan' AND u.role='update'
-            AND p.symbol=u.symbol AND p.published_at <= u.published_at"""
+            AND p.symbol=u.symbol AND {PLAN_PRECEDES_UPDATE}"""
         predictions = con.execute(sql).fetchall()
         stats_cursor = con.execute("SELECT * FROM jevdb_stats()")
         stats = dict(zip([col[0] for col in stats_cursor.description], stats_cursor.fetchone()))
@@ -356,10 +372,10 @@ def collect_probabilities(snapshot: Snapshot, config: Settings, as_of: date, out
                         MATCH_CONDITION,
                         plan.symbol,
                         plan.text,
-                        plan.available_at(snapshot.calendar).isoformat(),
+                        plan.published_at,
                         update.symbol,
                         update.text,
-                        update.available_at(snapshot.calendar).isoformat(),
+                        update.published_at,
                     ],
                     ensure_ascii=False,
                 ).encode("utf-8")

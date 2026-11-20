@@ -231,13 +231,13 @@ if page == "模拟账户":
     with st.bottom.container(horizontal=True, gap="small", vertical_alignment="center", key="account-dock"):
         with st.container(key="account-dock-picker"):
             if account_ids:
-                # 创建账户后下一轮优先选新账户，其他操作沿用该行情的选择。
-                new_account = st.session_state.pop("next_account", None)
-                chosen = new_account or saved_account or st.session_state.get("selected_account")
+                # 创建账户或从关联研究进入时，优先使用这次操作指定的账户。
+                next_account = st.session_state.pop("next_account", None)
+                chosen = next_account or saved_account or st.session_state.get("selected_account")
                 if chosen not in account_ids:
                     chosen = account_ids[-1]
                 key = f"manual-account-{snapshot.digest}"
-                if new_account or key not in st.session_state:
+                if next_account or key not in st.session_state:
                     st.session_state[key] = chosen
                 account_id = st.selectbox(
                     tr("当前账户", "Current account"),
@@ -345,8 +345,10 @@ def show_research_nav():
         )
 
 
-def to_order(symbol, report_id):
-    clear_query("account", "as_of")
+def to_order(symbol, report_id, linked_account):
+    clear_query("as_of")
+    if linked_account:
+        st.session_state["next_account"] = linked_account
     st.query_params.update(run=report_id, order_symbol=symbol)
     open_page("模拟账户")
 
@@ -920,7 +922,7 @@ elif page == "公告证据":
             st.button(
                 tr("用这份证据开始模拟", "Start a paper trade from this evidence"),
                 on_click=to_order,
-                args=(event["symbol"], current_result["id"]),
+                args=(event["symbol"], current_result["id"], account_id),
                 type="primary",
             )
         with st.expander(tr("模型判断详情", "Model judgment details")):

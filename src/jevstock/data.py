@@ -60,6 +60,11 @@ class Announcement(StrictModel):
         self.sha256 = digest
         return self
 
+    def disclosure_day(self) -> date:
+        if self.precision == "day":
+            return date.fromisoformat(self.published_at)
+        return datetime.fromisoformat(self.published_at).astimezone(SHANGHAI).date()
+
     def available_at(self, calendar: list[date]) -> datetime:
         if self.precision == "timestamp":
             return datetime.fromisoformat(self.published_at).astimezone(SHANGHAI)
@@ -67,6 +72,12 @@ class Announcement(StrictModel):
         next_day = next((d for d in calendar if d > published), None)
         # A day-only publication beyond the supplied calendar remains unavailable.
         return datetime.combine(next_day or date.max, time.min, tzinfo=SHANGHAI)
+
+    def can_precede(self, update: Announcement, calendar: list[date]) -> bool:
+        # Weekend filings can have different disclosure dates but the same first visible trading day.
+        return self.disclosure_day() <= update.disclosure_day() and self.available_at(
+            calendar
+        ) <= update.available_at(calendar)
 
 
 class Bar(StrictModel):

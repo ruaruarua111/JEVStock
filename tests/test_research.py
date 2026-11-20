@@ -3,6 +3,7 @@ from datetime import date
 import pytest
 
 from jevstock.data import Announcement, Snapshot
+from jevstock.repurchase_replay import replay_announcements
 from jevstock.research import ResearchEngine, compile_task
 from jevstock.trading import Ledger, TradingError
 
@@ -90,6 +91,50 @@ def test_outage_is_failed_not_no_matches(snapshot, server_factory):
         assert result["events"] == []
         assert result["error"]
         assert result["queries"][0]["stats"][0]["errors"] > 0
+
+
+def test_weekend_disclosures_retain_their_order_in_research_and_replay(snapshot, server_factory):
+    friday, saturday, monday = date(2026, 10, 16), date(2026, 10, 17), date(2026, 10, 19)
+    docs = {d.id: d.model_dump(exclude={"sha256"}) for d in snapshot.announcements}
+    prior = docs["p-b1"] | {"precision": "day", "published_at": friday.isoformat()}
+    later = prior | {
+        "id": "later",
+        "published_at": saturday.isoformat(),
+        "text": "公告编号：临2026-017。周六方案。" + prior["text"],
+    }
+    update = docs["u-b1"] | {
+        "precision": "day",
+        "published_at": friday.isoformat(),
+        "text": "具体详见《股份回购报告书》（公告编号：临2026-017）。" + docs["u-b1"]["text"],
+    }
+    payload = snapshot.model_dump() | {"announcements": [prior, later, update]}
+    sample = Snapshot.model_validate(payload)
+    assert all(d.available_at(sample.calendar).date() == monday for d in sample.announcements)
+    task = compile_task("核验回购", ["600101"], monday, sample)
+    with server_factory() as config:
+        engine = ResearchEngine(config)
+        full = engine.run(sample, task, mode="full", enrich=False)
+        assert full["status"] == "completed", full.get("error")
+        assert {e["plan_id"] for e in full["events"]} == {"p-b1"}
+        assert "周六方案" not in (config.root / "inputs.jsonl").read_text(encoding="utf-8")
+        baseline = engine.run(sample, task, mode="cascade", enrich=False)
+        assert {r["plan_id"] for r in baseline["queries"][0]["result_rows"]} == {"p-b1", "later"}
+        assert {e["plan_id"] for e in baseline["events"]} == {"p-b1"}
+
+    evidence_sample = Snapshot.model_validate(
+        payload
+        | {
+            "kind": "source",
+            "bars": [],
+            "announcements": [
+                doc | {"source_url": f"https://example.test/{doc['id']}.pdf"}
+                for doc in payload["announcements"]
+            ],
+        }
+    )
+    replay = replay_announcements(evidence_sample, monday, ["600101"])
+    assert replay.updates["u-b1"].plan_id is None
+    assert {pair.plan_id: pair.time_pass for pair in replay.pairs} == {"p-b1": True, "later": False}
 
 
 @pytest.mark.parametrize(

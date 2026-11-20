@@ -162,14 +162,23 @@ def show_cases(config: Settings, *, default_case: str = "saic", default_step: st
                             )
                         )
                         _research_link(data, report)
-                    else:
+                    elif as_of in data.calendar:
                         st.caption(
                             tr(
                                 "本机暂无此观察日的真实模型报告。",
                                 "No local live report for this replay date.",
                             )
                         )
-                        _research_link(data, as_of=as_of if as_of in data.calendar else None)
+                        _research_link(data, as_of=as_of)
+                    else:
+                        st.caption(
+                            tr(
+                                f"观察日 {as_of} 不在此行情资料的交易日历中"
+                                f"（{data.calendar[0]} 至 {data.calendar[-1]}）。当日公告可在本页回放。",
+                                f"{as_of} is outside the trading calendar for this dataset "
+                                f"({data.calendar[0]} to {data.calendar[-1]}). You can replay its filings here.",
+                            )
+                        )
         return
 
     trade = case.trade

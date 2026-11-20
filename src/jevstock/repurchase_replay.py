@@ -78,7 +78,7 @@ def replay_announcements(snapshot: Snapshot, as_of: date, symbols: list[str]) ->
         con.execute("SET threads = 1")
         con.execute("""
             CREATE TEMP TABLE replay_documents(
-              id VARCHAR, role VARCHAR, available_at TIMESTAMPTZ,
+              id VARCHAR, role VARCHAR, disclosed_on DATE, available_at TIMESTAMPTZ,
               company_keys VARCHAR[], plan_keys VARCHAR[], candidate_plan_ids VARCHAR[]
             )
         """)
@@ -90,6 +90,7 @@ def replay_announcements(snapshot: Snapshot, as_of: date, symbols: list[str]) ->
                 (
                     doc.id,
                     doc.role,
+                    doc.disclosure_day(),
                     doc.available_at(snapshot.calendar),
                     [doc.symbol],
                     doc.plan_keys,
@@ -97,7 +98,7 @@ def replay_announcements(snapshot: Snapshot, as_of: date, symbols: list[str]) ->
                 )
             )
         if rows:
-            con.executemany("INSERT INTO replay_documents VALUES (?, ?, ?, ?, ?, ?)", rows)
+            con.executemany("INSERT INTO replay_documents VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
         pairs = [PairCheck(*row) for row in con.execute(PAIR_SQL).fetchall()]
     return Replay(visible, headers, evidence, pairs, incomplete)
 

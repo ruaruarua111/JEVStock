@@ -141,7 +141,7 @@ def _show_candidate_decisions(replay: Replay, update_id: str, docs: dict[str, An
     rows = []
     for pair in pairs:
         if not pair.time_pass:
-            reason = "排除 · 方案在这份更新之后才可见"
+            reason = "排除 · 方案的披露日或可见时间晚于这份更新"
         elif not pair.reference_pass:
             reason = "排除 · 正文引文指向另一份方案"
         elif replay.updates[update_id].plan_id == pair.plan_id:
