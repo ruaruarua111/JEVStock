@@ -30,7 +30,8 @@ def _excerpt(title: str, quotes: list[str], fallback: str, notes: tuple[str, ...
 
 
 def _show_evidence(replay: Replay, doc: Announcement, snapshot: Snapshot, *, pending=False):
-    with st.container(border=True, key=f"announcement-sheet-{doc.id}"):
+    section = "review" if pending else "timeline"
+    with st.container(border=True, key=f"announcement-sheet-{section}-{doc.id}"):
         heading, action = st.columns([4, 1.2], vertical_alignment="center")
         category = (
             tr("方案公告", "Buyback plan") if doc.role == "plan" else tr("回购更新公告", "Buyback update")

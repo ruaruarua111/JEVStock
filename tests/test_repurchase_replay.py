@@ -111,3 +111,28 @@ def test_replay_view_recomputes_when_the_date_changes(source_snapshot, monkeypat
     assert app.dataframe[0].value.iloc[-1]["状态"] == "已完成"
     assert "回购实施结果" in app.selectbox[-1].options
     assert any("09 月 27 日 进行中 → 09 月 30 日 已完成" in element.value for element in app.markdown)
+
+
+def test_matched_filing_with_unknown_status_is_visible_in_both_tabs(source_snapshot, monkeypatch):
+    import jevstock.replay_page as page
+
+    update = doc("result", "update", 28, "回购实施结果", f"方案详见{PLAN_REF}。本次股份变动正在核对。")
+    snapshot = source_snapshot.model_copy(
+        update={"announcements": [*source_snapshot.announcements[:-1], update]}
+    )
+    manifest = SimpleNamespace(cutoffs=DAYS[-2:], references=[])
+    monkeypatch.setattr(page, "load_study", lambda *_: (manifest, snapshot))
+    monkeypatch.setitem(CASES, "wuxi-third", replace(CASES["wuxi-third"], plan_id="current"))
+    monkeypatch.setattr("jevstock.config.settings", lambda: Settings(root=ROOT))
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30)
+    app.query_params["view"] = "replay"
+    app.query_params["on"] = DAYS[-1].isoformat()
+    app.run()
+
+    assert not app.exception and not app.error
+    assert app.dataframe[0].value.iloc[-1]["状态"] == "待核验"
+    assert [
+        selector.value
+        for selector in app.selectbox
+        if selector.label in {"查看哪份公告的原文依据", "选择待核验公告"}
+    ] == ["result", "result"]
