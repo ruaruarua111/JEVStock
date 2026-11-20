@@ -15,6 +15,10 @@ from .data import Company, Snapshot, StrictModel, load_snapshot, write_snapshot
 from .ingest import fetch_announcement
 
 STUDY_ID = "multi-issuer-2024"
+STUDY_DESCRIPTIONS = {
+    STUDY_ID: "上汽集团与药明康德的三轮真实回购公告，用于评测方案与更新的配对。",
+    "haier-2025-2026": "海尔智家两轮真实回购公告，用于检验另一家公司的编号与时间规则。",
+}
 
 
 class ReviewedDocument(StrictModel):
@@ -44,12 +48,12 @@ class ReviewedPair(StrictModel):
 
 
 class EvaluationManifest(StrictModel):
-    id: Literal["multi-issuer-2024"]
+    id: Literal["multi-issuer-2024", "haier-2025-2026"]
     calendar_source: str
     calendar_start: date
     closed_weekdays: list[date]
     cutoffs: list[date] = Field(min_length=1)
-    companies: list[Company] = Field(min_length=2)
+    companies: list[Company] = Field(min_length=1)
     documents: list[ReviewedDocument] = Field(min_length=3)
     references: list[ReviewedPair]
 
@@ -85,18 +89,23 @@ class EvaluationManifest(StrictModel):
         return self
 
 
-def study_folder(root: Path) -> Path:
-    return root / "data" / "local" / "evaluation" / STUDY_ID
+def study_folder(root: Path, study_id: str = STUDY_ID) -> Path:
+    return root / "data" / "local" / "evaluation" / study_id
 
 
-def read_manifest(root: Path) -> EvaluationManifest:
-    path = root / "data" / "evaluation" / f"{STUDY_ID}.json"
-    return EvaluationManifest.model_validate_json(path.read_bytes())
+def read_manifest(root: Path, study_id: str = STUDY_ID) -> EvaluationManifest:
+    if study_id not in STUDY_DESCRIPTIONS:
+        raise ValueError(f"未知评测清单 {study_id}")
+    path = root / "data" / "evaluation" / f"{study_id}.json"
+    manifest = EvaluationManifest.model_validate_json(path.read_bytes())
+    if manifest.id != study_id:
+        raise ValueError("评测清单编号与文件名不一致")
+    return manifest
 
 
-def load_study(root: Path) -> tuple[EvaluationManifest, Snapshot]:
-    manifest = read_manifest(root)
-    snapshot = load_snapshot(study_folder(root) / "snapshot.json")
+def load_study(root: Path, study_id: str = STUDY_ID) -> tuple[EvaluationManifest, Snapshot]:
+    manifest = read_manifest(root, study_id)
+    snapshot = load_snapshot(study_folder(root, study_id) / "snapshot.json")
     docs = {doc.id: doc for doc in snapshot.announcements}
     if (
         snapshot.id != manifest.id
@@ -148,9 +157,9 @@ def build_labels(manifest: EvaluationManifest, snapshot: Snapshot, as_of: date) 
     }
 
 
-def prepare_study(root: Path, *, refresh: bool = False) -> dict:
-    manifest = read_manifest(root)
-    folder = study_folder(root)
+def prepare_study(root: Path, *, study_id: str = STUDY_ID, refresh: bool = False) -> dict:
+    manifest = read_manifest(root, study_id)
+    folder = study_folder(root, study_id)
     docs = []
     for source in manifest.documents:
         doc = fetch_announcement(
@@ -162,13 +171,13 @@ def prepare_study(root: Path, *, refresh: bool = False) -> dict:
         )
         if doc.extraction != "complete" or doc.sha256 != source.text_sha256:
             raise ValueError(f"公告 {source.id} 的正文提取与审定版本不同，请用 pypdf 6.1.3 复核")
-        if not 0 < len(doc.text.strip()) <= Settings().max_document_chars:
+        if study_id == STUDY_ID and not 0 < len(doc.text.strip()) <= Settings().max_document_chars:
             raise ValueError(f"公告 {source.id} 超出当前研究正文预算")
         docs.append(doc)
     snapshot = Snapshot(
         id=manifest.id,
         kind="source",
-        description="上汽集团与药明康德的三轮真实回购公告，用于评测方案与更新的配对。",
+        description=STUDY_DESCRIPTIONS[study_id],
         source_note=f"原文按清单校验，交易日历依据 {manifest.calendar_source}。快照只包含公告。",
         calendar=manifest.calendar(),
         companies=manifest.companies,

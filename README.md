@@ -14,6 +14,8 @@
 
 [演示步骤](docs/demo-guide.md) · [真实案例与实测结果](docs/real-demo.md) · [开发与复现](docs/development.md)
 
+[回购事件回放演示](docs/repurchase-replay.md)说明如何按历史日期查看回购状态、核对正文引用并进入上汽模拟案例。
+
 ## 已实现什么
 
 | 能力 | 实现范围 |

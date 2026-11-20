@@ -6,6 +6,7 @@ import json
 import re
 import time
 import uuid
+from collections import defaultdict
 from datetime import date, datetime
 from datetime import time as daytime
 from pathlib import Path
@@ -16,7 +17,8 @@ import httpx
 from pydantic import Field
 
 from .config import Settings
-from .data import SHANGHAI, Snapshot, StrictModel
+from .data import SHANGHAI, Announcement, Snapshot, StrictModel
+from .repurchase_evidence import inspect_announcements
 
 MATCH_CONDITION = (
     "右侧公告的本次披露主体是否是左侧公司回购计划的实际进展、完成或终止？"
@@ -33,6 +35,8 @@ CHOICE_CONDITION = "根据本次披露主体给回购公告分类；忽略其他
 SCORE_CONDITION = "只评价回购公告证据的完整程度，按是否明确方案、进展和金额分级。不是收益预测。"
 COMPANY_KEY_OVERLAP = "jev_keys_overlap(p.company_keys, u.company_keys)"
 PLAN_KEY_OVERLAP = "jev_keys_overlap(p.plan_keys, u.plan_keys)"
+PLAN_PRECEDES_UPDATE = "p.available_at <= u.available_at"
+PLAN_CANDIDATE_OVERLAP = "jev_keys_overlap(p.candidate_plan_ids, u.candidate_plan_ids)"
 
 
 class ResearchTask(StrictModel):
@@ -130,8 +134,11 @@ def _rows(cursor):
     return [dict(zip(names, row)) for row in cursor.fetchall()]
 
 
-def semantic_join_sql(pruning: bool) -> str:
-    key = f"AND {COMPANY_KEY_OVERLAP} AND {PLAN_KEY_OVERLAP}" if pruning else ""
+def semantic_join_sql(pruning: bool, *, restrict_plan_candidates: bool = False) -> str:
+    conditions = [COMPANY_KEY_OVERLAP, PLAN_KEY_OVERLAP] if pruning else []
+    if pruning and restrict_plan_candidates:
+        conditions.append(PLAN_CANDIDATE_OVERLAP)
+    filters = "\n ".join(f"AND {condition}" for condition in conditions)
     return f"""
 SELECT p.id AS plan_id, u.id AS update_id, p.symbol,
        p.title AS plan_title, u.title AS update_title, u.available_at,
@@ -140,9 +147,32 @@ FROM plan_candidates p JOIN update_candidates u
   ON jev_holds({sql_string(MATCH_CONDITION)},
        struct_pack(symbol := p.symbol, published_at := CAST(p.available_at AS VARCHAR), text := p.text),
        struct_pack(symbol := u.symbol, published_at := CAST(u.available_at AS VARCHAR), text := u.text))
- {key}
+ {filters}
 ORDER BY u.available_at, p.id, u.id
 """.strip()
+
+
+def plan_ids_for_updates(
+    documents: list[Announcement], calendar: list[date], references: dict[str, str]
+) -> dict[str, list[str]]:
+    plans = defaultdict(list)
+    for doc in documents:
+        if doc.role == "plan":
+            plans[doc.symbol].append((doc.available_at(calendar), doc.id))
+
+    restrictions = {}
+    for doc in documents:
+        if doc.role != "update":
+            continue
+        if doc.id in references:
+            restrictions[doc.id] = [references[doc.id]]
+            continue
+        cutoff = doc.available_at(calendar)
+        prior = [plan_id for at, plan_id in plans[doc.symbol] if at <= cutoff]
+        if len(prior) < len(plans[doc.symbol]):
+            restrictions[doc.id] = prior
+    # A missing entry means all same-company plans remain eligible. An empty list means none is old enough.
+    return restrictions
 
 
 class ResearchEngine:
@@ -238,12 +268,48 @@ class ResearchEngine:
             )
             con, configuration = native_connection(self.config, mode, run_id)
             result["configuration"] = configuration
+            usable = {
+                a.id: a
+                for a in visible
+                if a.extraction == "complete" and 0 < len(a.text.strip()) <= self.config.max_document_chars
+            }
+            references = {}
+            conflicting_keys = set()
+            if mode == "full" and snapshot.kind == "source":
+                _, evidence = inspect_announcements(list(usable.values()), snapshot.calendar)
+                for update_id, findings in evidence.items():
+                    plan_id = findings.plan_id
+                    if plan_id is None:
+                        continue
+                    a, plan = usable[update_id], usable[plan_id]
+                    if a.plan_keys and plan.plan_keys and set(a.plan_keys).isdisjoint(plan.plan_keys):
+                        conflicting_keys.add(update_id)
+                        result["pending"].append(
+                            {"id": update_id, "reason": "正文识别的方案与已登记编号冲突，保留候选以供核验"}
+                        )
+                    else:
+                        references[update_id] = plan_id
+                result["source_references"] = {
+                    update_id: {
+                        "plan_id": plan_id,
+                        "number": evidence[update_id].plan_citations[0].number,
+                        "quotes": [citation.quote for citation in evidence[update_id].plan_citations],
+                    }
+                    for update_id, plan_id in references.items()
+                }
+            # JEVDB 0.1.0 can index key overlap. An inequality in the join would lose that native path.
+            restrictions = (
+                plan_ids_for_updates(list(usable.values()), snapshot.calendar, references)
+                if mode == "full"
+                else {}
+            )
             con.execute(
-                "CREATE TEMP TABLE documents(id VARCHAR, symbol VARCHAR, role VARCHAR, title VARCHAR, text VARCHAR, plan_keys VARCHAR[], available_at TIMESTAMPTZ, usable BOOLEAN)"
+                "CREATE TEMP TABLE documents(id VARCHAR, symbol VARCHAR, role VARCHAR, title VARCHAR, "
+                "text VARCHAR, plan_keys VARCHAR[], candidate_plan_ids VARCHAR[], available_at TIMESTAMPTZ, usable BOOLEAN)"
             )
             if visible:
                 con.executemany(
-                    "INSERT INTO documents VALUES (?,?,?,?,?,?,?,?)",
+                    "INSERT INTO documents VALUES (?,?,?,?,?,?,?,?,?)",
                     [
                         [
                             a.id,
@@ -251,10 +317,10 @@ class ResearchEngine:
                             a.role,
                             a.title,
                             a.text,
-                            a.plan_keys,
+                            None if a.id in conflicting_keys else a.plan_keys,
+                            [a.id] if a.role == "plan" else restrictions.get(a.id),
                             a.available_at(snapshot.calendar),
-                            a.extraction == "complete"
-                            and 0 < len(a.text.strip()) <= self.config.max_document_chars,
+                            a.id in usable,
                         ]
                         for a in visible
                     ],
@@ -275,7 +341,7 @@ class ResearchEngine:
                 result.setdefault("boundary_queries", []).append(
                     {"sql": boundary_sql, "parameters": [role, cutoff.isoformat()]}
                 )
-            sql = semantic_join_sql(mode == "full")
+            sql = semantic_join_sql(mode == "full", restrict_plan_candidates=bool(restrictions))
             pairs = self._query(con, result, "jevdb.semantic_join", sql)
             invalid = [
                 p

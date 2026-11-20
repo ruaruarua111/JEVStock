@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .config import MODEL_REPO, MODEL_REVISION, ROOT, codex_options, settings
 from .data import demo_snapshot, load_snapshot, write_snapshot
+from .evaluation_data import STUDY_DESCRIPTIONS, STUDY_ID, build_labels, load_study, prepare_study
 
 
 def init_token() -> str:
@@ -111,9 +112,12 @@ def main():
     sub.add_parser("stop")
     sub.add_parser("download-model")
     sub.add_parser("init-demo")
-    evaluation = sub.add_parser("prepare-evaluation", help="准备真实多公司公告和配对标注")
+    evaluation = sub.add_parser("prepare-evaluation", help="准备真实公告和配对标注")
+    evaluation.add_argument("--study", choices=STUDY_DESCRIPTIONS, default=STUDY_ID, help="选择公告数据集")
     evaluation.add_argument("--refresh", action="store_true", help="重新下载与核对已登记的 PDF")
     screening = sub.add_parser("audit-evaluation", help="运行真实公告的 JEVDB 筛选评测")
+    screening.add_argument("--study", choices=STUDY_DESCRIPTIONS, default=STUDY_ID, help="选择公告数据集")
+    screening.add_argument("--replay", action="store_true", help="对照从正文识别方案的回放规则")
     screening.add_argument("--as-of", type=date.fromisoformat, help="选择已登记的截至日，默认使用最晚日期")
     screening.add_argument("--output", type=Path)
     serve = sub.add_parser("serve")
@@ -166,17 +170,19 @@ def main():
         write_snapshot(demo_snapshot(), ROOT / "data" / "demo" / "snapshot.json")
         print("已生成明确标注为合成数据的演示快照")
     elif args.command == "prepare-evaluation":
-        from .evaluation_data import prepare_study
-
-        print(json.dumps(prepare_study(ROOT, refresh=args.refresh), ensure_ascii=False, indent=2))
+        result = prepare_study(ROOT, study_id=args.study, refresh=args.refresh)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
     elif args.command == "audit-evaluation":
-        from .evaluation_data import build_labels, load_study
         from .pruning_evaluation import audit_pruning
+        from .repurchase_replay import audit_source_replay
 
-        manifest, snapshot = load_study(ROOT)
+        manifest, snapshot = load_study(ROOT, args.study)
         as_of = args.as_of or manifest.cutoffs[-1]
         labels = build_labels(manifest, snapshot, as_of)
-        report = audit_pruning(snapshot, as_of, labels, max_document_chars=settings().max_document_chars)
+        if args.replay:
+            report = audit_source_replay(snapshot, as_of, labels)
+        else:
+            report = audit_pruning(snapshot, as_of, labels, max_document_chars=settings().max_document_chars)
         output = json.dumps(report, ensure_ascii=False, indent=2)
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)

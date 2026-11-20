@@ -16,6 +16,7 @@ from jevstock.config import ROOT, settings
 from jevstock.data import SHANGHAI, Snapshot, demo_snapshot
 from jevstock.evaluation_page import EVALUATION_PAGE, show_pair_evaluation
 from jevstock.experiments import benchmark, latest_benchmark
+from jevstock.replay_page import REPLAY_PAGE, show_repurchase_replay
 from jevstock.research import ResearchEngine, compile_task, history, latest_workspace_report
 from jevstock.trading import Ledger, TradingError
 
@@ -44,7 +45,7 @@ h1{letter-spacing:-.04em;font-weight:750!important}
     unsafe_allow_html=True,
 )
 config = settings()
-views = {CASE_PAGE: "saic", EVALUATION_PAGE: "evaluation"}
+views = {CASE_PAGE: "saic", REPLAY_PAGE: "replay", EVALUATION_PAGE: "evaluation"}
 requested_view = st.query_params.get("view")
 if "page" not in st.session_state:
     for name, view in views.items():
@@ -57,6 +58,7 @@ with st.sidebar:
         "工作区",
         [
             "研究工作台",
+            REPLAY_PAGE,
             CASE_PAGE,
             EVALUATION_PAGE,
             "公告证据",
@@ -72,6 +74,9 @@ with st.sidebar:
     elif "view" in st.query_params:
         del st.query_params["view"]
 
+if page == REPLAY_PAGE:
+    show_repurchase_replay(config)
+    st.stop()
 if page == EVALUATION_PAGE:
     show_pair_evaluation(config)
     st.stop()
@@ -107,9 +112,12 @@ with st.sidebar:
     st.divider()
     st.markdown("**" + ("合成演示数据" if snapshot.kind == "synthetic" else "真实历史数据") + "**")
     st.caption(snapshot.description)
-    st.caption(
-        "公告判断 · " + ("合成测试规则" if config.profile == "fixture" else "本地 Laya 初判 · Codex 联网复核")
-    )
+    if config.profile == "live":
+        st.caption("公告判断 · 本地 Laya 初判 · Codex 联网复核")
+    elif snapshot.kind == "source":
+        st.caption("回放已保存的真实研究 · 重新核验需启动 live")
+    else:
+        st.caption("公告判断 · 合成测试规则")
     try:
         health = httpx.get(config.fast_url.removesuffix("v1/") + "health", timeout=2, trust_env=False).json()
         if health["profile"] == config.profile:
@@ -381,8 +389,7 @@ def show_saic_demo():
     st.title("上汽集团回购案例")
     st.caption("600104 · 2024 年真实公告与历史行情")
     if config.profile != "live":
-        st.info("当前是合成测试服务。启动 live 后可以打开上汽真实案例。")
-        return
+        st.info("本页可打开已保存的真实研究和模拟案例。启动 live 后可重新运行模型核验。")
     if snapshot.id != SAIC_SNAPSHOT or snapshot.kind != "source":
         if SAIC_SNAPSHOT in dataset_ids:
             st.info("从侧栏「数据快照」选择「真实历史 · 上汽集团」。")
@@ -396,7 +403,8 @@ def show_saic_demo():
         return
     st.subheader("比一比两个截至日")
     st.caption("6 月 13 日的完成公告只有发布日期，按本案例的规则从 6 月 14 日起可见。")
-    if not inference_ready:
+    can_run_models = config.profile == "live" and inference_ready
+    if config.profile == "live" and not inference_ready:
         st.info("模型服务尚未就绪。已保存的研究、对照结果和模拟委托仍可打开。")
     reports = {}
     for day, col in zip(SAIC_DAYS, st.columns(2)):
@@ -404,7 +412,7 @@ def show_saic_demo():
             "整理 600104 的回购计划、进展和完成情况，列出公告证据", [SAIC_SYMBOL], day, snapshot
         )
         saved = latest_workspace_report(
-            config.runtime / "runs", snapshot, config.profile, task=task, completed_only=True
+            config.runtime / "runs", snapshot, "live", task=task, completed_only=True
         )
         reports[day] = saved
         with col, st.container(border=True):
@@ -425,7 +433,7 @@ def show_saic_demo():
             if st.button(
                 "重新核验" if saved else "运行研究",
                 key=f"saic-run-{day}",
-                disabled=not inference_ready,
+                disabled=not can_run_models,
             ):
                 try:
                     with st.spinner("正在读取可见公告并核验，Codex 处理可能需要数分钟。"):
@@ -446,7 +454,7 @@ def show_saic_demo():
     saved_comparison = latest_benchmark(
         config.runtime / "experiments",
         snapshot=snapshot.digest,
-        profile=config.profile,
+        profile="live",
         as_of=last_day.isoformat(),
         symbols=[SAIC_SYMBOL],
     )
@@ -483,6 +491,7 @@ if page == "研究工作台":
         '<div class="flow">① 明确研究需求　 →　 ② 查询与核验公告　 →　 ③ 查看证据　 →　 ④ 手动模拟委托</div>',
         unsafe_allow_html=True,
     )
+    st.button("直接看历史回放", on_click=open_page, args=(REPLAY_PAGE,))
     c1, c2, c3 = st.columns(3)
     c1.metric("证券池", f"{len(snapshot.companies)} 家")
     c2.metric("快照范围", f"{snapshot.calendar[0]:%Y.%m.%d} — {snapshot.calendar[-1]:%m.%d}")
