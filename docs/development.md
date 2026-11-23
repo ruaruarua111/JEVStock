@@ -45,6 +45,19 @@ JEVSTOCK_PROFILE=live .venv/bin/python -m jevstock.cli research \
 
 每次新研究建立新 DuckDB 连接，没有应用层推理缓存；JEVDB 在单次查询内复用重复输入。保存报告和网页恢复只是读取历史记录。
 
+### 评测真实公告的归属决策
+
+按[使用指南](usage-guide.md)准备两组真实公告后，在项目根目录运行以下命令。默认使用该组已登记的最晚截止日，也可以用 `--as-of` 指定其中一个已登记日期。
+
+```bash
+.venv/bin/python -m jevstock.cli audit-decisions --study multi-issuer-2024 --output runtime/decisions-multi-issuer.json
+.venv/bin/python -m jevstock.cli audit-decisions --study haier-2025-2026 --output runtime/decisions-haier.json
+```
+
+同一截止日的三种规则共用 JEVDB 计算的同公司、时间顺序候选。比较最近披露日的唯一方案、正文引用编号，以及缺少编号时加查结构化的首次披露日。首披日须指向唯一可见方案，日期冲突、编号待核验或有多个方案时保留为待核验。
+
+报告按更新公告计正确、错配、待核验和自动覆盖率，保存每次选择的公告、依据和快照校验值。海尔智家 2026-03-30 的三条更新中，最近方案有一次错配，编号规则确认一条，加入首次披露日后确认两条，其余一条待核验。
+
 ## 刷新数据与导出演示
 
 ```bash
