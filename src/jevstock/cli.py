@@ -125,6 +125,10 @@ def main():
     serve.add_argument("--port", type=int, default=8765)
     validate = sub.add_parser("validate")
     validate.add_argument("snapshot", type=Path)
+    decisions = sub.add_parser("audit-decisions", help="评测真实公告的方案归属决策")
+    decisions.add_argument("--study", choices=STUDY_DESCRIPTIONS, default=STUDY_ID)
+    decisions.add_argument("--as-of", type=date.fromisoformat, help="已登记的截止日，默认使用最晚日期")
+    decisions.add_argument("--output", type=Path)
     research = sub.add_parser("research")
     research.add_argument("--snapshot", type=Path, default=ROOT / "data" / "demo" / "snapshot.json")
     research.add_argument("--as-of", type=date.fromisoformat, default=date(2026, 10, 14))
@@ -202,6 +206,17 @@ def main():
         print(
             json.dumps({"valid": True, "id": snapshot.id, "kind": snapshot.kind, "sha256": snapshot.digest})
         )
+    elif args.command == "audit-decisions":
+        from .decision_audit import audit_decisions
+
+        manifest, snapshot = load_study(ROOT, args.study)
+        as_of = args.as_of or manifest.cutoffs[-1]
+        labels = build_labels(manifest, snapshot, as_of)
+        report = json.dumps(audit_decisions(snapshot, as_of, labels), ensure_ascii=False, indent=2)
+        if args.output:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(report, encoding="utf-8")
+        print(report)
     elif args.command == "research":
         from .research import ResearchEngine, compile_task
 
