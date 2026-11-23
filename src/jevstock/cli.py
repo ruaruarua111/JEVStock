@@ -117,7 +117,9 @@ def main():
     evaluation.add_argument("--refresh", action="store_true", help="重新下载与核对已登记的 PDF")
     screening = sub.add_parser("audit-evaluation", help="运行真实公告的 JEVDB 筛选评测")
     screening.add_argument("--study", choices=STUDY_DESCRIPTIONS, default=STUDY_ID, help="选择公告数据集")
-    screening.add_argument("--replay", action="store_true", help="对照从正文识别方案的回放规则")
+    screen_modes = screening.add_mutually_exclusive_group()
+    screen_modes.add_argument("--replay", action="store_true", help="对照从正文识别方案的回放规则")
+    screen_modes.add_argument("--all-cutoffs", action="store_true", help="对照所有已登记截至日的两种筛选")
     screening.add_argument("--as-of", type=date.fromisoformat, help="选择已登记的截至日，默认使用最晚日期")
     screening.add_argument("--output", type=Path)
     serve = sub.add_parser("serve")
@@ -173,17 +175,20 @@ def main():
         result = prepare_study(ROOT, study_id=args.study, refresh=args.refresh)
         print(json.dumps(result, ensure_ascii=False, indent=2))
     elif args.command == "audit-evaluation":
+        from .evaluation_timeline import audit_screening_timeline
         from .pruning_evaluation import audit_pruning
         from .repurchase_replay import audit_source_replay
 
+        if args.all_cutoffs and args.as_of is not None:
+            screening.error("--all-cutoffs 与 --as-of 只能选一个")
         manifest, snapshot = load_study(ROOT, args.study)
-        as_of = args.as_of or manifest.cutoffs[-1]
-        labels = build_labels(manifest, snapshot, as_of)
-        # 两种评测用同一批标注。--replay 检查正文引用和可见顺序带来的筛选效果。
-        if args.replay:
-            report = audit_source_replay(snapshot, as_of, labels)
+        if args.all_cutoffs:
+            report = audit_screening_timeline(manifest, snapshot)
         else:
-            report = audit_pruning(snapshot, as_of, labels)
+            as_of = args.as_of or manifest.cutoffs[-1]
+            labels = build_labels(manifest, snapshot, as_of)
+            audit = audit_source_replay if args.replay else audit_pruning
+            report = audit(snapshot, as_of, labels)
         output = json.dumps(report, ensure_ascii=False, indent=2)
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)

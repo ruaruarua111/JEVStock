@@ -9,7 +9,9 @@ import pandas as pd
 import streamlit as st
 
 from .config import Settings
-from .evaluation_data import STUDY_ID, build_labels, load_study
+from .data import Snapshot
+from .evaluation_data import STUDY_ID, EvaluationManifest, build_labels, load_study
+from .evaluation_timeline import audit_screening_timeline
 from .experiments import latest_benchmark
 from .i18n import app_url, localized_key, tr
 from .pruning_evaluation import audit_pruning
@@ -144,6 +146,130 @@ def show_model_comparison(config, report, labels):
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
 
+def select_audit_date(container, manifest: EvaluationManifest, label: str):
+    return container.selectbox(
+        label,
+        manifest.cutoffs,
+        index=len(manifest.cutoffs) - 1,
+        key=f"cutoff-{manifest.id}",
+    )
+
+
+def show_screening_timeline(manifest: EvaluationManifest, snapshot: Snapshot):
+    with st.spinner(tr("正在核对各日期的可见公告…", "Checking filings visible at each cutoff…")):
+        report = audit_screening_timeline(manifest, snapshot)
+    dates = report["dates"]
+    registered = tr("登记编号", "Registered IDs")
+    source = tr("正文与顺序", "Source evidence and chronology")
+    method_order = [registered, source]
+    st.subheader(tr("两个筛选规则各保留多少候选", "Candidate pairs retained by each rule"))
+    st.caption(
+        tr(
+            "每个截止日使用截至 15:00 可见的公告。登记编号使用已核对的编号键，正文规则检查引用和披露顺序。",
+            "Each cutoff uses filings visible at 15:00. One rule uses registered IDs; the other checks "
+            "source references and filing order.",
+        )
+    )
+    chart_rows = [
+        {"as_of": row["as_of"], "rule": label, **row["screens"][method]}
+        for row in dates
+        for method, label in (("registered_keys", registered), ("source_evidence", source))
+    ]
+    chart = (
+        alt.Chart(pd.DataFrame(chart_rows))
+        .mark_bar(cornerRadiusEnd=4)
+        .encode(
+            y=alt.Y(
+                "as_of:N",
+                title=None,
+                sort=[row["as_of"] for row in dates],
+                scale=alt.Scale(type="band"),
+                axis=alt.Axis(labelAngle=0),
+            ),
+            yOffset=alt.YOffset("rule:N", sort=method_order),
+            x=alt.X(
+                "retained:Q", title=tr("保留候选数", "Candidates retained"), axis=alt.Axis(tickMinStep=1)
+            ),
+            color=alt.Color(
+                "rule:N",
+                title=None,
+                scale=alt.Scale(domain=method_order, range=["#5574b1", "#21806b"]),
+                legend=alt.Legend(orient="bottom", columns=1),
+            ),
+            tooltip=[
+                alt.Tooltip("as_of:O", title=tr("截止日", "Cutoff")),
+                alt.Tooltip("rule:N", title=tr("筛选规则", "Rule")),
+                alt.Tooltip("retained:Q", title=tr("保留候选", "Retained"), format="d"),
+                alt.Tooltip(
+                    "missed_verified:Q", title=tr("漏筛正确配对", "Verified pairs missed"), format="d"
+                ),
+            ],
+        )
+        # 固定离散刻度的步长，让同一天的两根柱子有独立的纵向空间。
+        .properties(height=alt.Step(42))
+    )
+    st.altair_chart(chart, width="stretch", key="timeline-screening-chart")
+    st.dataframe(
+        [
+            {
+                tr("截止日", "Cutoff"): row["as_of"],
+                tr("全部候选", "Initial pairs"): row["all_pairs"],
+                tr("同公司", "Same company"): row["same_company_pairs"],
+                tr("人工确认", "Verified pairs"): row["verified_pairs"],
+                tr("编号保留", "IDs retained"): row["screens"]["registered_keys"]["retained"],
+                tr("编号漏筛", "IDs missed"): row["screens"]["registered_keys"]["missed_verified"],
+                tr("正文保留", "Evidence retained"): row["screens"]["source_evidence"]["retained"],
+                tr("正文漏筛", "Evidence missed"): row["screens"]["source_evidence"]["missed_verified"],
+            }
+            for row in dates
+        ],
+        hide_index=True,
+        width="stretch",
+    )
+    st.caption(
+        tr(
+            "漏筛数指被排除的人工确认配对。同一配对可能在多个日期出现。",
+            "Missed counts measure verified pairs removed by a rule. Pairs can recur across cutoffs.",
+        )
+    )
+    st.subheader(tr("哪些配对的去留不同", "Pairs treated differently"))
+    selected = select_audit_date(st, manifest, tr("核对差异的日期", "Cutoff to inspect"))
+    differences = next(row["changed_pairs"] for row in dates if row["as_of"] == selected.isoformat())
+    if differences:
+        titles = {doc.id: doc.title for doc in snapshot.announcements}
+        kept = {True: tr("保留", "Retained"), False: tr("排除", "Excluded")}
+        rows = []
+        for pair in differences:
+            if pair["source_evidence_kept"]:
+                reason = tr("正文规则允许保留", "Retained under source rules")
+            elif not pair["chronology_pass"]:
+                reason = tr("方案晚于更新", "Plan came after the update")
+            else:
+                reason = tr("正文引用另一方案", "Source refers to a different plan")
+            rows.append(
+                {
+                    tr("方案公告", "Plan filing"): titles[pair["plan_id"]],
+                    tr("更新公告", "Update filing"): titles[pair["update_id"]],
+                    registered: kept[pair["registered_keys_kept"]],
+                    source: kept[pair["source_evidence_kept"]],
+                    tr("正文依据", "Source rule reason"): reason,
+                    tr("人工核对", "Reference check"): (
+                        tr("同一轮", "Same round") if pair["verified"] else tr("不同轮", "Different rounds")
+                    ),
+                }
+            )
+        st.dataframe(rows, hide_index=True, width="stretch")
+    else:
+        st.info(tr("这一天两个规则保留的配对相同。", "Both rules kept the same pairs on this date."))
+    st.download_button(
+        tr("下载跨日期评测报告", "Download audit across dates"),
+        json.dumps(report, ensure_ascii=False, indent=2),
+        f"{manifest.id}-screening-timeline.json",
+        "application/json",
+        on_click="ignore",
+    )
+
+
 def show_pair_evaluation(config: Settings):
     st.title(tr("真实公告配对评测", "Filing Pairing Audit"))
     st.caption(
@@ -152,9 +278,20 @@ def show_pair_evaluation(config: Settings):
             "Check whether screening preserves the pairs verified in source filings.",
         )
     )
+    views = {"day": tr("单日明细", "Single-day audit"), "timeline": tr("跨日期对照", "Compare dates")}
+    view = st.segmented_control(
+        tr("评测视图", "Audit view"),
+        list(views),
+        default=st.session_state.get("active-audit-view", "day"),
+        format_func=views.__getitem__,
+        key=localized_key("evaluation-view"),
+        label_visibility="collapsed",
+        required=True,
+    )
+    st.session_state["active-audit-view"] = view
     requested = st.query_params.get("study", st.session_state.get("active-study", STUDY_ID))
     with st.container(border=True, key="evaluation-controls"):
-        scope, cutoff = st.columns(2)
+        scope, cutoff = st.columns(2) if view == "day" else (st, None)
         study = scope.selectbox(
             tr("评测公告组", "Filing set"),
             list(STUDIES),
@@ -178,19 +315,19 @@ def show_pair_evaluation(config: Settings):
     except (OSError, ValueError) as exc:
         st.error(f"本机评测数据校验失败。{exc}")
         return
-    companies = {company.symbol: company.name for company in snapshot.companies}
-    as_of = cutoff.selectbox(
-        tr("评测截止日（收盘 15:00）", "Audit cutoff (15:00 close)"),
-        manifest.cutoffs,
-        index=len(manifest.cutoffs) - 1,
-        key=f"cutoff-{study}",
-    )
     try:
+        if view == "timeline":
+            show_screening_timeline(manifest, snapshot)
+            return
+        as_of = select_audit_date(
+            cutoff, manifest, tr("评测截止日（收盘 15:00）", "Audit cutoff (15:00 close)")
+        )
         labels = build_labels(manifest, snapshot, as_of)
         result = audit_pruning(snapshot, as_of, labels)
     except (ValueError, RuntimeError, OSError) as exc:
         st.error(f"JEVDB 评测未完成。{exc}")
         return
+    companies = {company.symbol: company.name for company in snapshot.companies}
     counts = result["counts"]
     for column, label, key in zip(
         st.columns(4),

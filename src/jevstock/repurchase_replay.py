@@ -103,20 +103,28 @@ def replay_announcements(snapshot: Snapshot, as_of: date, symbols: list[str]) ->
     return Replay(visible, headers, evidence, pairs, incomplete)
 
 
+def screening_sets(replay: Replay) -> dict[str, set[tuple[str, str]]]:
+    return {
+        "all": {(pair.plan_id, pair.update_id) for pair in replay.pairs},
+        "registered_keys": {(pair.plan_id, pair.update_id) for pair in replay.pairs if pair.v12_kept},
+        "source_evidence": {(pair.plan_id, pair.update_id) for pair in replay.pairs if pair.evidence_kept},
+    }
+
+
 def screening_counts(replay: Replay, positives: set[tuple[str, str]]) -> list[dict]:
     """Use reference answers only after the source rules and SQL have finished."""
-    comparisons = (
-        ("全量候选", replay.pairs),
-        ("V1.2 已登记编号", [pair for pair in replay.pairs if pair.v12_kept]),
-        ("正文引用 + 可见顺序", [pair for pair in replay.pairs if pair.evidence_kept]),
-    )
+    labels = {
+        "all": "全量候选",
+        "registered_keys": "V1.2 已登记编号",
+        "source_evidence": "正文引用 + 可见顺序",
+    }
     return [
         {
-            "方法": method,
+            "方法": labels[method],
             "保留候选": len(pairs),
-            "漏筛真配对": len(positives - {(pair.plan_id, pair.update_id) for pair in pairs}),
+            "漏筛真配对": len(positives - pairs),
         }
-        for method, pairs in comparisons
+        for method, pairs in screening_sets(replay).items()
     ]
 
 
