@@ -55,6 +55,30 @@ class CodexRunner:
         self.timeout = timeout or options["timeout_seconds"]
         self.work_root = work_root or ROOT / "runtime" / "codex-jobs"
         self.lock = threading.Lock()
+        # 分类子进程只读传入的公告。开发用 AGENTS 和宿主技能目录不属于公告证据。
+        # 配置仅作用于本次 CLI；保留登录、只读沙箱与工具调用拒绝检查。
+        self.context_flags = ["-c", "project_doc_max_bytes=0"]
+        if self.executable and Path(self.executable).is_file():
+            try:
+                probe = subprocess.run(
+                    [self.executable, "features", "list"],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                    check=False,
+                )
+                names = (
+                    {line.split()[0] for line in probe.stdout.splitlines() if line.split()}
+                    if probe.returncode == 0
+                    else set()
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                names = set()
+            for name in ("apps", "plugins", "multi_agent", "skill_search"):
+                if name in names:
+                    self.context_flags.extend(["--disable", name])
+            if "skip_host_skill_discovery" in names:
+                self.context_flags.extend(["--enable", "skip_host_skill_discovery"])
 
     def decide(self, messages: list[dict], schema: dict) -> Decision:
         if not self.executable:
@@ -83,6 +107,7 @@ class CodexRunner:
             ]
             configured_model = self.model
             command += ["--model", configured_model, "-c", f'model_reasoning_effort="{self.effort}"']
+            command += self.context_flags
             command += ["-"]
             prompt = (
                 "You are a bounded JSON classification function. Do not use ANY tools, files, shell, web, "

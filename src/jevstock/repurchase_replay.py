@@ -73,7 +73,7 @@ def replay_announcements(snapshot: Snapshot, as_of: date, symbols: list[str]) ->
     for doc in visible:
         target = usable if doc.extraction == "complete" and doc.text.strip() else incomplete
         target.append(doc)
-    headers, evidence = inspect_announcements(usable, snapshot.calendar)
+    headers, evidence = inspect_announcements(usable, snapshot.visibility_calendar)
     with closing(open_jevdb()) as con:
         con.execute("SET threads = 1")
         con.execute("""
@@ -91,7 +91,7 @@ def replay_announcements(snapshot: Snapshot, as_of: date, symbols: list[str]) ->
                     doc.id,
                     doc.role,
                     doc.disclosure_day(),
-                    doc.available_at(snapshot.calendar),
+                    doc.available_at(snapshot.visibility_calendar),
                     [doc.symbol],
                     doc.plan_keys,
                     [plan_id] if plan_id else None,

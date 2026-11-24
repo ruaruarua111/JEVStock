@@ -1,0 +1,237 @@
+"""Business API contracts, job idempotency and end-to-end non-model backtests."""
+
+from __future__ import annotations
+
+import json
+import time
+
+from fastapi.testclient import TestClient
+from test_decisions import new_company_market
+
+from jevstock.api import create_business_app
+from jevstock.config import Settings
+from jevstock.repository import Repository
+
+
+def finished(client, job_id):
+    deadline = time.monotonic() + 40
+    while time.monotonic() < deadline:
+        row = client.get(f"/api/v1/jobs/{job_id}").json()
+        if row["status"] in {"succeeded", "failed", "interrupted"}:
+            return row
+        time.sleep(0.05)
+    raise AssertionError("business job did not finish")
+
+
+def test_api_import_decision_account_conflict_and_job_recovery(tmp_path):
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    (runtime / "local-token").write_text("test-business-token")
+    snapshot = new_company_market()
+    with TestClient(create_business_app(Settings(root=tmp_path), "test-business-token")) as client:
+        assert client.get("/api/v1/health").status_code == 200
+        assert client.get("/api/v1/datasets").status_code == 401
+        client.headers["Authorization"] = "Bearer test-business-token"
+        summary = client.post("/api/v1/dataset-imports", json={"snapshot": snapshot.model_dump(mode="json")})
+        assert summary.status_code == 200
+        key = summary.json()["key"]
+        assert Repository(tmp_path).get(key).digest == snapshot.digest
+        assert client.get("/api/v1/datasets").json()["datasets"][0]["companies"][0]["symbol"] == "600880"
+        on = str(snapshot.calendar[12])
+        decision = client.post(
+            "/api/v1/decision-runs",
+            json={
+                "dataset_key": key,
+                "symbols": ["600880"],
+                "as_of": on,
+                "use_events": False,
+            },
+        )
+        assert decision.status_code == 200 and decision.json()["decisions"][0]["action"] == "buy"
+        restored = client.get(f"/api/v1/decision-runs/{decision.json()['id']}")
+        assert restored.json() == decision.json()
+        state = client.post(
+            "/api/v1/accounts", json={"dataset_key": key, "name": "API test", "on": on}
+        ).json()
+        linked = client.post(
+            "/api/v1/decision-runs",
+            json={
+                "dataset_key": key,
+                "symbols": ["600880"],
+                "as_of": on,
+                "use_events": False,
+                "account_id": state["id"],
+            },
+        ).json()
+        body = {
+            "dataset_key": key,
+            "expected_day": state["day"],
+            "expected_version": state["version"],
+            "symbol": "600880",
+            "side": "buy",
+            "quantity": 100,
+            "limit": snapshot.bar("600880", snapshot.calendar[12]).close,
+            "request_key": "api-order",
+            "decision_id": linked["id"],
+        }
+        first = client.post(f"/api/v1/accounts/{state['id']}/orders", json=body)
+        assert first.status_code == 200
+        assert (
+            client.post(f"/api/v1/accounts/{state['id']}/orders", json=body).json()["id"]
+            == first.json()["id"]
+        )
+        assert (
+            client.post(
+                f"/api/v1/accounts/{state['id']}/orders", json=dict(body, request_key="stale")
+            ).status_code
+            == 409
+        )
+        current = client.get(f"/api/v1/accounts/{state['id']}", params={"dataset_key": key}).json()
+        stale = client.post(
+            f"/api/v1/accounts/{state['id']}/orders",
+            json=dict(body, request_key="old-decision", expected_version=current["version"]),
+        )
+        assert stale.status_code == 409 and "重新生成决策" in stale.json()["error"]["message"]
+        backtest = {
+            "dataset_key": key,
+            "symbols": ["600880"],
+            "start": str(snapshot.calendar[6]),
+            "end": str(snapshot.calendar[16]),
+            "with_events": False,
+            "request_key": "same-experiment",
+        }
+        response = client.post("/api/v1/backtests", json=backtest)
+        assert response.status_code == 202
+        job_id = response.json()["id"]
+        assert client.post("/api/v1/backtests", json=backtest).json()["id"] == job_id
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            job = client.get(f"/api/v1/jobs/{job_id}").json()
+            if job["status"] in {"succeeded", "failed"}:
+                break
+            time.sleep(0.05)
+        assert job["status"] == "succeeded", job
+        result = client.get(f"/api/v1/backtests/{job['result']['backtest_id']}").json()
+        assert len(result["groups"]) == 3
+        assert result["event_research"] == "not_requested"
+        assert client.post("/api/v1/backtests", json=dict(backtest, cash="50000")).status_code == 400
+        assert client.get("/api/v1/decision-runs/..").status_code in {404, 400}
+    saved = json.loads((runtime / "jobs" / f"{job_id}.json").read_text())
+    assert saved["status"] == "succeeded"
+
+
+def test_native_jevdb_research_restores_through_business_api(server_factory, snapshot):
+    with server_factory() as config, TestClient(create_business_app(config, "integration-local")) as client:
+        client.headers["Authorization"] = "Bearer integration-local"
+        key = client.post(
+            "/api/v1/dataset-imports", json={"snapshot": snapshot.model_dump(mode="json")}
+        ).json()["key"]
+        request = {
+            "dataset_key": key,
+            "symbols": ["600100", "600101"],
+            "as_of": "2026-10-14",
+            "request_key": "native-research",
+        }
+        queued = client.post("/api/v1/research-runs", json=request)
+        assert queued.status_code == 202
+        job = finished(client, queued.json()["id"])
+        assert job["status"] == "succeeded", job
+        result = job["result"]
+        assert {f["state"] for f in result["facts"]} >= {"active", "completed", "terminated"}
+        raw = client.get(f"/api/v1/research-runs/{result['research_id']}").json()
+        assert raw["queries"] and raw["events"] and raw["model_calls"]
+        assert client.get(f"/api/v1/research-runs/{result['research_id']}/facts").json() == result
+        assert (
+            client.get("/api/v1/records", params={"dataset_key": key}).json()["records"][0]["id"]
+            == result["research_id"]
+        )
+        # 恢复只读同一份结果，不会建立新的研究或后台任务。
+        assert len(client.get("/api/v1/jobs").json()["jobs"]) == 1
+
+
+def test_unknown_real_flags_fail_experiment_instead_of_producing_cash_curve(tmp_path):
+    snapshot = new_company_market()
+    snapshot.bars[12].special_treatment = None
+    with TestClient(create_business_app(Settings(root=tmp_path), "test")) as client:
+        client.headers["Authorization"] = "Bearer test"
+        key = client.post(
+            "/api/v1/dataset-imports", json={"snapshot": snapshot.model_dump(mode="json")}
+        ).json()["key"]
+        queued = client.post(
+            "/api/v1/backtests",
+            json={
+                "dataset_key": key,
+                "symbols": ["600880"],
+                "start": str(snapshot.calendar[6]),
+                "end": str(snapshot.calendar[16]),
+                "with_events": False,
+                "request_key": "unknown-flags",
+            },
+        )
+        job = finished(client, queued.json()["id"])
+        assert job["status"] == "failed" and "待核验" in job["error"]
+        assert not list((tmp_path / "runtime/backtest-runs").glob("*.json"))
+
+
+def test_bad_dataset_does_not_hide_valid_inputs_and_pdf_error_is_readable(tmp_path):
+    Repository(tmp_path).put(new_company_market().model_dump(mode="json"))
+    (tmp_path / "data/local/broken.json").write_text("{", encoding="utf-8")
+    with TestClient(create_business_app(Settings(root=tmp_path), "test")) as client:
+        client.headers["Authorization"] = "Bearer test"
+        listing = client.get("/api/v1/datasets").json()
+        assert len(listing["datasets"]) == 1 and listing["errors"]
+        response = client.post("/api/v1/dataset-imports/pdf", json={"manifest": {}, "files": [{}]})
+        assert response.status_code == 400 and "PDF" in response.json()["error"]["message"]
+
+
+def test_explicit_replay_uses_only_covered_past_research(server_factory, snapshot, monkeypatch):
+    with server_factory() as config, TestClient(create_business_app(config, "integration-local")) as client:
+        client.headers["Authorization"] = "Bearer integration-local"
+        key = client.post(
+            "/api/v1/dataset-imports", json={"snapshot": snapshot.model_dump(mode="json")}
+        ).json()["key"]
+        body = {
+            "dataset_key": key,
+            "symbols": ["600100"],
+            "start": "2026-10-15",
+            "end": "2026-10-23",
+            "params": {"trend_window": 2, "volatility_window": 2},
+            "request_key": "fresh-source",
+        }
+        first = finished(client, client.post("/api/v1/backtests", json=body).json()["id"])
+        assert first["status"] == "succeeded", first
+        source_id = first["result"]["backtest_id"]
+        source = client.get(f"/api/v1/backtests/{source_id}").json()
+
+        def forbidden(*_args, **_kwargs):
+            raise AssertionError("replay unexpectedly invoked a new model research")
+
+        service = client.app.state.service
+        monkeypatch.setattr(service, "research", forbidden)
+        replay = finished(
+            client,
+            client.post(
+                "/api/v1/backtests", json=dict(body, request_key="explicit-replay", research_from=source_id)
+            ).json()["id"],
+        )
+        assert replay["status"] == "succeeded", replay
+        result = client.get(f"/api/v1/backtests/{replay['result']['backtest_id']}").json()
+        assert result["new_model_calls"] == 0 and result["event_research"] == "frozen_reports"
+        assert [(g["pnl_fen"], g["filled_orders"]) for g in result["groups"]] == [
+            (g["pnl_fen"], g["filled_orders"]) for g in source["groups"]
+        ]
+        # 删除早期研究，只留下后来才得到的报告。不能自动借用它或偷偷重跑模型。
+        later = max(
+            (service.repo.read_run("runs", key) for key in source["research_ids"]),
+            key=lambda r: r["task"]["as_of"],
+        )
+        bad = service.repo.save_run(
+            "backtest-runs", {"id": "b" * 32, "dataset_key": key, "research_ids": [later["id"]]}
+        )
+        refused = finished(
+            client,
+            client.post(
+                "/api/v1/backtests", json=dict(body, request_key="future-only", research_from=bad["id"])
+            ).json()["id"],
+        )
+        assert refused["status"] == "failed" and "未来结论" in refused["error"]

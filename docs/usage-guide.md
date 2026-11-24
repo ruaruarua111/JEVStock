@@ -4,6 +4,261 @@ JEVStock 面向研究上市公司回购的个人研究者和课程演示者。�
 
 课程题目二要求给出可演示的「用户需求 → 工具调用 → 结果展示」，说明组件、数据和权限，并交付可运行原型、源码和运行说明。包含交易时还要交代现金与持仓、订单有效性、成交价、手续费与滑点。可以用上汽案例走完这条链，用真实公告评测解释公司和方案编号怎样减少候选，再用模拟买卖展示费用与 T+1。组件的输入、输出和权限见[组件审查](components.md)和仓库的 [Skills](../skills)，交易假设见[模拟市场规则](market-rules.md)。
 
+## 命令行运行清单
+
+这份清单运行**当前代码**，适用于本机已经配置好的 WSL 与 `.venv`。可以逐条执行，不调用 `start.sh` 或 `run-wsl.ps1`。首次安装与缺失依赖的处理见后面的“开始运行”。本轮新增 8000 业务 API、通用定向采集与事件风险决策；原研究和案例命令继续保留。
+
+### 1. 进入项目与虚拟环境
+
+在 **JEVStock 仓库根目录**打开 Windows PowerShell，再进入 Ubuntu。
+
+```powershell
+wsl.exe -d Ubuntu-24.04
+```
+
+从仓库目录进入后，先切到 Git 项目根目录。以下全部是 **WSL 中的 Bash 命令**，`.venv/bin/python` 指向项目的 Linux 虚拟环境，无需另外激活环境。新开第二、第三个终端时也要执行这段准备命令。如果 Git 提示当前不在仓库内，先进入自己克隆的 JEVStock 目录。
+
+```bash
+cd "$(git rev-parse --show-toplevel)"
+pwd
+.venv/bin/python --version
+export PYTHONPATH="$PWD/src"
+export HF_HOME="$PWD/.cache/huggingface"
+export JEVSTOCK_PROFILE=live
+.venv/bin/python -m jevstock.cli doctor
+```
+
+| 指令 | 在做什么 |
+| --- | --- |
+| `pwd` | 显示当前目录，后续相对路径从这里解析 |
+| `.venv/bin/python --version` | 确认使用项目解释器，本机核对为 Python 3.12.3 |
+| `export PYTHONPATH=...` | 让 Python 读取本仓库的 `src/` 源码 |
+| `export HF_HOME=...` | 将本次终端的 Hugging Face 缓存指向项目目录 |
+| `export JEVSTOCK_PROFILE=live` | 设置本终端后续页面与研究使用真实模型模式，环境变量不会自动传到别的新终端 |
+| `python -m jevstock.cli doctor` | 执行 `src/jevstock/cli.py` 的环境检查，不启动网页、不做研究、不下载行情 |
+
+`doctor` 应核对原生 JEVDB、Codex 可执行文件与登录、本地权重清单。它不加载并试跑完整模型，因此通过不等于服务已启动或真实研究已完成。本机已有环境不必每次重复安装或下载模型。
+
+若 `data/demo/snapshot.json` 不存在，先执行一次下面的初始化，再启动网页。该命令生成明确标记的合成样本，并初始化本地服务令牌，不下载真实证券数据。
+
+```bash
+.venv/bin/python -m jevstock.cli init-demo
+```
+
+### 2. 终端 A 启动模型服务
+
+完成上面的终端准备后执行。
+
+```bash
+.venv/bin/python -m jevstock.cli serve --profile live --port 8765
+```
+
+执行链是 `src/jevstock/cli.py → server.py → models.py`。它加载本机 CPU Laya，并创建 Codex 慢核验适配器，在 `127.0.0.1:8765` 监听。Laya 冷加载期间可能暂时无法访问健康接口。终端保持占用是正常现象，按 Ctrl+C 停止该服务。
+
+该服务自动创建或复用 `runtime/local-token`，不要打印或提交这个令牌。8765 提供模型接口，打开这个端口不会出现软件页面。
+
+### 3. 终端 B 启动业务接口
+
+另开仓库根目录的 WSL 终端，执行第 1 步的环境准备，再运行：
+
+```bash
+.venv/bin/python -m jevstock.cli api --profile live --port 8000
+```
+
+执行链是 `cli.py → api.py → application.py`。8000 负责资料、研究、建议、回测和模拟账户；长任务在后台串行执行，刷新网页不会重跑。接口契约可在本机 `http://127.0.0.1:8000/docs` 查看。终端保持打开。
+
+### 4. 终端 C 启动网页
+
+另开一个位于仓库根目录的 PowerShell，进入 WSL，重新执行第 1 步的三个 `export`，再运行。
+
+```bash
+.venv/bin/python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8501 --server.headless true --browser.gatherUsageStats false
+```
+
+该命令由 Streamlit 执行根目录的 `app.py`，页面再加载 `src/jevstock/` 中的页面与现有业务模块。`--server.port` 设置端口，`--server.address` 绑定本机，`--server.headless` 表示不在 WSL 自动弹浏览器，最后一项关闭使用统计。
+
+在 Windows 浏览器打开 **http://localhost:8501**。保留 A、B、C 三个终端：8765 模型、8000 业务、8501 网页。DuckDB／JEVDB 是进程内库，SQLite 是本地账本文件，不需要另开数据库服务。
+
+### 5. 终端 D 检查连接或运行命令行研究
+
+再开一个仓库终端进入 WSL，执行第 1 步的环境准备。以下健康检查只读取状态，不调用模型。
+
+```bash
+curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:8000/api/v1/health
+curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:8765/health
+curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:8501/_stcore/health
+```
+
+业务接口应返回 `profile=live`；模型接口应显示 `LayaRunner`、`CodexRunner`；网页检查返回 `ok`。连接被拒绝表示对应服务尚未监听，先看 A／B／C 终端，不能把它解释成公告没有结果。手动前台启动的输出显示在相应终端，不会自动追加一键启动脚本的 `server-live.log` 或 `ui.log`。
+
+已有上汽真实快照时，可以不点网页，直接运行一次研究。
+
+```bash
+.venv/bin/python -m jevstock.cli research --profile live \
+  --dataset saic-repurchase-2024 \
+  --symbols 600104 \
+  --as-of 2024-06-07 \
+  --request "整理 600104 的回购计划、进展和完成情况，列出公告证据" \
+  --mode full --wait --output runtime/manual/research-0607.json
+```
+
+| 参数 | 含义 |
+| --- | --- |
+| `--dataset` | 业务 API 中的资料 ID 或内容摘要；不存在时按下方步骤准备资料 |
+| `--profile live` | 明确要求业务 API 为真实模式，不依赖新终端是否继承环境变量 |
+| `--wait / --output` | 等待后台任务，把完整结果存为指定 JSON；终端仅打印状态和研究编号 |
+| `--symbols` | 本次证券池，多个代码用英文逗号分隔，必须在快照内 |
+| `--as-of` | 历史研究截至日，必须在资料日历内；该日期之后不可见的公告不传给模型 |
+| `--request` | 研究问题，代码与日期应和其他参数一致 |
+| `--mode full` | 启用原生必要条件筛选与快慢级联；当前 live 默认所有 Boolean 判断都慢核验 |
+
+这条命令执行 `cli.py → api_client.py → 8000 任务队列 → research.py`，不启动新服务。等待时打印任务阶段，完成后输出 `research_id`。完整原始研究另存于 `runtime/runs/<研究编号>.json`，可在页面恢复。真实调用记在 `runtime/model-calls.jsonl`，使用已登录账户额度。旧 `--snapshot 文件` 仍能直连研究核心；推荐使用 `--dataset` 统一排队，避免和旧工作台同时跑实时研究造成 429 限流。
+
+将同一示例的 `--as-of` 改为 `2024-06-14` 可进行另一时点的研究。这里的证券和日期是演示输入，换资料时同时改快照、证券与合法日期，不代表将它们写入通用算法。
+
+### 6. 按需执行的其他 CLI 操作
+
+以下操作互相独立，无需启动时全部运行。数据准备步骤见后面的下载与导入章节。
+
+| 命令 | 执行文件与结果 |
+| --- | --- |
+| `.venv/bin/python -m jevstock.cli validate data/local/saic-repurchase-2024.json` | `cli.py → data.py`，校验结构、关联与内容哈希，不调用模型 |
+| `.venv/bin/python -m jevstock.cli prepare-evaluation --study multi-issuer-2024` | `cli.py → evaluation_data.py`，下载并核对已登记的真实公告评测组，不是全市场搜索 |
+| `.venv/bin/python -m jevstock.cli audit-evaluation --study multi-issuer-2024 --all-cutoffs --output runtime/screening-timeline.json` | 运行已登记日期的筛选对照，打印并保存 JSON；需先准备该评测组 |
+| `.venv/bin/python -m jevstock.cli audit-decisions --study haier-2025-2026 --output runtime/filing-assignment.json` | 评测公告属于哪轮方案，当前不是买卖建议命令；需先准备海尔评测组 |
+| `.venv/bin/python -m jevstock.cli benchmark --snapshot data/local/saic-repurchase-2024.json --as-of 2024-06-14 --repeats 2 --output runtime/experiments/saic-cli.json` | `cli.py → experiments.py`，真实模式下执行四组模型对照并各重复两次，耗时与模型调用较多。未提供匹配的人工标签时不能据此声称准确率 |
+| `.venv/bin/python -m jevstock.cli research --help` | 显示该子命令当前真正支持的参数，不做推理。其他子命令同样可加 `--help` |
+
+### 7. 停止与切换模式
+
+优先在三个服务终端分别按 Ctrl+C。也可以在终端 D 的 WSL 项目根目录执行下面的命令。
+
+```bash
+.venv/bin/python -m jevstock.cli stop
+```
+
+它执行 `src/jevstock/lifecycle.py`，只停止工作目录与本仓库一致、命令可识别的 Streamlit、业务 API 与模型服务，不删除数据或账本。
+
+体验合成样本时，停止原服务后，将各终端的环境变量设为 `export JEVSTOCK_PROFILE=fixture`，终端 A 使用 `serve --profile fixture --port 8765`，终端 B 使用 `api --profile fixture --port 8000`，终端 C 的网页命令保持相同。新研究选择合成资料；真实资料的新模型研究继续使用 live。
+
+### 8. 新流程的 CLI 示例
+
+下面都在项目 WSL 终端执行，先启动 8000 业务 API。公司与日期是本次演示输入，算法中没有这些公司分支。
+
+```bash
+.venv/bin/python -m jevstock.cli datasets
+```
+
+`cli.py → api_client.py → 8000 → repository.py`，列出资料 ID、内容摘要、公司、区间和缺项。资料 ID 对应多个版本时，后续 `--dataset` 改用这次返回的完整 `key`。加 `--full` 可展开每个交易日。
+
+先独立验证行情与账本，**不调用模型**：
+
+```bash
+.venv/bin/python -m jevstock.cli decide \
+  --dataset saic-repurchase-2024 --symbols 600104 --as-of 2024-06-07 \
+  --cash 100000.00 --price-only --output runtime/manual/price-decision.json
+
+.venv/bin/python -m jevstock.cli backtest \
+  --dataset saic-repurchase-2024 --symbols 600104 \
+  --start 2024-06-03 --end 2024-06-21 --cash 100000.00 \
+  --price-only --wait --output runtime/manual/price-backtest.json
+```
+
+`decide` 执行 `decisions.py` 的策略；`backtest` 执行 `backtesting.py` 的逐日循环并复用 `Ledger`。价格模式含价格规则、买入持有、现金三组。输入与完整结果写在 `--output` 指定位置，终端打印摘要。
+
+验证加入公告的真实对照：删除 `--price-only` 即开启事件组，每次可见公告变化时会实际调用模型。仅在 live 服务连接后执行：
+
+```bash
+.venv/bin/python -m jevstock.cli backtest \
+  --dataset saic-repurchase-2024 --symbols 600104 \
+  --start 2024-06-03 --end 2024-06-21 --cash 100000.00 \
+  --wait --output runtime/manual/event-backtest.json
+```
+
+这次是四组：公告＋行情、相同价格规则、买入持有、现金。检查 `differences`、各组 `orders/decisions`，以及 `research_ids/research_reuse`。有费用、亏损或没有入场都按真实结果保留，不能把等待模型当成程序假死。
+
+单次事件建议也可复用第 5 步 `research` 返回的完整 `research_id`：
+
+```bash
+.venv/bin/python -m jevstock.cli decide \
+  --dataset saic-repurchase-2024 --symbols 600104 --as-of 2024-06-07 \
+  --research-id 这里替换为完整研究编号 --cash 100000.00 \
+  --output runtime/manual/event-decision.json
+```
+
+先替换编号再执行。研究的资料、公司和可见公告必须支持这一天；有新可见公告时应重新研究。关联已有账户可加 `--account 完整账户编号`，账户日期必须相同。自定义参数可用 `--params data/local/strategy-params.json`，字段见架构说明及接口契约；省略则读 `jevstock.toml [strategy]`。
+
+新增公司定向采集示例：
+
+```bash
+.venv/bin/python -m jevstock.cli collect \
+  --symbols 600887 --start 2024-05-27 --end 2024-06-04 \
+  --lookback-days 60 --warmup-sessions 5 --wait \
+  --output runtime/manual/collection.json
+```
+
+`collection.py` 查询证券与公告目录、下载 PDF、获取两家行情和市场日历，再交给 `Snapshot` 校验。`lookback-days` 补查开始日前的方案；`warmup-sessions` 补指标预热。采集有限区间，尚未配置 AI 搜索；历史状态未核验时不能直接回测。执行后再运行 `datasets`，复制新 `key` 继续使用，无需修改 Python。
+
+不加 `--wait` 会立即返回后台任务编号，可随后读取或继续等待：
+
+```bash
+.venv/bin/python -m jevstock.cli job 这里替换为任务编号 --wait
+```
+
+任务编号、研究编号和回测编号是不同对象，按输出字段使用，不互相替代。异常会记录为 failed／interrupted，不自动替换成旧案例。
+
+
+## 本机快速测试与预期结果
+
+当前本机已有一次完整的真实研究对照 `213085f878de4b48a1010df69db5a205`。下面使用它明确回放，**不新增模型调用**。新电脑没有这个本地运行编号时，先按前面的步骤完成一次实时对照，再换成新返回的回测编号；这些编号不是代码里的案例答案。
+
+在 WSL 项目根目录运行，先保证 8000 业务 API 已启动：
+
+```bash
+.venv/bin/python -m jevstock.cli backtest \
+  --dataset saic-repurchase-2024 --symbols 600104 \
+  --start 2024-06-03 --end 2024-06-21 --cash 100000 \
+  --research-from 213085f878de4b48a1010df69db5a205 \
+  --wait --output runtime/manual/quick-check.json
+```
+
+终端应显示 `status=completed`、`new_model_calls=0`、`decision_differences=7`。金额字段 `pnl_fen` 单位为分：公告组 19693、价格组 −11609、买入持有 −34133、现金 0。公告组两笔成交：6 月 13 日买入 1200 股、6 月 17 日卖出，费用合计 19.07 元，净收益 196.93 元。读取 `runtime/manual/quick-check.json` 的 `groups`、`differences`、`research_sources` 核对。
+
+用同一条命令只改下表指定参数，每次 `--output` 使用不同文件名。其他参数不变，不需要写测试脚本：
+
+| 要验证什么 | 修改参数 | 公告组预期结果 |
+| --- | --- | --- |
+| 风险预算是否真正影响仓位 | 加 `--risk-budget 0.0005`（日预算 0.05%） | 首笔买 600 股，净收益 93.56 元 |
+| 资金是否真正影响数量 | `--cash 50000` | 首笔买 600 股，净收益 93.56 元 |
+| 小额资金能否被正确阻断 | `--cash 1000` | 不下单，四组均无成交，收益 0 |
+| 完成以后是否还盲目入场 | `--start 2024-06-14` | 事件组没有买入，收益 0；价格组仍可能有自己的交易 |
+| 回测是否偷用窗口后的卖价 | `--end 2024-06-14` | 仅买入一次，期末仍有 1200 股；282.77 元是收盘估值变化，尚未卖出 |
+| 放宽预算是否会越过仓位上限 | 加 `--risk-budget 0.006` | 首笔仍为 1200 股，受单证券上限约束 |
+
+网页也能做相同测试：**事件决策 → 历史对照**，勾选“加入公告事件策略对照”和“沿用已保存的研究做回放”，选择原对照，再改资金或策略参数。结果注明 0 次新增模型调用。本机回放计算约 2 秒，命令行包含启动与轮询通常为数秒；首次在线研究另计。
+
+九组已实跑的窗口、风险和资金检查见[验证记录](demo/decision-workbench/validation.json)。这些是同一事件的敏感性与功能检查，不能把九次改参数算作九个独立金融样本。跨公司真实检查和模型耗时记录见本指南末尾。
+
+再用另一家公司检查“已完成时不入场”。本机药明第二轮已有真实研究对照 `0859894bddd346c0a1f18901c0ccdbdf`：
+
+```bash
+.venv/bin/python -m jevstock.cli backtest \
+  --dataset wuxi-second-repurchase-2024 --symbols 603259 \
+  --start 2024-06-03 --end 2024-06-07 --cash 100000 \
+  --research-from 0859894bddd346c0a1f18901c0ccdbdf \
+  --wait --output runtime/manual/wuxi-quick-check.json
+```
+
+预期：事件组无成交、收益 0；价格组 −257.33 元、买入持有 +142.79 元、现金 0；`new_model_calls=0`，动作或数量差异 4 条。价格组和买入持有均有期末持仓，金额含未实现损益；不是已经卖出的利润。本机回放计算约 0.9 秒。
+
+### 首次在线核验为什么仍慢
+
+项目 `jevstock.toml [codex]` 的 `reasoning_effort` 已从 `max` 调为当前适配器支持的最低档 **`low`**，只影响项目子进程。修改后须重启 8765 模型服务。还按本机 CLI 实际支持的开关隔离了无关项目文档、插件和技能发现，健康接口可查看 `classification_context_flags`。
+
+实际复测没有证明这些调整明显加速：上汽同一完成日，`max` 总研究约 524 秒，`low` 约 521 秒，单次慢核验仍约 111–116 秒；药明启用隔离后完整研究对照约 540 秒。两档上汽输出的事件状态一致。上汽首次跨窗口对照包含两次有模型调用的研究，合计约 17 分钟，不能把单份研究耗时当作整个窗口耗时。耗时含子进程、模型服务与网络等待，不能把全部时间都归因于推理强度。
+
+因此需要区分两种操作：**新公告首次研究**实际调用 Laya 和 Codex，应查看后台阶段，可能需要数分钟；**已核验公告的日期／参数回放**明确选择旧实验研究，只重算策略和账本，数秒完成。回放保留原研究时间、实际模型配置和来源，不代表重新运行了低思考模型。没有覆盖相应日期的旧研究时会报错，不会借用未来结论。
+
 ## 开始运行
 
 在仓库根目录执行本节命令。推荐 Ubuntu 24.04、x86_64、Python 3.12，预留约 4 GB 可用内存。Windows 使用 PowerShell 和 WSL2 的 `Ubuntu-24.04` 发行版，可用 `wsl.exe --list --verbose` 检查。启动后从浏览器打开 `http://localhost:8501`。切换模式时，先在当前启动终端按 Ctrl+C，再启动另一种模式。[开发环境说明](development.md)
@@ -105,7 +360,7 @@ codex login status
 
 ## 顶部栏和工作区
 
-五个工作区在 JEVStock 标识下方。研究工作台、模拟账户和运行记录在工作区下方选资料。案例演示和真实公告评测在正文选择案例或评测公告组。左下固定显示连接状态，点 **推理服务详情** 打开浮层，里面可以 **刷新连接**。
+六个工作区在 JEVStock 标识下方。新增事件决策在正文选择资料，其余入口保留原位置。研究工作台、模拟账户和运行记录在工作区下方选资料。案例演示和真实公告评测在正文选择案例或评测公告组。左下固定显示连接状态，点 **推理服务详情** 打开浮层，里面可以 **刷新连接**。
 
 顶部右侧点 **EN / 中文** 切换导航、表单和图表的语言。坐标轴、图例、状态和悬停提示一起切换。公告标题、原文和已保存的研究文本按来源显示。点旁边的外观按钮可在 **跟随系统 → 深色 → 浅色 → 跟随系统** 之间循环。切换后可继续查看当前报告或账户。[Streamlit 外观设置](https://docs.streamlit.io/get-started/fundamentals/additional-features)
 
@@ -113,6 +368,7 @@ codex login status
 | --- | --- | --- |
 | 案例演示 | 选一个真实案例，从公告回放走到模拟买卖或策略对照。 | 下滑后案例、观察日和内容入口收在页顶，可以随时切换。 |
 | 研究工作台 | 左栏选「研究资料」，正文设置研究公司、截止日和问题。 | 在「工作台内容」切换研究条件、公告证据或配对对照。下方标题会随选项更新。 |
+| 事件决策 | 上传／联网资料，生成事件事实与风险建议，逐日回测。 | 正文按资料 → 研究与决策 → 历史对照 → 模拟账户 → 运行记录切换。 |
 | 模拟账户 | 左栏选「行情资料」，正文创建账户，再手动报价。 | 底栏切换当前账户，查看下一交易日，或跳到回放和订单。 |
 | 真实公告评测 | 用已人工核对的配对检查筛选效果。 | 候选数量、去留矩阵、两组公告原文。 |
 | 运行记录 | 按左栏的研究资料找本机报告，也可校验导入快照。 | 搜索日期、证券代码或运行编号，选中后打开证据或载入研究工作台。 |
@@ -130,6 +386,71 @@ codex login status
 | 合成测试 | — | 虚构样本供自测研究、委托和账本流程 | 真实评测页使用上面两组来源资料 |
 
 「研究截止日」控制模型能看到的公告与日线，「观察日」控制案例回放，「评测截止日」控制配对样本中的可见公告，「行情窗口」说明账户可以推进的交易日。研究结果会标明实际运行使用的公司和日期。修改条件后，旧报告带着原日期留在结果区供对照。
+
+## 事件决策：新流程怎么演示
+
+打开 [事件决策工作台](http://localhost:8501/?view=decisions&dataset=saic-repurchase-2024)。这里是本轮新增的通用流程；原“案例演示”仍保留作者编排好的公告回放和固定持有实验。
+
+### A. 看清资料与缺项
+
+正文“研究资料”选上汽，当前内容点 **资料**。可查看说明、警告、导出 JSON，或切换 JSON／CSV／PDF／联网获取／合并资料。联网按前面的伊利命令示例填写即可；成功后选择新版本，不改代码。
+
+- 数字和日期从资料读取。新资料自动进入公司与日期选项。
+- PDF 要有来源与披露元数据，只有文件本身不能确定它何时可见。
+- 行情未知标记为 null、缺少行情或规则区间不支持时，先补齐，不把按钮置灰当作程序没有实现。
+- 修改核验字段时先查真实来源，在 `source_note` 记录依据；从“导出资料与核验后重新导入”下载，修改后重新上传。新版本不会覆盖旧账户。
+
+![通用资料和事件研究入口](demo/decision-workbench/research.png)
+
+**图 20　6 月 12 日生成买入建议。** 载入的是 6 月 5 日真实研究；到 6 月 12 日没有新可见公告，因此可继续使用其“实施中”事实，再结合 6 月 12 日行情计算买入 1200 股。事实表与建议表分开，展开计算依据可查看均线、波动和预算。
+
+### B. 看公告怎样影响建议
+
+1. 当前内容点 **研究与决策**，研究公司保留 **600104**，关联账户选 **独立资金计算**。
+2. 历史截至日选 **2024-06-07**，点 **运行事件研究**。真实服务应为 live。后台任务显示处理阶段，期间可切换页面；结束后看到实施中证据。恢复既有报告也可完成下面操作，恢复不会重跑模型。
+3. 初始资金保留 **100000**，勾选 **使用公告事件条件**，策略参数保留默认 5 日均线、5 个日收益率波动、20 个交易日事件期。
+4. 点 **生成买卖建议**。6 月 7 日即使回购仍在实施，趋势条件不通过也应跳过；这说明“有回购”不是无条件买入。
+5. 改为 **2024-06-12**，再次生成。若此间没有新可见公告，可复用此前研究；数量按当时行情、波动、资金和费用重新计算。展开逐条依据查看趋势与预算，改变资金后可看到数量变化。
+6. 截至日改为 **2024-06-14**，先重新研究再生成：完成公告已首次可见，空仓不再按“实施中”入场。旧研究不能跨过新可见公告继续作为本次依据。
+
+“持有／卖出”需要有关联持仓。空仓看到已完成事件时应跳过，不会凭空卖出不存在的股票。只有明确的执行金额／股数才展示数值，解析不确定时为空。
+
+### C. 四条曲线究竟比较什么
+
+1. 当前内容点 **历史对照**，上汽开始日选 **2024-06-03**、结束日 **2024-06-21**，资金 **100000**，默认参数。
+2. 勾选 **加入公告事件策略对照**。首次研究不勾回放，点 **运行历史对照** 会实际研究当时可见公告；同一实验内没有新公告的日期复用此前研究。本机快速演示时，再勾选 **沿用已保存的研究做回放**，选择编号以 `213085f8` 开头的已完成实验，然后运行。这种模式不新增推理，仍每天重新计算行情、仓位和订单。
+3. 先看收益、费用和成交，再看权益与回撤。图中标记实际成交；**哪些交易被公告信息改变** 同时列动作和股数。
+4. 展开 **逐笔记录与导出**，分别选择公告＋行情和价格组，核对同一天的动作、依据、订单、费用和期末持仓，下载 JSON 保存这次实验。
+5. 关闭公告对照可先检查纯行情与账本流程，不调用模型，此时是价格、买入持有、现金三组。
+
+![逐日历史对照、成交与公告差异](demo/decision-workbench/backtest.png)
+
+**图 21　同一份公告事实，逐日重算四组策略。** 截图为 6 月 3–21 日、10 万元初始资金的明确回放，新增模型调用为 0。公告组 +196.93 元、价格组 −116.09 元、买入持有 −341.33 元、现金 0；展开差异表可检查 7 条动作或股数变化。各组使用相同费用和撮合，保留未平仓，短窗口不年化。
+
+### D. 从建议走到真实的模拟订单
+
+1. 当前内容点 **模拟账户**，创建一个新账户，起始日 **2024-06-12**，资金 **100000**，使用易辨识的名称。
+2. 返回 **研究与决策**，关联刚建的账户。日期会锁定到账户当天；载入支持当日的研究后生成建议。
+3. 返回新流程中的 **模拟账户**，确认当前账户正确。买卖建议会带入证券、方向、数量与限价；检查后点 **确认并提交**。此时只是待撮合，不代表已经成交。
+4. 点 **推进到下一个交易日**，查看订单是否成交、费用、现金和持仓。买入当天不可卖。账户变化后旧建议不再自动带入，应重新生成；未成交订单也要如实检查。
+5. 需要练习完整固定一买一卖时，原 **案例演示 → 模拟买卖** 仍按本指南后面的原流程操作，它与新风险策略是不同实验。
+
+新流程和原“模拟账户”使用同一账本实现，同一资料版本下的独立账户可以相互查看；回测的四组账户单独保存，不写入用户练习账户。
+
+### E. 停止以后如何恢复
+
+当前内容点 **运行记录**，选择研究／决策／回测记录，点 **载入运行结果**，页面会自动进入对应的研究与决策或历史对照。记录多时可在选择框输入编号前缀搜索。恢复显示原研究日期与参数；修改表单不会改写旧结果。后台失败原因在 **后台任务与失败原因** 中查看。
+
+| 文件位置 | 保存什么 |
+| --- | --- |
+| `data/local/snapshot-<SHA256>.json` | 新导入或采集的版本化资料 |
+| `data/local/raw/`、`runtime/collections/` | 原件、响应、获取时间、查询、哈希、排除项与缺项 |
+| `runtime/runs/`、`runtime/decisions/` | 研究和策略建议，关联原资料摘要 |
+| `runtime/backtest-runs/`、`runtime/backtests/<编号>/` | 可恢复回测 JSON 与各组独立 SQLite |
+| `runtime/jobs/`、`runtime/ledger.sqlite` | 任务状态及用户模拟账户 |
+| `runtime/api.log` | 用原启动入口运行时的业务服务日志 |
+
+这些本地资料不进入 Git。组员按来源重新采集，或者在有使用权限的前提下迁移同一快照、运行 JSON 和对应账本；不要只复制截图，也不要传播 `runtime/local-token` 或 Codex 登录文件。
 
 ## 1. 从研究问题走到公告证据
 
@@ -340,7 +661,7 @@ flowchart LR
 | 真实案例与评测 | 已有上汽历史公告、日线、JEVDB 和模型核验。 | 多案例可回放，两个有完整历史模拟。案例入口滚动时留在页顶，彩色矩阵能核对公告筛选和原文。 |
 | 策略 | 已有固定持有期对照、费用和权益结果。 | 案例内比较五种规则，提供表格、扣费后盈亏图和逐日权益曲线。 |
 
-首次克隆版的启动命令和上汽默认下载命令可以继续用。已有虚拟环境先运行一次 `bootstrap.sh` 更新依赖。打开研究工作台后，从「工作台内容」进入证据或对照。做完整场演示时，可先在「案例演示」回放公告，再在同一处切到模拟买卖和策略对照。
+首次克隆版的启动命令和上汽默认下载命令可以继续用，`start.sh` 现在同时启动新增 8000 业务 API。已有虚拟环境先运行一次 `bootstrap.sh` 更新依赖。打开研究工作台后，从「工作台内容」进入证据或对照。做完整场演示时，可先在「案例演示」回放公告，再在同一处切到模拟买卖和策略对照。
 
 应用层补充的是可逐日复现的多案例工作流、基于真实公告的去留矩阵、五种固定规则比较和账户操作呈现。界面参考了考前复习页的分组与底部状态、Apple 的布局与图表标注、TDesign 和 Semi Design 的主题变量，以及 Ant Design 的网格对齐。[Apple 图表](https://developer.apple.com/design/human-interface-guidelines/charts) · [Apple 布局](https://developer.apple.com/design/human-interface-guidelines/layout) · [TDesign 主题](https://github.com/Tencent/tdesign-common/blob/develop/docs/web/theme.md) · [Semi Design 设计变量](https://semi.design/zh-CN/basic/tokens) · [Ant Design 布局](https://ant.design/docs/spec/layout/) · [Altair 悬停示例](https://altair-viz.github.io/gallery/multiline_tooltip_standard.html)
 
@@ -354,7 +675,19 @@ flowchart LR
 - 左栏标志和推理状态固定在上下两端，服务详情在浮层中打开。矮窗口中可单独滚动中间的工作区和资料。
 - 公告原文按现有标题和条目分段，来源按钮仍可打开正式 PDF。按编号打开报告时直接读取对应文件。同一快照和日期的公告回放可复用，首次等待计算时会显示加载提示。
 
-### 本轮复验结果
+### 本次功能版本复验记录
+
+- **软件检查**：121 项 pytest 全部通过，含旧账本、原生 JEVDB、输入时间边界、未知市场状态阻断、金额与数量、幂等与账户写入冲突、明确研究回放覆盖检查。测试结果保存在本机 `runtime/checks/functional.xml`。
+- **真实上汽**：首次逐日研究执行 13 次 Laya、8 次 Codex 请求；随后实跑九组窗口、风险、资金检查，均明确沿用旧研究，新增模型调用为 0。风险降低后数量从 1200 股降为 600 股；资金 1000 元时不下单；结束日提前时保留尚未卖出的持仓。
+- **真实药明**：第二轮 5 月 27 日–6 月 7 日对照执行 7 次 Laya、4 次 Codex 请求。事件组无交易，价格组 −257.33 元、买入持有 +50.76 元。再从 6 月 3 日开始回放，事件组仍无交易，买入持有变为 +142.79 元；开始日期确实影响账本结果。
+- **新增公司**：通过定向采集导入伊利 600887，获得 3 份公告和 12 条行情，无须新增公司分支。历史市场状态尚未核验，资料保留未知标记并阻断交易；这项验证的是数据入口泛化，不是新公司策略收益。
+- **网页**：本机浏览器复验了研究恢复、决策生成、历史对照、计算依据、结果参数与中英文图表；本节截图来自实际页面。完整参数、收益和模型耗时见[实测摘要](demo/decision-workbench/results.json)及[验证记录](demo/decision-workbench/validation.json)。
+
+本次还修复了结果恢复后快速切换导致内容未载入的问题；恢复现在自动打开对应内容。切换语言重建导航时的临时空选项不会再覆盖页面路由。回撤图为坐标与图例预留绘图区，深色下成交图例使用可见颜色。历史对照展开后可查看当次保存的参数，不会把刚修改的表单当作旧实验参数。
+
+这里验证了功能和两个真实案例的行为。九组上汽检查使用同一回购事件；两家公司、短窗口也不足以估计长期收益。当前没有训练或微调收益预测模型，不能把工程测试数量当作独立投资样本数量。
+
+### 先前界面版本复验记录
 
 - **数据**。从空目录重下上汽、药明第二轮及两组公告评测资料，四套快照的校验值与现有资料相同。CSV 转 JSON、校验和网页导入均可复现。
 - **真实研究**。从命令行发起药明第二轮研究，实测约 9 分钟，完成 7 次 Laya 请求和 4 次 Codex 请求，保存两条公告证据。浏览器确认真实研究按钮可用，能打开完成原文，并从运行记录恢复报告。

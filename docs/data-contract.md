@@ -12,11 +12,15 @@
 
 JSON 快照的必填顶层字段为 `schema_version=1`、`id`、`kind`（synthetic/source）、`description`、`source_note`、`calendar`、`companies`、`announcements` 和 `bars`。CSV 导入的 manifest 包含除 announcements/bars 以外的字段，两个 CSV 提供对应行，`plan_keys` 列是 JSON 数组或空白（未知）。`Snapshot` 拒绝额外字段、重复主键、不明证券、无效 OHLC、哈希不一致和没有证据的剪枝键。
 
+首版通用输入增加两个可选字段：`disclosure_calendar` 为完整披露交易日历，须覆盖 `calendar` 且不晚于最早公告开始；`data_issues` 为明确的数据缺项或失败原因。旧资料省略日历且缺项为空时，摘要计算保持原样，旧报告和账户仍可匹配。
+
+业务接口 `/api/v1/dataset-imports` 接收 `{"snapshot": {...}}`。网页“事件决策 → 资料”也可上传相同 JSON、CSV 资料包或 PDF。PDF 另附资料清单及按文件名索引的元数据；每条元数据包含公告字段和 `source_url`。原件传输不改变正文校验、页数和 25 MB 上限。
+
 ## 公告
 
 | 字段 | 含义 |
 |---|---|
-| id / symbol / role | 唯一公告标识、证券代码、plan 或 update。此原型以人工或已核验索引确定角色，不自动从全市场公告发现方案 |
+| id / symbol / role | 唯一公告标识、证券代码、plan 或 update。上传时由元数据提供；定向采集根据标题产生候选，归属仍需语义核验，不代表全市场发现 |
 | title / text | 标题与完整提取正文，段落以换行分开 |
 | published_at / precision | 时间如 `2026-10-14T08:00:00+08:00`；仅日期用 `2026-10-14` 和 `day` |
 | plan_keys / key_evidence | 必要计划编号和逐字对应的证据。必须是本次披露主体，不是背景提及；未知填 null |
@@ -42,6 +46,12 @@ JSON 快照的必填顶层字段为 `schema_version=1`、`id`、`kind`（synthet
 `companies` 提供 `symbol/name/board=SSE_MAIN`。`calendar` 是核验过的有序交易日列表，不用周一至周五代替中国节假日。`bars` 包含 `symbol/date/open/high/low/close/previous_close/volume`，价格为精确到分的未复权人民币字符串，成交量单位股。
 
 每行另有 `suspended/special_treatment/price_limit_exception/corporate_action`，用于阻断当前规则不支持的情形。应来自对应历史日核验，不能用当前公司名称猜过去是否 ST。完整真实快照的编制者对这些元数据负责，结构验证不能证明来源事实无误。
+
+真实资料须显式提供这四个字段。未核验允许填 JSON `null`，不能省略后默认成 `false`。`null` 或不支持的状态会阻止相应交易与回测。已有同证券、同日且 OHLC、前收盘与成交量完全相同的核验资料，可复用其状态标记；单靠双源价格一致不推断这些标记。
+
+`calendar` 只决定行情回放和撮合窗口，`disclosure_calendar` 决定日期精度公告何时首次可见。旧资料缺完整披露日历时继续兼容读取，但旧公告不能冒充窗口首日的新信号。新增资料按内容摘要存为 `data/local/snapshot-<SHA256>.json`，修改后重新导入是新版本，不覆盖原账户。
+
+定向采集的查询、获取时间、响应哈希、排除公告和行情失败保存在 `runtime/collections/<资料摘要>.json`，原件在 `data/local/raw/`。有冲突的行情不进入快照；合格公告可保留为含 `data_issues` 的研究资料。应分别检查“可研究”“有行情”“历史状态已核验”，不能把下载结束等同于可回测。
 
 AKShare 是可选行情适配器：
 

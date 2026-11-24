@@ -161,5 +161,11 @@
       "update_id": "wuxi-third-result",
       "reason": "结果公告明确为第三次回购，指向 2024-059，并记载 9 月 26 日完成。"
     }
-  ]
+  ],
+  "description": "上汽集团与药明康德的三轮真实回购公告，用于评测方案与更新的配对。",
+  "display_name": "上汽集团与药明康德",
+  "display_name_en": "SAIC Motor and WuXi AppTec",
+  "purpose": "两家公司放在同组，用于同时检查跨公司错配和药明康德不同轮次的错配。",
+  "purpose_en": "Test cross-company pairing and separate WuXi's buyback rounds.",
+  "case_slug": "wuxi-third"
 }

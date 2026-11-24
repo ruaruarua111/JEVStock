@@ -1,0 +1,308 @@
+{
+  "created_at": "2026-11-24T21:07:09.244465+08:00",
+  "run_id": "213085f878de4b48a1010df69db5a205",
+  "dataset_key": "d41535d0bfd0b9a13dd1b3bef26518a76486a93ba1aa10ea39700ad04eae3712",
+  "start": "2024-06-03",
+  "end": "2024-06-21",
+  "params": {
+    "trend_window": 5,
+    "volatility_window": 5,
+    "max_event_age": 20,
+    "daily_risk_budget": 0.003,
+    "max_position": 0.2,
+    "max_exposure": 0.6,
+    "stop_loss": 0.08
+  },
+  "rules_version": "sse-main-2024-06-paper-v1",
+  "strategy_version": "event-risk-v1",
+  "groups": [
+    {
+      "group": "events",
+      "initial_cash_fen": 10000000,
+      "pnl_fen": 19693,
+      "return": 0.0019693000000000627,
+      "max_drawdown": 0.001132299999999975,
+      "fees_fen": 1907,
+      "filled_orders": 2,
+      "fills": [
+        {
+          "symbol": "600104",
+          "side": "buy",
+          "qty": 1200,
+          "filled_on": "2024-06-13",
+          "fill_price": 1406,
+          "fee_json": "{\"commission\": 506, \"stamp\": 0, \"transfer\": 17}"
+        },
+        {
+          "symbol": "600104",
+          "side": "sell",
+          "qty": 1200,
+          "filled_on": "2024-06-17",
+          "fill_price": 1424,
+          "fee_json": "{\"commission\": 513, \"stamp\": 854, \"transfer\": 17}"
+        }
+      ]
+    },
+    {
+      "group": "price",
+      "initial_cash_fen": 10000000,
+      "pnl_fen": -11609,
+      "return": -0.0011609000000000202,
+      "max_drawdown": 0.0031833999999999474,
+      "fees_fen": 3709,
+      "filled_orders": 4,
+      "fills": [
+        {
+          "symbol": "600104",
+          "side": "buy",
+          "qty": 1100,
+          "filled_on": "2024-06-04",
+          "fill_price": 1433,
+          "fee_json": "{\"commission\": 500, \"stamp\": 0, \"transfer\": 16}"
+        },
+        {
+          "symbol": "600104",
+          "side": "sell",
+          "qty": 1100,
+          "filled_on": "2024-06-06",
+          "fill_price": 1416,
+          "fee_json": "{\"commission\": 500, \"stamp\": 779, \"transfer\": 16}"
+        },
+        {
+          "symbol": "600104",
+          "side": "buy",
+          "qty": 1200,
+          "filled_on": "2024-06-13",
+          "fill_price": 1406,
+          "fee_json": "{\"commission\": 506, \"stamp\": 0, \"transfer\": 17}"
+        },
+        {
+          "symbol": "600104",
+          "side": "sell",
+          "qty": 1200,
+          "filled_on": "2024-06-20",
+          "fill_price": 1415,
+          "fee_json": "{\"commission\": 509, \"stamp\": 849, \"transfer\": 17}"
+        }
+      ]
+    },
+    {
+      "group": "buy_hold",
+      "initial_cash_fen": 10000000,
+      "pnl_fen": -34133,
+      "return": -0.0034132999999999525,
+      "max_drawdown": 0.004373300000000024,
+      "fees_fen": 533,
+      "filled_orders": 1,
+      "fills": [
+        {
+          "symbol": "600104",
+          "side": "buy",
+          "qty": 1200,
+          "filled_on": "2024-06-04",
+          "fill_price": 1433,
+          "fee_json": "{\"commission\": 516, \"stamp\": 0, \"transfer\": 17}"
+        }
+      ]
+    },
+    {
+      "group": "cash",
+      "initial_cash_fen": 10000000,
+      "pnl_fen": 0,
+      "return": 0.0,
+      "max_drawdown": 0.0,
+      "fees_fen": 0,
+      "filled_orders": 0,
+      "fills": []
+    }
+  ],
+  "differences": [
+    {
+      "day": "2024-06-03",
+      "symbol": "600104",
+      "event_action": "skip",
+      "event_quantity": 0,
+      "price_action": "buy",
+      "price_quantity": 1100,
+      "reasons": [
+        "没有已核验的本轮实际执行事件"
+      ]
+    },
+    {
+      "day": "2024-06-04",
+      "symbol": "600104",
+      "event_action": "skip",
+      "event_quantity": 0,
+      "price_action": "hold",
+      "price_quantity": 0,
+      "reasons": [
+        "没有已核验的本轮实际执行事件"
+      ]
+    },
+    {
+      "day": "2024-06-05",
+      "symbol": "600104",
+      "event_action": "skip",
+      "event_quantity": 0,
+      "price_action": "sell",
+      "price_quantity": 1100,
+      "reasons": [
+        "收盘价未通过均线趋势条件"
+      ]
+    },
+    {
+      "day": "2024-06-14",
+      "symbol": "600104",
+      "event_action": "sell",
+      "event_quantity": 1200,
+      "price_action": "hold",
+      "price_quantity": 0,
+      "reasons": [
+        "持仓对应事件已结束"
+      ]
+    },
+    {
+      "day": "2024-06-17",
+      "symbol": "600104",
+      "event_action": "skip",
+      "event_quantity": 0,
+      "price_action": "hold",
+      "price_quantity": 0,
+      "reasons": [
+        "没有已核验的本轮实际执行事件"
+      ]
+    },
+    {
+      "day": "2024-06-18",
+      "symbol": "600104",
+      "event_action": "skip",
+      "event_quantity": 0,
+      "price_action": "hold",
+      "price_quantity": 0,
+      "reasons": [
+        "没有已核验的本轮实际执行事件"
+      ]
+    },
+    {
+      "day": "2024-06-19",
+      "symbol": "600104",
+      "event_action": "skip",
+      "event_quantity": 0,
+      "price_action": "sell",
+      "price_quantity": 1200,
+      "reasons": [
+        "没有已核验的本轮实际执行事件"
+      ]
+    }
+  ],
+  "research": [
+    {
+      "id": "8ae842b8c59c40929da5ebfa02f652c2",
+      "as_of": "2024-06-03",
+      "status": "partial",
+      "profile": "live",
+      "model_calls": {},
+      "failed_calls": 0,
+      "elapsed_ms": 3814.55,
+      "audit_available": true
+    },
+    {
+      "id": "cbdda519ecc34f99a982e8adc238ffde",
+      "as_of": "2024-06-05",
+      "status": "completed",
+      "profile": "live",
+      "model_calls": {
+        "fast": 6,
+        "slow": 4
+      },
+      "failed_calls": 0,
+      "elapsed_ms": 476331.9,
+      "audit_available": true
+    },
+    {
+      "id": "dbdcbfc1eaa643719fad01fc55a87881",
+      "as_of": "2024-06-14",
+      "status": "completed",
+      "profile": "live",
+      "model_calls": {
+        "fast": 7,
+        "slow": 4
+      },
+      "failed_calls": 0,
+      "elapsed_ms": 523982.13,
+      "audit_available": true
+    }
+  ],
+  "research_reuse": [
+    {
+      "day": "2024-06-03",
+      "research_id": "8ae842b8c59c40929da5ebfa02f652c2",
+      "reused": false
+    },
+    {
+      "day": "2024-06-04",
+      "research_id": "8ae842b8c59c40929da5ebfa02f652c2",
+      "reused": true
+    },
+    {
+      "day": "2024-06-05",
+      "research_id": "cbdda519ecc34f99a982e8adc238ffde",
+      "reused": false
+    },
+    {
+      "day": "2024-06-06",
+      "research_id": "cbdda519ecc34f99a982e8adc238ffde",
+      "reused": true
+    },
+    {
+      "day": "2024-06-07",
+      "research_id": "cbdda519ecc34f99a982e8adc238ffde",
+      "reused": true
+    },
+    {
+      "day": "2024-06-11",
+      "research_id": "cbdda519ecc34f99a982e8adc238ffde",
+      "reused": true
+    },
+    {
+      "day": "2024-06-12",
+      "research_id": "cbdda519ecc34f99a982e8adc238ffde",
+      "reused": true
+    },
+    {
+      "day": "2024-06-13",
+      "research_id": "cbdda519ecc34f99a982e8adc238ffde",
+      "reused": true
+    },
+    {
+      "day": "2024-06-14",
+      "research_id": "dbdcbfc1eaa643719fad01fc55a87881",
+      "reused": false
+    },
+    {
+      "day": "2024-06-17",
+      "research_id": "dbdcbfc1eaa643719fad01fc55a87881",
+      "reused": true
+    },
+    {
+      "day": "2024-06-18",
+      "research_id": "dbdcbfc1eaa643719fad01fc55a87881",
+      "reused": true
+    },
+    {
+      "day": "2024-06-19",
+      "research_id": "dbdcbfc1eaa643719fad01fc55a87881",
+      "reused": true
+    },
+    {
+      "day": "2024-06-20",
+      "research_id": "dbdcbfc1eaa643719fad01fc55a87881",
+      "reused": true
+    },
+    {
+      "day": "2024-06-21",
+      "research_id": "dbdcbfc1eaa643719fad01fc55a87881",
+      "reused": true
+    }
+  ]
+}

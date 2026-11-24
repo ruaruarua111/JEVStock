@@ -116,9 +116,9 @@ def equity_series(state: dict) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def trading_day_axis(days: list[str], *, title: str | None) -> alt.X:
+def trading_day_axis(days: list[str], *, title: str | None, field: str = "日期") -> alt.X:
     return alt.X(
-        "日期:O",
+        f"{field}:O",
         title=title,
         sort=days,
         scale=alt.Scale(type="point"),

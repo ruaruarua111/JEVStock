@@ -1,0 +1,148 @@
+"""Turn audited research results into dated facts consumed by strategies."""
+
+from __future__ import annotations
+
+import re
+from datetime import date
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import Field
+
+from .data import SHANGHAI, Snapshot, StrictModel
+
+STATES = {"进行中": "active", "已完成": "completed", "已终止": "terminated", "待核验": "review"}
+
+
+class EventFact(StrictModel):
+    symbol: str
+    plan_id: str | None
+    update_id: str
+    state: Literal["active", "completed", "terminated", "review"]
+    available_at: str
+    disclosed_on: date
+    research_as_of: date
+    research_id: str
+    origin: str
+    evidence_url: str
+    evidence_quote: str
+    amount_fen: int | None = None
+    shares: int | None = None
+    amount_quote: str | None = None
+    changes: list[str] = Field(default_factory=list)
+
+
+def explicit_numbers(text: str) -> dict:
+    """只提取当前句中唯一且明确的已执行数字，预算、否定和背景数值保持缺失。"""
+    values = []
+    for sentence in re.split(r"[。；\n]", text):
+        compact = re.sub(r"\s+", "", sentence)
+        if "回购" not in compact or re.search(r"上一|上轮|此前|曾于|拟|预计|不超过|尚未", compact):
+            continue
+        amount = re.search(
+            r"(?:累计使用资金|使用资金总额|已支付的总金额|已支付总金额)[为约人民币：:]*([\d,，.]+)(亿|万)?元",
+            compact,
+        )
+        shares = re.search(r"(?:已累计|累计|本次)回购(?:公司|A股)?股份([\d,，.]+)(亿|万)?股", compact)
+        if amount or shares:
+
+            def number(match):
+                if not match:
+                    return None
+                return (
+                    Decimal(match[1].replace(",", "").replace("，", ""))
+                    * {None: 1, "万": 10000, "亿": 100000000}[match[2]]
+                )
+
+            values.append((number(amount), number(shares), sentence.strip()))
+    amounts = {x[0] for x in values if x[0] is not None}
+    quantities = {x[1] for x in values if x[1] is not None}
+    amount = next(iter(amounts)) if len(amounts) == 1 else None
+    quantity = next(iter(quantities)) if len(quantities) == 1 else None
+    return {
+        "amount_fen": int(amount * 100) if amount is not None and amount * 100 == int(amount * 100) else None,
+        "shares": int(quantity) if quantity is not None and quantity == int(quantity) else None,
+        "amount_quote": next((x[2] for x in values if x[0] == amount), None) if amount is not None else None,
+    }
+
+
+def facts_from_report(snapshot: Snapshot, report: dict) -> list[EventFact]:
+    if report.get("snapshot", {}).get("sha256") != snapshot.digest:
+        raise ValueError("研究结果与资料版本不一致")
+    if report.get("status") not in {"completed", "partial"}:
+        raise ValueError("研究尚未成功，不能用空结果代替模型失败")
+    as_of = date.fromisoformat(report["task"]["as_of"])
+    docs = {a.id: a for a in snapshot.visible_documents(as_of, report["task"]["symbols"])}
+    origin = "live_models" if report["profile"] == "live" else "fixture_models"
+    verified = origin == "fixture_models" or (
+        report.get("model_audit_available")
+        and any(c.get("stage") == "slow" and c.get("success") for c in report.get("model_calls", []))
+    )
+    result = []
+    matched = set()
+    for row in report["events"]:
+        update = docs.get(row["update_id"])
+        plan = docs.get(row["plan_id"])
+        if update is None or plan is None or plan.symbol != update.symbol:
+            raise ValueError("事件缺少当时可见的同公司方案和原文")
+        available = update.available_at(snapshot.visibility_calendar).astimezone(SHANGHAI).isoformat()
+        if row["available_at"] != available:
+            raise ValueError("事件首次可见时间与原件不一致")
+        matched.add(update.id)
+        result.append(
+            EventFact(
+                symbol=update.symbol,
+                plan_id=plan.id,
+                update_id=update.id,
+                state=STATES.get(row["status"], "review") if verified else "review",
+                available_at=available,
+                disclosed_on=update.disclosure_day(),
+                research_as_of=as_of,
+                research_id=report["id"],
+                origin=origin,
+                evidence_url=update.source_url,
+                evidence_quote=update.text,
+                **explicit_numbers(update.text),
+            )
+        )
+    # 较新的未归属公告不能被旧的“进行中”结论遮住。
+    for doc in docs.values():
+        if doc.role == "update" and doc.id not in matched:
+            result.append(
+                EventFact(
+                    symbol=doc.symbol,
+                    plan_id=None,
+                    update_id=doc.id,
+                    state="review",
+                    available_at=doc.available_at(snapshot.visibility_calendar).isoformat(),
+                    disclosed_on=doc.disclosure_day(),
+                    research_as_of=as_of,
+                    research_id=report["id"],
+                    origin=origin,
+                    evidence_url=doc.source_url,
+                    evidence_quote=doc.text,
+                )
+            )
+    ordered = sorted(result, key=lambda f: (f.available_at, f.disclosed_on, f.update_id))
+    previous = {}
+    for fact in ordered:
+        if fact.plan_id is None:
+            fact.changes = ["归属尚未确定，不能汇总到具体回购轮次"]
+            continue
+        key = (fact.symbol, fact.plan_id)
+        prior = previous.get(key)
+        if prior is None:
+            fact.changes = ["首次可见的本轮披露"]
+        elif prior.state != fact.state:
+            fact.changes = [f"状态由 {prior.state} 变为 {fact.state}"]
+        else:
+            fact.changes = ["状态未变，更新披露证据"]
+        if (
+            prior
+            and fact.amount_fen is not None
+            and prior.amount_fen is not None
+            and fact.amount_fen != prior.amount_fen
+        ):
+            fact.changes.append("已执行金额披露值变化，具体统计口径见引用原文")
+        previous[key] = fact
+    return ordered

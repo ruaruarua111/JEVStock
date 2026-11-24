@@ -14,6 +14,7 @@ class Settings:
     root: Path = ROOT
     fast_url: str = "http://127.0.0.1:8765/v1/"
     slow_url: str = "http://127.0.0.1:8765/v1/"
+    business_url: str = "http://127.0.0.1:8000/api/v1"
     profile: str = "fixture"
     # Uncalibrated Laya is overconfident. Default live cascade defers ALL booleans.
     # The high bound > 1 is supported by JEVDB and includes p == 1 in the slow band.
@@ -48,6 +49,7 @@ def settings() -> Settings:
     return Settings(
         fast_url=os.environ.get("JEVSTOCK_FAST_URL", "http://127.0.0.1:8765/v1/"),
         slow_url=os.environ.get("JEVSTOCK_SLOW_URL", "http://127.0.0.1:8765/v1/"),
+        business_url=os.environ.get("JEVSTOCK_API_URL", "http://127.0.0.1:8000/api/v1"),
         profile=os.environ.get("JEVSTOCK_PROFILE", "fixture"),
         cascade_low=low,
         cascade_high=high,
@@ -58,7 +60,7 @@ def codex_options() -> dict:
     path = ROOT / "jevstock.toml"
     configured = tomllib.loads(path.read_text(encoding="utf-8")).get("codex", {}) if path.exists() else {}
     model = os.environ.get("JEVSTOCK_CODEX_MODEL", configured.get("model", "gpt-6.1-sol"))
-    effort = os.environ.get("JEVSTOCK_CODEX_EFFORT", configured.get("reasoning_effort", "max"))
+    effort = os.environ.get("JEVSTOCK_CODEX_EFFORT", configured.get("reasoning_effort", "low"))
     if effort not in {"low", "medium", "high", "xhigh", "max"}:
         raise ValueError("不支持的 Codex 推理强度")
     timeout = int(configured.get("timeout_seconds", 240))

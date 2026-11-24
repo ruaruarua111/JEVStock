@@ -1,6 +1,7 @@
 import json
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import jsonschema
 import pytest
@@ -125,7 +126,7 @@ def test_calibration_does_not_leak_groups_or_claim_sparse_validation():
         calibrate(rows)
 
 
-def test_codex_max_is_scoped_to_subprocess_not_global_config(monkeypatch, tmp_path):
+def test_codex_low_is_scoped_to_subprocess_not_global_config(monkeypatch, tmp_path):
     seen = []
 
     class Process:
@@ -147,9 +148,34 @@ def test_codex_max_is_scoped_to_subprocess_not_global_config(monkeypatch, tmp_pa
     answer = runner.decide([{"role": "user", "content": "classify"}], schema("boolean"))
     assert answer.value == {"answers": [True, False]}
     assert seen[seen.index("--model") + 1] == "gpt-6.1-sol"
-    assert 'model_reasoning_effort="max"' in seen
+    assert 'model_reasoning_effort="low"' in seen
+    assert "project_doc_max_bytes=0" in seen
     assert "--ignore-user-config" in seen and "read-only" in seen and "--ephemeral" in seen
     assert list(tmp_path.iterdir()) == []
+
+
+def test_classifier_context_flags_follow_advertised_cli_capabilities(monkeypatch, tmp_path):
+    executable = tmp_path / "test-codex"
+    executable.write_text("test executable, never run", encoding="utf-8")
+    monkeypatch.setattr(
+        "jevstock.models.subprocess.run",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            returncode=0, stdout="apps stable true\nskip_host_skill_discovery under development false\n"
+        ),
+    )
+    runner = CodexRunner(executable=str(executable))
+    assert runner.context_flags == [
+        "-c",
+        "project_doc_max_bytes=0",
+        "--disable",
+        "apps",
+        "--enable",
+        "skip_host_skill_discovery",
+    ]
+    monkeypatch.setattr(
+        "jevstock.models.subprocess.run", lambda *_args, **_kwargs: SimpleNamespace(returncode=2, stdout="")
+    )
+    assert CodexRunner(executable=str(executable)).context_flags == ["-c", "project_doc_max_bytes=0"]
 
 
 def test_calibration_duplicates_do_not_inflate_sample_size():

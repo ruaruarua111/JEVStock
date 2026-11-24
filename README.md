@@ -4,6 +4,8 @@
 
 面向个人研究者的本地股票研究与模拟交易原型。输入研究问题、股票池和截至日期，查看 JEVDB 的查询、模型判断与公告证据，然后进入模拟交易或固定规则实验。目前覆盖上海普通主板 A 股，提供上汽集团（600104）2024 年回购事件的真实历史 demo。
 
+本轮新增 **事件决策**：通过业务 API 导入或定向采集资料，将模型核验的事件、历史行情和账户风险参数组合成动作及动态数量，再做逐日历史对照。案例、市场规则与策略参数外置，新增公司不要求修改通用业务代码。原案例和研究入口继续保留。
+
 ```text
 研究问题 + 股票池 + 截至日期
   → 时间边界校验 → JEVDB 查询与快慢模型 → 事件状态、原文与调用记录
@@ -12,7 +14,7 @@
 
 ![真实历史研究界面](docs/demo/2026-11-09/research.png)
 
-[使用指南](docs/usage-guide.md) · [真实案例与实测结果](docs/real-demo.md) · [开发与复现](docs/development.md)
+[使用指南](docs/usage-guide.md) · [真实案例与实测结果](docs/real-demo.md) · [开发与复现](docs/development.md) · [当前实现与架构](docs/architecture.md) · [开发约束](AGENTS.md)
 
 ## 已实现什么
 
@@ -25,6 +27,8 @@
 | 模拟交易 | 整数分账本、现金与持仓冻结、限价校验、撤单、幂等提交、T+1、费用及滑点 |
 | 策略实验 | 固定持有期规则、敏感性方案、买入持有和现金基准；独立账本、逐笔决策、权益曲线和回撤 |
 | 记录恢复 | 研究、账户和实验持久化；通过页面记录或含运行编号的 URL 恢复，并可导出 JSON |
+| 通用资料与业务接口 | JSON／CSV／PDF＋元数据导入，选定证券池的定向采集、版本化保存和缺项检查；新增流程通过本机 8000 API 调用 |
+| 事件风险决策 | 事件条件、均线、历史波动和共享仓位预算产生买卖建议；按同一账本逐日比较公告组、价格组、买入持有和现金 |
 
 这是独立实验项目，与 JEVDB 官方没有隶属关系。模拟委托仅写入本地账本；没有接入券商或实盘交易。
 
@@ -41,6 +45,8 @@ bash scripts/start.sh fixture
 
 打开 **http://localhost:8501**。`fixture` 使用明确标注的合成行情、公告和测试判定器，仍加载真实 JEVDB，但不计为真实模型验收。
 
+原启动命令现在同时启动网页 8501、模型适配 8765 和业务 API 8000。可进入 [事件决策](http://localhost:8501/?view=decisions) 使用新流程。想分别启动、理解每条指令执行了哪个文件，见[命令行运行清单](docs/usage-guide.md#命令行运行清单)。旧页面仍有直接调用，本轮未声称整个项目已完成前后端分离。
+
 运行真实公告、历史行情与模型 demo：
 
 ```bash
@@ -51,7 +57,7 @@ bash scripts/bootstrap.sh --models
 bash scripts/start.sh live
 ```
 
-先停止已启动的 `fixture`，再启动 `live`。慢系统需要官方 Codex CLI 和有效登录：将 CLI 加入 `PATH`，或设置 `JEVSTOCK_CODEX_BIN`。项目配置 [jevstock.toml](jevstock.toml) 默认使用 `gpt-6.1-sol` / `max`，请按账户实际支持的模型调整；仅影响项目子进程，不修改全局设置。真实调用消耗已登录账户额度。
+先停止已启动的 `fixture`，再启动 `live`。慢系统需要官方 Codex CLI 和有效登录：将 CLI 加入 `PATH`，或设置 `JEVSTOCK_CODEX_BIN`。项目配置 [jevstock.toml](jevstock.toml) 默认使用 `gpt-6.1-sol` / `low`，这是当前适配器支持的最低推理档；请按账户实际支持的模型调整。仅影响项目子进程，不修改全局设置。修改后重启模型服务，真实调用消耗已登录账户额度。
 
 首次安装会下载 CPU PyTorch、Laya 和约 647 MB 的固定版本权重。模型冷加载可能需数分钟。网页打开后，等侧栏显示 **推理服务已连接**，点 **推理服务详情** 确认显示 **Laya + Codex**，再运行研究。模型文件保存在 `models/`，日志在 `runtime/`。安装需要网络，已下载文件会校验后复用。完整的数据准备、文件路径与复验流程见[使用指南](docs/usage-guide.md#开始运行)。
 
@@ -65,7 +71,7 @@ wsl -d Ubuntu-24.04 --exec .venv/bin/python -m jevstock.cli doctor
 ./run-wsl.ps1 live
 ```
 
-WSL 下载权重受限时，可在 Windows 运行 `python scripts/download_model.py`，脚本会核对固定权重的官方 SHA256。数据下载失败、来源内容变化或两家行情不一致时会明确报错，不能作为成功案例导入。
+WSL 下载权重受限时，可在 Windows 运行 `python scripts/download_model.py`，脚本会核对固定权重的官方 SHA256。来源冲突不作为完整成功案例导入。新定向采集可保留合格公告供研究，同时列明未导入的行情；未知历史状态保持 null，并阻断相应交易。
 
 ## 试一次真实 demo
 
@@ -86,7 +92,7 @@ WSL 下载权重受限时，可在 Windows 运行 `python scripts/download_model
 
 快模型是本地 CPU **Laya multilingual 0.4.17**，固定 checkpoint；它不是论文中的官方 Jev 权重。慢模型由 **Codex CLI** 实际调用。默认升级区间 `[0, 1.000001)` 覆盖所有 Boolean 判断；当前减少慢调用主要依靠剪枝和单次查询内的重复输入复用。
 
-每次新研究建立新的 DuckDB 连接，没有应用层推理结果缓存。恢复已保存报告不会调用模型，页面保留原生成时间。模型失败、范围内否定和证据不足分别展示。细节见 [架构](docs/architecture.md) 和 [模型对比记录](docs/acceptance.md)。
+每次新研究建立新的 DuckDB 连接，没有跨任务隐式推理缓存。逐日实验在可见公告未变时复用本次研究；`--research-from` 可明确选择旧实验研究做参数回放，逐日核对可见性并标明零新增模型调用。恢复已保存报告不会调用模型，页面保留原生成时间。模型失败、范围内否定和证据不足分别展示。细节见 [架构](docs/architecture.md) 和 [模型对比记录](docs/acceptance.md)。
 
 ## 检查与停止
 

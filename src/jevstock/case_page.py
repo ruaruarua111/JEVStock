@@ -12,7 +12,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from .cases import CASES, Case, TradeSetup, case_signal
+from .cases import CASES, DEFAULT_CASE, Case, TradeSetup, case_signal
 from .config import Settings
 from .data import SHANGHAI, Snapshot, load_snapshot
 from .i18n import app_url, localized_key, tr
@@ -44,12 +44,7 @@ STEP_DESCRIPTIONS = {
         "Compare trades, net results and equity across five rules using the same historical prices.",
     ),
 }
-CASE_TITLES_EN = {
-    "saic": "SAIC Motor · Third buyback",
-    "wuxi-second": "WuXi AppTec · Second buyback in 2024",
-    "wuxi-third": "WuXi AppTec · Third buyback in 2024",
-    "haier": "Haier Smart Home · 2025–2026 buyback plans",
-}
+CASE_TITLES_EN = {key: case.title_en or case.title for key, case in CASES.items()}
 RULE_NAMES_EN = {
     "完成公告-持有2日": "Hold 2 sessions",
     "完成公告-持有3日": "Hold 3 sessions",
@@ -63,7 +58,7 @@ def _request_case_scroll():
     st.session_state["reset-case-scroll"] = True
 
 
-def show_cases(config: Settings, *, default_case: str = "saic", default_step: str = "replay"):
+def show_cases(config: Settings, *, default_case: str = DEFAULT_CASE, default_step: str = "replay"):
     st.title(tr(CASE_PAGE, "Case Demos"))
     requested = st.query_params.get("case", st.session_state.get("active-case", default_case))
     case_key = localized_key("case-selection")
@@ -241,9 +236,7 @@ def show_cases(config: Settings, *, default_case: str = "saic", default_step: st
                 model_based = st.toggle(
                     tr("使用这份报告作为信号", "Use this report as the signal"), key=f"use-model-{slug}"
                 )
-        previous = (
-            config.runtime / "real-demo/strategies/results.json" if model_based and slug == "saic" else None
-        )
+        previous = config.runtime / case.previous_results if model_based and case.previous_results else None
         with result_area:
             show_case_rules(
                 snapshot,

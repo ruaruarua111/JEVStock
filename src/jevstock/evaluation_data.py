@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, timedelta
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -10,15 +11,22 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from .config import Settings
+from .config import ROOT, Settings
 from .data import Company, Snapshot, StrictModel, load_snapshot, write_snapshot
 from .ingest import fetch_announcement
 
-STUDY_ID = "multi-issuer-2024"
-STUDY_DESCRIPTIONS = {
-    STUDY_ID: "上汽集团与药明康德的三轮真实回购公告，用于评测方案与更新的配对。",
-    "haier-2025-2026": "海尔智家两轮真实回购公告，用于检验另一家公司的编号与时间规则。",
-}
+
+def study_catalog(root: Path) -> dict[str, dict]:
+    result = {}
+    for path in sorted((root / "data/evaluation").glob("*.json")):
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and {"documents", "cutoffs", "companies"} <= raw.keys():
+            result[raw["id"]] = raw
+    return result
+
+
+STUDY_ID = json.loads((ROOT / "data/presets/cases.json").read_text(encoding="utf-8"))["default_study"]
+STUDY_DESCRIPTIONS = {key: value.get("description", key) for key, value in study_catalog(ROOT).items()}
 
 
 class ReviewedDocument(StrictModel):
@@ -48,7 +56,13 @@ class ReviewedPair(StrictModel):
 
 
 class EvaluationManifest(StrictModel):
-    id: Literal["multi-issuer-2024", "haier-2025-2026"]
+    id: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$")
+    description: str = ""
+    display_name: str = ""
+    display_name_en: str = ""
+    purpose: str = ""
+    purpose_en: str = ""
+    case_slug: str = ""
     calendar_source: str
     calendar_start: date
     closed_weekdays: list[date]
@@ -95,8 +109,8 @@ def study_folder(root: Path, study_id: str = STUDY_ID) -> Path:
 
 
 def read_manifest(root: Path, study_id: str = STUDY_ID) -> EvaluationManifest:
-    if study_id not in STUDY_DESCRIPTIONS:
-        raise ValueError(f"未知评测清单 {study_id}")
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}", study_id):
+        raise ValueError("评测清单编号无效")
     path = root / "data" / "evaluation" / f"{study_id}.json"
     manifest = EvaluationManifest.model_validate_json(path.read_bytes())
     if manifest.id != study_id:

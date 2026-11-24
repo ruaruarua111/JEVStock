@@ -222,7 +222,8 @@ class ResearchEngine:
                 "symbols": task.symbols,
                 "snapshot_sha256": snapshot.digest,
                 "visible_documents": [
-                    a.model_dump() | {"available_at": a.available_at(snapshot.calendar).isoformat()}
+                    a.model_dump()
+                    | {"available_at": a.available_at(snapshot.visibility_calendar).isoformat()}
                     for a in visible
                 ],
                 "excluded": [
@@ -278,7 +279,7 @@ class ResearchEngine:
             references = {}
             conflicting_keys = set()
             if mode == "full" and snapshot.kind == "source":
-                _, evidence = inspect_announcements(list(usable.values()), snapshot.calendar)
+                _, evidence = inspect_announcements(list(usable.values()), snapshot.visibility_calendar)
                 for update_id, findings in evidence.items():
                     plan_id = findings.plan_id
                     if plan_id is None:
@@ -303,7 +304,7 @@ class ResearchEngine:
                 }
             # JEVDB 0.1.0 can index key overlap. An inequality in the join would lose that native path.
             restrictions = (
-                plan_ids_for_updates(list(usable.values()), snapshot.calendar, references)
+                plan_ids_for_updates(list(usable.values()), snapshot.visibility_calendar, references)
                 if mode == "full"
                 else {}
             )
@@ -324,7 +325,7 @@ class ResearchEngine:
                             None if a.id in conflicting_keys else a.plan_keys,
                             [a.id] if a.role == "plan" else restrictions.get(a.id),
                             a.published_at,
-                            a.available_at(snapshot.calendar),
+                            a.available_at(snapshot.visibility_calendar),
                             a.id in usable,
                         ]
                         for a in visible
@@ -352,7 +353,7 @@ class ResearchEngine:
                 p
                 for p in pairs
                 if p["symbol"] != p["update_symbol"]
-                or not usable[p["plan_id"]].can_precede(usable[p["update_id"]], snapshot.calendar)
+                or not usable[p["plan_id"]].can_precede(usable[p["update_id"]], snapshot.visibility_calendar)
             ]
             if invalid:
                 result["pending"].append(

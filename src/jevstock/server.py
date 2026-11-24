@@ -66,6 +66,7 @@ def create_app(profile="fixture", token="", fast=None, slow=None, audit_path: Pa
             "model_load_ms": getattr(fast, "load_ms", None),
             "slow_model": getattr(slow, "model", "fixture-oracle"),
             "slow_reasoning_effort": getattr(slow, "effort", "not applicable"),
+            "classification_context_flags": getattr(slow, "context_flags", []),
             "codex_auth": "checked on each request; use doctor for login status",
         }
 

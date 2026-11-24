@@ -8,21 +8,19 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from .config import Settings
+from .config import ROOT, Settings
 from .data import Snapshot
-from .evaluation_data import STUDY_ID, EvaluationManifest, build_labels, load_study
+from .evaluation_data import STUDY_ID, EvaluationManifest, build_labels, load_study, study_catalog
 from .evaluation_timeline import audit_screening_timeline
 from .experiments import latest_benchmark
 from .i18n import app_url, localized_key, tr
 from .pruning_evaluation import audit_pruning
 
 EVALUATION_PAGE = "真实公告评测"
-STUDIES = {STUDY_ID: "上汽集团与药明康德", "haier-2025-2026": "海尔智家"}
-STUDIES_EN = {STUDY_ID: "SAIC Motor and WuXi AppTec", "haier-2025-2026": "Haier Smart Home"}
-STUDY_PURPOSES = {
-    STUDY_ID: "两家公司放在同组，用于同时检查跨公司错配和药明康德不同轮次的错配。",
-    "haier-2025-2026": "单独核对同一公司多轮回购，查看编号缺失时哪些公告对仍需保留。",
-}
+_STUDY_META = study_catalog(ROOT)
+STUDIES = {key: item.get("display_name", key) for key, item in _STUDY_META.items()}
+STUDIES_EN = {key: item.get("display_name_en") or STUDIES[key] for key, item in _STUDY_META.items()}
+STUDY_PURPOSES = {key: item.get("purpose", "") for key, item in _STUDY_META.items()}
 PAIR_LABELS = {
     "正确归属，已保留": (("正确", "Match"), "Verified match retained", "#24634b", "green"),
     "公司不同，已排除": (("跨公司", "Company"), "Excluded: different company", "#555f70", "gray"),
@@ -299,12 +297,7 @@ def show_pair_evaluation(config: Settings):
             format_func=lambda value: tr(STUDIES[value], STUDIES_EN[value]),
             key=localized_key("evaluation-study"),
         )
-        purpose_en = (
-            "Test cross-company pairing and separate WuXi's buyback rounds."
-            if study == STUDY_ID
-            else "Check which candidates stay when Haier's plan identifiers are missing."
-        )
-        st.caption(tr(STUDY_PURPOSES[study], purpose_en))
+        st.caption(tr(STUDY_PURPOSES[study], _STUDY_META[study].get("purpose_en", "")))
     st.session_state["active-study"] = st.query_params["study"] = study
     try:
         manifest, snapshot = load_study(config.root, study)
@@ -434,7 +427,7 @@ def show_pair_evaluation(config: Settings):
 
     st.link_button(
         tr("查看对应的案例回放", "Replay the matching case"),
-        app_url(view="cases", case="haier" if study == "haier-2025-2026" else "wuxi-third"),
+        app_url(view="cases", case=_STUDY_META[study].get("case_slug", "")),
     )
     with st.expander(tr("筛选查询与报告下载", "Screening query and report")):
         st.caption(f"JEVDB 查询 {result['sql_elapsed_ms']:.3f} ms · 快照 {snapshot.digest[:12]}")

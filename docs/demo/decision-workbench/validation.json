@@ -1,0 +1,564 @@
+{
+  "type": "same_event_sensitivity_and_function_checks",
+  "source_experiment": "213085f878de4b48a1010df69db5a205",
+  "runs": [
+    {
+      "case": "baseline",
+      "run_id": "5e3dabacfefc4dbf9457b3085f8e43a8",
+      "start": "2024-06-03",
+      "end": "2024-06-21",
+      "cash": "100000",
+      "daily_risk_budget": 0.003,
+      "wall_seconds": 3.206,
+      "new_model_calls": 0,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 19693,
+          "filled_orders": 2,
+          "max_drawdown": 0.001132299999999975
+        },
+        {
+          "group": "price",
+          "pnl_fen": -11609,
+          "filled_orders": 4,
+          "max_drawdown": 0.0031833999999999474
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": -34133,
+          "filled_orders": 1,
+          "max_drawdown": 0.004373300000000024
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        }
+      ],
+      "open_event_shares": 0,
+      "first_event_buy_qty": 1200,
+      "differences": 7
+    },
+    {
+      "case": "start_progress",
+      "run_id": "d3bd241a2bb0476b9d511c289af74bec",
+      "start": "2024-06-05",
+      "end": "2024-06-21",
+      "cash": "100000",
+      "daily_risk_budget": 0.003,
+      "wall_seconds": 3.21,
+      "new_model_calls": 0,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 19693,
+          "filled_orders": 2,
+          "max_drawdown": 0.001132299999999975
+        },
+        {
+          "group": "price",
+          "pnl_fen": 8902,
+          "filled_orders": 2,
+          "max_drawdown": 0.002648105316767735
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": -16127,
+          "filled_orders": 1,
+          "max_drawdown": 0.004071420296010264
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        }
+      ],
+      "open_event_shares": 0,
+      "first_event_buy_qty": 1200,
+      "differences": 4
+    },
+    {
+      "case": "start_jun12",
+      "run_id": "09f40e345cbd49748840bb91d489bfe7",
+      "start": "2024-06-12",
+      "end": "2024-06-21",
+      "cash": "100000",
+      "daily_risk_budget": 0.003,
+      "wall_seconds": 2.189,
+      "new_model_calls": 0,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 19693,
+          "filled_orders": 2,
+          "max_drawdown": 0.001132299999999975
+        },
+        {
+          "group": "price",
+          "pnl_fen": 8902,
+          "filled_orders": 2,
+          "max_drawdown": 0.002648105316767735
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": -1723,
+          "filled_orders": 1,
+          "max_drawdown": 0.004065576554059147
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        }
+      ],
+      "open_event_shares": 0,
+      "first_event_buy_qty": 1200,
+      "differences": 4
+    },
+    {
+      "case": "after_completion",
+      "run_id": "87fcfae16cf84260a22d32c63f126c69",
+      "start": "2024-06-14",
+      "end": "2024-06-21",
+      "cash": "100000",
+      "daily_risk_budget": 0.003,
+      "wall_seconds": 2.168,
+      "new_model_calls": 0,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        },
+        {
+          "group": "price",
+          "pnl_fen": -15105,
+          "filled_orders": 2,
+          "max_drawdown": 0.0026544553397253035
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": -25730,
+          "filled_orders": 1,
+          "max_drawdown": 0.004075325601535007
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        }
+      ],
+      "open_event_shares": 0,
+      "first_event_buy_qty": 0,
+      "differences": 4
+    },
+    {
+      "case": "risk_005pct",
+      "run_id": "5462d10c3fbf49d2b02562ac383797c2",
+      "start": "2024-06-03",
+      "end": "2024-06-21",
+      "cash": "100000",
+      "daily_risk_budget": 0.0005,
+      "wall_seconds": 3.204,
+      "new_model_calls": 0,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 9356,
+          "filled_orders": 2,
+          "max_drawdown": 0.0005908000000000024
+        },
+        {
+          "group": "price",
+          "pnl_fen": 1186,
+          "filled_orders": 4,
+          "max_drawdown": 0.0013513110053312571
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": -34133,
+          "filled_orders": 1,
+          "max_drawdown": 0.004373300000000024
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        }
+      ],
+      "open_event_shares": 0,
+      "first_event_buy_qty": 600,
+      "differences": 7
+    },
+    {
+      "case": "risk_06pct",
+      "run_id": "634e348ea8fe43d494b1223b780d60b5",
+      "start": "2024-06-03",
+      "end": "2024-06-21",
+      "cash": "100000",
+      "daily_risk_budget": 0.006,
+      "wall_seconds": 3.198,
+      "new_model_calls": 0,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 19693,
+          "filled_orders": 2,
+          "max_drawdown": 0.001132299999999975
+        },
+        {
+          "group": "price",
+          "pnl_fen": -13408,
+          "filled_orders": 4,
+          "max_drawdown": 0.003363299999999958
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": -34133,
+          "filled_orders": 1,
+          "max_drawdown": 0.004373300000000024
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        }
+      ],
+      "open_event_shares": 0,
+      "first_event_buy_qty": 1200,
+      "differences": 7
+    },
+    {
+      "case": "half_cash",
+      "run_id": "b7d1349bc61e47989cd449db9982565c",
+      "start": "2024-06-03",
+      "end": "2024-06-21",
+      "cash": "50000",
+      "daily_risk_budget": 0.003,
+      "wall_seconds": 3.209,
+      "new_model_calls": 0,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 9356,
+          "filled_orders": 2,
+          "max_drawdown": 0.0011816000000000049
+        },
+        {
+          "group": "price",
+          "pnl_fen": -5909,
+          "filled_orders": 4,
+          "max_drawdown": 0.0031552000000000247
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": -17309,
+          "filled_orders": 1,
+          "max_drawdown": 0.004421800000000031
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        }
+      ],
+      "open_event_shares": 0,
+      "first_event_buy_qty": 600,
+      "differences": 7
+    },
+    {
+      "case": "small_cash",
+      "run_id": "a0dd915d188d4a4ca5b6ffa1cfeb67d4",
+      "start": "2024-06-03",
+      "end": "2024-06-21",
+      "cash": "1000",
+      "daily_risk_budget": 0.003,
+      "wall_seconds": 2.189,
+      "new_model_calls": 0,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        },
+        {
+          "group": "price",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        }
+      ],
+      "open_event_shares": 0,
+      "first_event_buy_qty": 0,
+      "differences": 0
+    },
+    {
+      "case": "ends_on_completion",
+      "run_id": "dbf5e8cbda5f4844a0bfd3852fd784df",
+      "start": "2024-06-03",
+      "end": "2024-06-14",
+      "cash": "100000",
+      "daily_risk_budget": 0.003,
+      "wall_seconds": 2.183,
+      "new_model_calls": 0,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 28277,
+          "filled_orders": 1,
+          "max_drawdown": 0.001132299999999975
+        },
+        {
+          "group": "price",
+          "pnl_fen": 7766,
+          "filled_orders": 3,
+          "max_drawdown": 0.0031833999999999474
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": -4133,
+          "filled_orders": 1,
+          "max_drawdown": 0.004373300000000024
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        }
+      ],
+      "open_event_shares": 1200,
+      "first_event_buy_qty": 1200,
+      "differences": 4
+    }
+  ],
+  "additional_companies": [
+    {
+      "run_id": "0859894bddd346c0a1f18901c0ccdbdf",
+      "snapshot": "wuxi-second-repurchase-2024",
+      "start": "2024-05-27",
+      "end": "2024-06-07",
+      "event_research": "historical_experiment",
+      "new_model_calls": 11,
+      "elapsed_ms": 540461.19,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 0,
+          "fees_fen": 0,
+          "filled_orders": 0
+        },
+        {
+          "group": "price",
+          "pnl_fen": -25733,
+          "fees_fen": 533,
+          "filled_orders": 1
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": 5076,
+          "fees_fen": 524,
+          "filled_orders": 1
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "fees_fen": 0,
+          "filled_orders": 0
+        }
+      ]
+    },
+    {
+      "run_id": "ebce6f08b4f846759969e4088900f117",
+      "snapshot": "wuxi-second-repurchase-2024",
+      "start": "2024-06-03",
+      "end": "2024-06-07",
+      "event_research": "frozen_reports",
+      "new_model_calls": 0,
+      "elapsed_ms": 917.88,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 0,
+          "fees_fen": 0,
+          "filled_orders": 0
+        },
+        {
+          "group": "price",
+          "pnl_fen": -25733,
+          "fees_fen": 533,
+          "filled_orders": 1
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": 14279,
+          "fees_fen": 521,
+          "filled_orders": 1
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "fees_fen": 0,
+          "filled_orders": 0
+        }
+      ]
+    }
+  ],
+  "model_checks": [
+    {
+      "id": "dbdcbfc1eaa643719fad01fc55a87881",
+      "snapshot": "saic-repurchase-2024",
+      "as_of": "2024-06-14",
+      "profile": "live",
+      "status": "completed",
+      "effort": "max",
+      "context_flags": [],
+      "elapsed_ms": 523982.13,
+      "slow_calls": 4,
+      "slow_ms": [
+        114093.07,
+        115609.33,
+        113473.23,
+        116859.11
+      ],
+      "model_input_tokens": [
+        38376,
+        30031,
+        30027,
+        30082
+      ],
+      "events": [
+        {
+          "plan_id": "saic-plan-20230614",
+          "update_id": "saic-progress-20240604",
+          "status": "进行中"
+        },
+        {
+          "plan_id": "saic-plan-20230614",
+          "update_id": "saic-completion-20240613",
+          "status": "已完成"
+        }
+      ]
+    },
+    {
+      "id": "f6ea40ce52e24680a7b25eb5113ccd35",
+      "snapshot": "saic-repurchase-2024",
+      "as_of": "2024-06-14",
+      "profile": "live",
+      "status": "completed",
+      "effort": "low",
+      "context_flags": [],
+      "elapsed_ms": 520767.61,
+      "slow_calls": 4,
+      "slow_ms": [
+        115509.08,
+        113279.98,
+        111547.0,
+        111957.1
+      ],
+      "model_input_tokens": [
+        39288,
+        30085,
+        29220,
+        29221
+      ],
+      "events": [
+        {
+          "plan_id": "saic-plan-20230614",
+          "update_id": "saic-progress-20240604",
+          "status": "进行中"
+        },
+        {
+          "plan_id": "saic-plan-20230614",
+          "update_id": "saic-completion-20240613",
+          "status": "已完成"
+        }
+      ]
+    },
+    {
+      "id": "c4c3fca5f0904aa0b07f119cb3035c3a",
+      "snapshot": "wuxi-second-repurchase-2024",
+      "as_of": "2024-05-27",
+      "profile": "live",
+      "status": "completed",
+      "effort": "low",
+      "context_flags": [
+        "-c",
+        "project_doc_max_bytes=0",
+        "--disable",
+        "apps",
+        "--disable",
+        "plugins",
+        "--disable",
+        "multi_agent",
+        "--disable",
+        "skill_search",
+        "--enable",
+        "skip_host_skill_discovery"
+      ],
+      "elapsed_ms": 538551.32,
+      "slow_calls": 4,
+      "slow_ms": [
+        114306.81,
+        112321.95,
+        113225.16,
+        114710.18
+      ],
+      "model_input_tokens": [
+        33488,
+        23948,
+        23944,
+        23948
+      ],
+      "events": [
+        {
+          "plan_id": "wuxi-second-plan",
+          "update_id": "wuxi-second-progress",
+          "status": "进行中"
+        },
+        {
+          "plan_id": "wuxi-second-plan",
+          "update_id": "wuxi-second-result",
+          "status": "已完成"
+        }
+      ]
+    }
+  ],
+  "automated_checks": {
+    "pytest": 121,
+    "failures": 0,
+    "errors": 0,
+    "junit_path": "runtime/checks/functional.xml"
+  },
+  "browser_replay": {
+    "run_id": "d029c8e32fda423a81f9892f202a46fa",
+    "research_from": "213085f878de4b48a1010df69db5a205",
+    "new_model_calls": 0,
+    "backend_elapsed_ms": 3154.29,
+    "language_switches_checked": 4,
+    "ui_exceptions": 0,
+    "decision_differences": 7
+  }
+}

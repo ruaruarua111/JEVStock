@@ -1,0 +1,42 @@
+{
+  "default_version": "sse-main-2026-07-paper-v1",
+  "versions": [
+    {
+      "valid_from": "2024-05-27",
+      "valid_to": "2024-06-21",
+      "rules": {
+        "version": "sse-main-2024-06-paper-v1",
+        "commission_rate": "0.0003",
+        "commission_min_fen": 500,
+        "sell_stamp_rate": "0.0005",
+        "transfer_rate": "0.00001",
+        "slippage_bps": 5,
+        "market": "SSE ordinary main board",
+        "limit": "10%",
+        "lot": 100,
+        "execution": "next session open only; unfilled expires; no intraday touch simulation",
+        "reviewed_window": [
+          "2024-05-27",
+          "2024-06-21"
+        ],
+        "basis": "SSE Trading Rules (2023 revision); stamp duty effective 2023-08-28"
+      }
+    },
+    {
+      "valid_from": "2026-07-06",
+      "valid_to": null,
+      "rules": {
+        "version": "sse-main-2026-07-paper-v1",
+        "commission_rate": "0.0003",
+        "commission_min_fen": 500,
+        "sell_stamp_rate": "0.0005",
+        "transfer_rate": "0.00001",
+        "slippage_bps": 5,
+        "market": "SSE ordinary main board",
+        "limit": "10%",
+        "lot": 100,
+        "execution": "next session open only; unfilled expires; no intraday touch simulation"
+      }
+    }
+  ]
+}

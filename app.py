@@ -10,9 +10,11 @@ import streamlit as st
 
 from jevstock.account_page import show_independent_account
 from jevstock.case_page import CASE_PAGE, show_cases
+from jevstock.cases import DEFAULT_CASE, LEGACY_VIEWS
 from jevstock.catalog import default_research_day, snapshot_catalog, visible_prices
 from jevstock.config import settings
 from jevstock.data import Snapshot, demo_snapshot, write_snapshot
+from jevstock.decision_page import HUB_PAGE, show_decision_workspace
 from jevstock.evaluation_page import EVALUATION_PAGE, show_pair_evaluation
 from jevstock.experiments import benchmark, latest_benchmark
 from jevstock.i18n import app_url, event_label, localized_key, tr
@@ -36,17 +38,19 @@ BENCHMARK_METHODS = {
 views = {
     CASE_PAGE: "cases",
     "研究工作台": "research",
+    HUB_PAGE: "decisions",
     "模拟账户": "account",
     EVALUATION_PAGE: "evaluation",
     "运行记录": "history",
     "公告证据": "evidence",
     "JEVDB 诊断": "diagnostics",
 }
-workspaces = [CASE_PAGE, "研究工作台", "模拟账户", EVALUATION_PAGE, "运行记录"]
+workspaces = [CASE_PAGE, "研究工作台", HUB_PAGE, "模拟账户", EVALUATION_PAGE, "运行记录"]
 research_pages = ("研究工作台", "公告证据", "JEVDB 诊断")
 page_labels = {
     CASE_PAGE: tr(CASE_PAGE, "Case Demos"),
     "研究工作台": tr("研究工作台", "Research Workbench"),
+    HUB_PAGE: tr(HUB_PAGE, "Event Decisions"),
     "模拟账户": tr("模拟账户", "Paper Accounts"),
     EVALUATION_PAGE: tr(EVALUATION_PAGE, "Pairing Audit"),
     "运行记录": tr("运行记录", "Run History"),
@@ -54,11 +58,7 @@ page_labels = {
     "JEVDB 诊断": tr("配对对照", "Pairing Benchmark"),
 }
 requested_view = st.query_params.get("view")
-legacy_cases = {
-    "saic": ("saic", "replay"),
-    "replay": ("wuxi-third", "replay"),
-    "strategies": ("saic", "rules"),
-}
+legacy_cases = LEGACY_VIEWS
 
 
 def open_page(name):
@@ -73,7 +73,10 @@ def clear_query(*keys):
 
 
 def switch_workspace(widget_key):
-    target = st.session_state[widget_key]
+    target = st.session_state.get(widget_key)
+    # 切换语言重建导航时可能短暂收到空值，不能用它覆盖当前页面。
+    if target not in workspaces:
+        return
     previous = st.session_state["page"]
     if target == "模拟账户" or previous == "模拟账户":
         clear_query("account", "run", "as_of", "order_symbol")
@@ -84,7 +87,7 @@ def switch_source(key):
     st.session_state[localized_key("source-selection")] = key
 
 
-if "workspace" not in st.session_state:
+if st.session_state.get("workspace") not in workspaces or st.session_state.get("page") not in views:
     default_page = "研究工作台" if st.query_params.get("dataset") and not requested_view else CASE_PAGE
     target = next((name for name, route in views.items() if route == requested_view), default_page)
     open_page(target)
@@ -112,7 +115,7 @@ with st.sidebar:
             )
         source_area = (
             st.container(border=True, key="sidebar-source")
-            if page not in {CASE_PAGE, EVALUATION_PAGE}
+            if page not in {CASE_PAGE, EVALUATION_PAGE, HUB_PAGE}
             else None
         )
     service_area = st.container(key="sidebar-footer")
@@ -123,10 +126,13 @@ show_topbar(page_labels["研究工作台" if page in research_pages else page], 
 
 if page == CASE_PAGE:
     clear_query("dataset", "account", "run", "as_of", "order_symbol", "study")
-    default_case, default_step = legacy_cases.get(requested_view, ("saic", "replay"))
+    default_case, default_step = legacy_cases.get(requested_view, (DEFAULT_CASE, "replay"))
     show_cases(config, default_case=default_case, default_step=default_step)
     st.stop()
 clear_query("case", "on", "step", "demo")
+if page == HUB_PAGE:
+    show_decision_workspace(config)
+    st.stop()
 if page == EVALUATION_PAGE:
     clear_query("dataset", "account", "run", "as_of", "order_symbol")
     show_pair_evaluation(config)

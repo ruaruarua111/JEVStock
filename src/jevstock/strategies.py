@@ -33,7 +33,7 @@ def completion_signal(snapshot: Snapshot, report: dict) -> dict:
         document is None
         or document.role != "update"
         or document.symbol != event["symbol"]
-        or document.available_at(snapshot.calendar).isoformat() != event["available_at"]
+        or document.available_at(snapshot.visibility_calendar).isoformat() != event["available_at"]
     ):
         raise ValueError("信号的公告出处或可见时间与原始快照不符")
     if event["available_at"][:10] > report["task"]["as_of"]:

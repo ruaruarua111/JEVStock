@@ -43,7 +43,9 @@ JEVSTOCK_PROFILE=live .venv/bin/python -m jevstock.cli research \
 
 命令行研究会输出运行编号，也可以把对应的 `runtime/runs/` 报告路径传给 `backtest_real_demo.py --research`。CLI 参数见 `python -m jevstock.cli --help`。模型对比使用 [24 个配对的合成标注集](../data/evaluation/repurchase-labels.json)，对相同语义连接比较仅慢、仅快、全量慢核验以及剪枝后的级联，记录质量、耗时和调用数量。标签由实现者按正文编写，不是独立专家评测，不可据此校准真实公告阈值。
 
-每次新研究建立新 DuckDB 连接，没有应用层推理缓存；JEVDB 在单次查询内复用重复输入。保存报告和网页恢复只是读取历史记录。
+每次新研究建立新 DuckDB 连接，JEVDB 在单次查询内复用重复输入。新历史实验对相同可见集合复用本次研究；用户可用 `--research-from` 明确沿用旧研究做参数回放，检查日期与覆盖并记录零新增调用。不会跨实验隐式替换结果。
+
+新 CLI 研究推荐 `research --dataset ... --profile live --wait --output ...`，与网页共用业务队列；旧 `--snapshot` 直连入口保留。Codex 默认 `low`，修改后重启模型服务，详情和已实测命令见使用指南。
 
 ### 评测真实公告的归属决策
 
