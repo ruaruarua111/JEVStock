@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import RLock
 
-from .data import SHANGHAI, Snapshot, load_snapshot, write_snapshot
+from .data import SHANGHAI, MarketDataFailure, Snapshot, load_snapshot, write_snapshot
 from .trading import TradingError, rules_for_day
 
 
@@ -34,6 +34,52 @@ def run_path(folder: Path, key: str) -> Path:
     if not re.fullmatch(r"[a-f0-9]{32}", key):
         raise ValueError("运行编号格式无效")
     return folder / f"{key}.json"
+
+
+def merged_market_issues(snapshots: list[Snapshot], bars: list) -> dict:
+    failures, issues = {}, []
+    for snapshot in snapshots:
+        recorded = list(snapshot.market_data_failures)
+        for issue in snapshot.data_issues:
+            issues.append(issue)
+            # 只迁移旧采集器的两种网络失败；冲突、缺页及未知错误不能靠补行情消除。
+            match = re.fullmatch(
+                r"(60[0-9]{4}) 行情未导入：(?:行情服务 HTTP ([3-5][0-9]{2})|"
+                r"行情服务连接超时，请稍后重试或导入 CSV)；已保存公告，不可进行决策回测",
+                issue,
+            )
+            if (
+                match
+                and match[1] in {company.symbol for company in snapshot.companies}
+                and not any(f.issue == issue for f in recorded)
+            ):
+                recorded.append(
+                    MarketDataFailure(
+                        symbol=match[1],
+                        sessions=snapshot.calendar,
+                        kind="http" if match[2] else "connection",
+                        status=int(match[2]) if match[2] else None,
+                    )
+                )
+        for failure in recorded:
+            failures[failure.model_dump_json()] = failure
+    by_key = {(bar.symbol, bar.date): bar for bar in bars}
+    resolved = {}
+    for failure in failures.values():
+        complete = all(
+            (bar := by_key.get((failure.symbol, day))) is not None
+            and all(
+                getattr(bar, flag) is not None
+                for flag in ("suspended", "special_treatment", "price_limit_exception", "corporate_action")
+            )
+            for day in failure.sessions
+        )
+        resolved[failure.issue] = resolved.get(failure.issue, True) and complete
+    return {
+        "data_issues": [issue for issue in dict.fromkeys(issues) if not resolved.get(issue, False)],
+        # 原采集失败及覆盖范围仍随资料保存，解除当前缺项不会删除历史记录。
+        "market_data_failures": list(failures.values()),
+    }
 
 
 def dataset_summary(snapshot: Snapshot) -> dict:

@@ -2,8 +2,12 @@
 
 import asyncio
 import json
+import mimetypes
+import os
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 from test_decisions import new_company_market
 
@@ -149,3 +153,186 @@ def test_event_overview_separates_rounds_and_does_not_hide_simultaneous_conflict
         snapshot, on, scope, [active, completed, disputed], empty_account("100000"), StrategyParams()
     )[0]
     assert row["action"] == "skip" and "事件待核验" in row["reasons"][0]
+
+
+def test_browser_isolates_decisions_and_restores_failure_diagnostics(tmp_path):
+    binary = os.environ.get("JEVSTOCK_BROWSER_EXECUTABLE")
+    if not binary:
+        pytest.skip("Set JEVSTOCK_BROWSER_EXECUTABLE to run the optional Chromium regression")
+    playwright = pytest.importorskip("playwright.async_api")
+    day, following = "2024-06-03", "2024-06-04"
+    datasets = [
+        {
+            "key": key,
+            "id": key,
+            "kind": "synthetic",
+            "purpose": "test",
+            "companies": [{"symbol": "600001", "name": "Example"}],
+            "sessions": [day, following],
+            "account_days": [day, following],
+            "disabled_trade_days": {},
+            "announcement_count": 1,
+            "bar_counts": {"600001": 2},
+        }
+        for key in ["A", "B"]
+    ]
+    suggestion = {
+        "id": "decisionA",
+        "dataset_key": "A",
+        "as_of": day,
+        "cash": "100000",
+        "account_id": None,
+        "account_version": None,
+        "decisions": [{"symbol": "600001", "action": "buy", "quantity": 2300, "limit": "10.00"}],
+    }
+    error = 'Model timeout <img src=x onerror="window.untrustedExecuted=true">'
+    failed = {
+        "research_id": "failed-research",
+        "dataset_key": "B",
+        "as_of": day,
+        "status": "failed",
+        "profile": "fixture",
+        "facts": [],
+        "current_events": [],
+        "error": error,
+        "diagnostics": {
+            "queries": [{"tool": "semantic_join", "sql": "SELECT '<script>untrusted</script>'"}],
+            "model_calls": [{"stage": "slow", "success": False, "error_type": "TimeoutError"}],
+            "steps": [{"stage": "semantic_join", "status": "failed"}],
+        },
+    }
+    submitted, requests, browser_errors = [], [], []
+
+    async def route(request):
+        url = urlsplit(request.request.url)
+        path = url.path
+        if path == "/":
+            return await request.fulfill(
+                body=(ROOT / "frontend/index.html").read_text(encoding="utf-8"), content_type="text/html"
+            )
+        if path.startswith("/assets/"):
+            asset = ROOT / "frontend" / path.removeprefix("/assets/")
+            return await request.fulfill(
+                body=asset.read_bytes(),
+                content_type=mimetypes.guess_type(asset.name)[0] or "application/octet-stream",
+            )
+        api = path.removeprefix("/api/v1")
+        requests.append((request.request.method, api))
+        if api == "/datasets":
+            value = {"datasets": datasets, "errors": []}
+        elif api == "/health":
+            value = {"profile": "fixture", "models": {"profile": "fixture", "providers": {}}}
+        elif api == "/decision-runs/decisionA":
+            value = suggestion
+        elif api == "/accounts":
+            key = parse_qs(url.query)["dataset_key"][0]
+            value = {"accounts": [{"id": f"account{key}", "name": f"Account {key}", "day": day}]}
+        elif api.endswith("/quote"):
+            value = {
+                "account_version": "v1",
+                "name": "Example",
+                "symbol": "600001",
+                "day": day,
+                "close_fen": 1000,
+                "lower_fen": 900,
+                "upper_fen": 1100,
+                "can_submit": True,
+                "sellable_shares": 0,
+                "available_cash_fen": 10000000,
+                "next_session": following,
+            }
+        elif api.endswith("/orders"):
+            submitted.append(request.request.post_data_json)
+            value = {"id": "test-order"}
+        elif api.startswith("/accounts/"):
+            value = {
+                "id": api.rsplit("/", 1)[-1],
+                "name": "Test account",
+                "day": day,
+                "version": "v1",
+                "equity": 10000000,
+                "initial_cash": 10000000,
+                "available_cash": 10000000,
+                "equity_history": [],
+                "positions": [],
+                "orders": [],
+                "cash_events": [],
+                "last_advance": None,
+            }
+        elif api == "/records":
+            value = {
+                "records": [
+                    {
+                        "id": failed["research_id"],
+                        "kind": "research",
+                        "dataset_key": "B",
+                        "as_of": day,
+                        "created_at": day + "T18:00:00+08:00",
+                        "status": "failed",
+                    }
+                ]
+            }
+        elif api == "/jobs":
+            value = {"jobs": []}
+        elif api == "/research-runs/failed-research/facts":
+            value = failed
+        else:
+            return await request.fulfill(status=404, json={"detail": f"Unexpected test request: {api}"})
+        await request.fulfill(json=value)
+
+    async def run():
+        async with playwright.async_playwright() as engine:
+            browser = await engine.chromium.launch(executable_path=binary, chromium_sandbox=True)
+            try:
+                page = await browser.new_page()
+                page.on("pageerror", lambda exc: browser_errors.append(str(exc)))
+                await page.route("http://localhost/**", route)
+                await page.goto(
+                    "http://localhost/?view=account&dataset=A&account=accountA"
+                    "&decision=decisionA&decision_symbol=600001"
+                )
+                await playwright.expect(page.locator('[name="quantity"]')).to_have_value("2300")
+                await page.get_by_role("button", name="提交买入委托", exact=True).click()
+                await playwright.expect(page.locator("#toast")).to_have_text("委托已提交，尚未成交。")
+                assert submitted[-1]["decision_id"] == "decisionA"
+
+                await page.select_option("#dataset-select", "B")
+                await playwright.expect(page.locator('[name="quantity"]')).to_have_value("100")
+                assert "decision" not in parse_qs(urlsplit(page.url).query)
+                assert await page.locator('[name="limit"]').input_value() == ""
+                await page.locator('[name="limit"]').fill("10.00")
+                await page.get_by_role("button", name="提交买入委托", exact=True).click()
+                await playwright.expect(page.locator("#toast")).to_have_text("委托已提交，尚未成交。")
+                assert submitted[-1]["dataset_key"] == "B" and submitted[-1]["decision_id"] is None
+
+                # A stale bookmark must not repopulate a new dataset's draft or block manual trading.
+                await page.goto(
+                    "http://localhost/?view=account&dataset=B&account=accountB"
+                    "&decision=decisionA&decision_symbol=600001"
+                )
+                await playwright.expect(page.locator('[name="quantity"]')).to_have_value("100")
+                assert "decision" not in parse_qs(urlsplit(page.url).query)
+                draft = await page.evaluate("window.jevstock.state.drafts.get('B:account')")
+                assert "decision_id" not in draft and "decision_dataset_key" not in draft
+
+                await page.locator('a[data-view="history"]').click()
+                await page.get_by_role("button", name="打开结果", exact=True).click()
+                await playwright.expect(page.get_by_role("heading", name="研究失败诊断")).to_be_visible()
+                output = page.locator('[data-result-kind="research"]')
+                await playwright.expect(output.locator(".notice.error")).to_have_text(error)
+                assert "TimeoutError" in await output.inner_text()
+                assert "SELECT '<script>untrusted</script>'" in await output.inner_text()
+                assert await output.locator("script, img").count() == 0
+                assert await page.evaluate("window.untrustedExecuted") is None
+                assert await output.get_by_role("button", name="下一步：生成决策建议").count() == 0
+                assert [(method, path) for method, path in requests if method == "POST"] == [
+                    ("POST", "/accounts/accountA/orders"),
+                    ("POST", "/accounts/accountB/orders"),
+                ]
+                assert not browser_errors
+                await page.evaluate("window.scrollTo({top: 0, behavior: 'instant'})")
+                await page.screenshot(path=str(tmp_path / "failure-diagnostics.png"), full_page=True)
+            finally:
+                await browser.close()
+
+    asyncio.run(run())

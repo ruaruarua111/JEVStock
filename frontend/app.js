@@ -179,6 +179,27 @@ function clearViews() {
   }
   mounted.clear();
 }
+function clearAccountSuggestion(key) {
+  const id = `${key}:account`;
+  const draft = state.drafts.get(id);
+  if (draft?.decision_id) {
+    for (const name of [
+      "decision_id",
+      "decision_symbol",
+      "decision_dataset_key",
+      "prepare_new",
+      "on",
+      "cash",
+    ])
+      delete draft[name];
+  }
+  const page = mounted.get(id);
+  if (page) {
+    page.abort.abort();
+    page.root.remove();
+    mounted.delete(id);
+  }
+}
 function selected() {
   return state.datasets.find((d) => d.key === state.key);
 }
@@ -922,11 +943,13 @@ document
   .addEventListener("change", (event) => {
     navigationVersion += 1;
     pendingRestore = null;
+    clearAccountSuggestion(state.key);
+    clearAccountSuggestion(event.target.value);
     state.key = event.target.value;
     // A saved run/account belongs to its source dataset. Do not carry its deep link into another company.
     const url = new URL(location.href);
     url.searchParams.set("dataset", state.key);
-    for (const name of ["run", "kind", "account"])
+    for (const name of ["run", "kind", "account", "decision", "decision_symbol"])
       url.searchParams.delete(name);
     history.pushState(null, "", url);
     render();

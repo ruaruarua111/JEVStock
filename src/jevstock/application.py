@@ -61,6 +61,8 @@ class Application:
         return self.repo.put(dict(manifest, announcements=docs))
 
     def merge(self, left: str, right: str) -> dict:
+        from .repository import merged_market_issues
+
         a, b = self.repo.get(left), self.repo.get(right)
         if a.kind != b.kind:
             raise ValueError("真实资料不能与合成样本合并")
@@ -74,6 +76,7 @@ class Application:
                 result[identity] = item
             return list(result.values())
 
+        bars = joined([*a.bars, *b.bars], lambda r: (r.symbol, r.date))
         payload = a.model_dump(mode="json")
         payload.update(
             id="merged-" + uuid.uuid4().hex[:16],
@@ -81,10 +84,10 @@ class Application:
             source_note=a.source_note + "\n\n" + b.source_note,
             companies=joined([*a.companies, *b.companies], lambda c: c.symbol),
             announcements=joined([*a.announcements, *b.announcements], lambda d: d.id),
-            bars=joined([*a.bars, *b.bars], lambda r: (r.symbol, r.date)),
+            bars=bars,
             calendar=sorted(set(a.calendar) | set(b.calendar)),
             disclosure_calendar=sorted(set(a.visibility_calendar) | set(b.visibility_calendar)),
-            data_issues=list(dict.fromkeys([*a.data_issues, *b.data_issues])),
+            **merged_market_issues([a, b], bars),
         )
         return self.repo.put(payload)
 
@@ -112,7 +115,11 @@ class Application:
         return self._research_result(snapshot, report)
 
     def _research_result(self, snapshot, report):
-        facts = facts_from_report(snapshot, report)
+        if report.get("snapshot", {}).get("sha256") != snapshot.digest:
+            raise ValueError("研究结果与资料版本不一致")
+        # 失败报告仍可恢复诊断；只有成功研究才能进入事实提取与交易决策。
+        failed = report.get("status") == "failed"
+        facts = [] if failed else facts_from_report(snapshot, report)
         return {
             "research_id": report["id"],
             "dataset_key": snapshot.digest,
@@ -136,6 +143,9 @@ class Application:
             "error": report.get("error"),
             "model_call_count": len(report.get("model_calls", [])),
             "semantic_query_count": len(report.get("queries", [])),
+            "diagnostics": {name: report.get(name, []) for name in ("queries", "model_calls", "steps")}
+            if failed
+            else None,
         }
 
     def restore_research(self, key):

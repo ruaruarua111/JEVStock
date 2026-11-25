@@ -189,6 +189,43 @@ def test_unknown_real_flags_fail_experiment_instead_of_producing_cash_curve(tmp_
         assert not list((tmp_path / "runtime/backtest-runs").glob("*.json"))
 
 
+def test_failed_research_restores_diagnostics_but_cannot_supply_decisions(server_factory, snapshot):
+    with (
+        server_factory(failure=True) as config,
+        TestClient(create_business_app(config, "integration-local")) as client,
+    ):
+        client.headers["Authorization"] = "Bearer integration-local"
+        key = client.post(
+            "/api/v1/dataset-imports", json={"snapshot": snapshot.model_dump(mode="json")}
+        ).json()["key"]
+        scope = {"dataset_key": key, "symbols": ["600100"], "as_of": "2026-10-14"}
+        queued = client.post("/api/v1/research-runs", json=scope | {"request_key": "failed-research"}).json()
+        job = finished(client, queued["id"])
+        assert job["status"] == "failed"
+        result = job["result"]
+        raw = client.get(f"/api/v1/research-runs/{result['research_id']}").json()
+        assert result["status"] == "failed" and result["error"] == raw["error"]
+        assert job["error"] == raw["error"][:1500]
+        assert result["facts"] == result["current_events"] == []
+        assert result["diagnostics"] == {name: raw[name] for name in ("queries", "model_calls", "steps")}
+        assert result["diagnostics"]["queries"] and result["diagnostics"]["model_calls"]
+        assert client.get("/api/v1/jobs").json()["jobs"][0]["result_available"]
+        audit = config.root / "calls.jsonl"
+        # 恢复从磁盘读取同一报告，不新增研究、任务或模型调用。
+        calls = audit.read_bytes()
+        restored = client.get(f"/api/v1/research-runs/{result['research_id']}/facts")
+        assert restored.status_code == 200 and restored.json() == result
+        denied = client.post("/api/v1/decision-runs", json=scope | {"research_id": result["research_id"]})
+        assert denied.status_code == 400 and "研究尚未成功" in denied.json()["error"]["message"]
+        assert len(client.get("/api/v1/jobs").json()["jobs"]) == 1
+        assert audit.read_bytes() == calls
+    with TestClient(create_business_app(config, "integration-local")) as restarted:
+        restarted.headers["Authorization"] = "Bearer integration-local"
+        restored = restarted.get(f"/api/v1/research-runs/{result['research_id']}/facts")
+        assert restored.status_code == 200 and restored.json() == result
+        assert audit.read_bytes() == calls
+
+
 def test_bad_dataset_does_not_hide_valid_inputs_and_pdf_error_is_readable(tmp_path):
     Repository(tmp_path).put(new_company_market().model_dump(mode="json"))
     (tmp_path / "data/local/broken.json").write_text("{", encoding="utf-8")

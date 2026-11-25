@@ -33,10 +33,6 @@ export async function render(ctx) {
     draft.decision_symbol = query.get("decision_symbol");
     draft.prepare_new = !query.get("account");
   }
-  if (draft.prepare_new) draft.account_id = "";
-  else
-    draft.account_id ||=
-      new URLSearchParams(location.search).get("account") || "";
   heading(
     root,
     t("模拟账户与订单", "Paper accounts and orders"),
@@ -45,9 +41,41 @@ export async function render(ctx) {
       "Simulate your own stock trades. Orders are attempted at the next session's open after you advance the account.",
     ),
   );
-  const suggestion = draft.decision_id
+  let suggestion = draft.decision_id
     ? await ctx.api(`/decision-runs/${draft.decision_id}`)
     : ctx.results.decision;
+  if (ctx.signal.aborted) return;
+  if (suggestion && suggestion.dataset_key !== d.key) {
+    const rejectedId = draft.decision_id;
+    suggestion = null;
+    for (const name of [
+      "decision_id",
+      "decision_symbol",
+      "decision_dataset_key",
+      "prepare_new",
+      "on",
+      "cash",
+    ])
+      delete draft[name];
+    const url = new URL(location.href);
+    if (url.searchParams.get("decision") === rejectedId) {
+      url.searchParams.delete("decision");
+      url.searchParams.delete("decision_symbol");
+      history.replaceState(null, "", url);
+    }
+    root.append(
+      notice(
+        t(
+          "原建议属于另一资料版本，已清除。请按当前资料重新生成建议，或填写手动委托。",
+          "The saved action belongs to another dataset version and was cleared. Generate actions for this dataset or enter a manual order.",
+        ),
+        "warning",
+      ),
+    );
+  }
+  if (suggestion) draft.decision_dataset_key = suggestion.dataset_key;
+  if (draft.prepare_new) draft.account_id = "";
+  else draft.account_id ||= query.get("account") || "";
   if (draft.prepare_new && suggestion?.dataset_key === d.key) {
     draft.on ||= suggestion.as_of;
     draft.cash ||= suggestion.cash;
@@ -326,7 +354,8 @@ export async function render(ctx) {
     const order = node("form");
     order.className = "order-grid";
     const valid =
-      suggestion?.as_of === state.day &&
+      suggestion?.dataset_key === d.key &&
+      suggestion.as_of === state.day &&
       (!suggestion.account_id || suggestion.account_id === state.id) &&
       (!suggestion.account_version ||
         suggestion.account_version === state.version);
@@ -519,6 +548,7 @@ export async function render(ctx) {
             limit: String(values.get("limit")),
             decision_id:
               rowSuggestion &&
+              suggestion.dataset_key === d.key &&
               values.get("symbol") === rowSuggestion.symbol &&
               suggestion.as_of === state.day &&
               (!suggestion.account_version ||

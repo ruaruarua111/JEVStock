@@ -66,12 +66,16 @@ def fees(notional: int, side: str, rules: dict | None = None) -> dict[str, int]:
     }
 
 
-def supported(bar):
+def require_known_market_state(bar):
     if any(
         getattr(bar, key) is None
         for key in ("suspended", "special_treatment", "price_limit_exception", "corporate_action")
     ):
         raise TradingError("历史市场状态尚未核验，未知标记不能默认按普通主板交易")
+
+
+def supported(bar):
+    require_known_market_state(bar)
     if bar.special_treatment or bar.price_limit_exception or bar.corporate_action:
         raise TradingError("该交易日涉及 ST、涨跌幅例外或公司行动，超出当前模拟规则")
 
@@ -397,6 +401,9 @@ class Ledger:
 
     def _fill(self, conn, order, on):
         bar = self.snapshot.bar(order["symbol"], on)
+        if bar is not None:
+            # 清仓后没有持仓估值检查；成交前必须独立核验未知状态，并回滚整次推进。
+            require_known_market_state(bar)
         side, qty = order["side"], order["qty"]
         reason = None
         if bar is None:

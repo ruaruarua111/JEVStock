@@ -65,7 +65,13 @@ function documentTitle(title) {
 }
 function facts(ctx, result, target) {
   target.replaceChildren(
-    node("h2", "", t("公告核验结果", "Audited event facts")),
+    node(
+      "h2",
+      "",
+      result.status === "failed"
+        ? t("研究失败诊断", "Research failure diagnostics")
+        : t("公告核验结果", "Audited event facts"),
+    ),
   );
   target.append(
     node(
@@ -101,6 +107,34 @@ function facts(ctx, result, target) {
     ]),
   );
   if (result.error) target.append(notice(result.error, "error"));
+  if (result.status === "failed") {
+    const diagnostics = result.diagnostics || {};
+    target.append(
+      notice(
+        t(
+          "本次研究失败，以下仅供排查原因，不能作为事件事实或生成交易决策。重新运行需由你主动提交。",
+          "This research failed. The records below are diagnostic only and cannot support event facts or trading decisions. A retry requires a new submission.",
+        ),
+        "warning",
+      ),
+      details(
+        t("执行步骤", "Execution steps"),
+        jsonView(diagnostics.steps || []),
+        true,
+      ),
+      details(
+        t("SQL 与查询记录", "SQL and query records"),
+        jsonView(diagnostics.queries || []),
+        true,
+      ),
+      details(
+        t("模型调用记录", "Model call records"),
+        jsonView(diagnostics.model_calls || []),
+        true,
+      ),
+    );
+    return;
+  }
   if (!result.facts.length)
     target.append(
       notice(
@@ -301,6 +335,7 @@ function decisions(ctx, result, target) {
       prepare_new: !result.account_id,
       decision_id: result.id,
       decision_symbol: row.symbol,
+      decision_dataset_key: result.dataset_key,
     });
   }
   target.replaceChildren(

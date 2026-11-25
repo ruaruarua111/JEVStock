@@ -6,6 +6,7 @@ import json
 import math
 import statistics
 import tomllib
+from collections import deque
 from datetime import date, datetime, time
 from decimal import Decimal
 from itertools import pairwise
@@ -17,7 +18,7 @@ from .data import SHANGHAI, Snapshot, StrictModel
 from .events import EventFact, latest_event_facts
 from .trading import fees, fen, price_band, rules_for_day
 
-STRATEGY_VERSION = "event-risk-v1"
+STRATEGY_VERSION = "event-risk-v2"
 
 
 class StrategyParams(StrictModel):
@@ -74,13 +75,57 @@ def market_features(snapshot: Snapshot, symbol: str, on: date, params: StrategyP
     }
 
 
-def _holding_plan(state: dict, symbol: str) -> str | None:
-    for order in state.get("orders", []):
-        if order["symbol"] == symbol and order["side"] == "buy" and order["state"] == "filled":
-            provenance = json.loads(order.get("research_json") or "{}")
-            if provenance.get("plan_id"):
-                return provenance["plan_id"]
-    return None
+def _holding_lots(state: dict, symbol: str) -> list[dict]:
+    # Ledger.state 按 rowid 倒序返回订单；反转后稳定按成交日排序保留同日的实际成交顺序。
+    orders = [
+        order
+        for order in reversed(state.get("orders", []))
+        if order.get("symbol") == symbol and order.get("state") == "filled"
+    ]
+    if any(
+        not isinstance(order.get("filled_on"), str)
+        or not order["filled_on"]
+        or type(order.get("qty")) is not int
+        or order["qty"] <= 0
+        or order.get("side") not in {"buy", "sell"}
+        for order in orders
+    ):
+        return []
+    lots = deque()
+    for order in sorted(orders, key=lambda item: item["filled_on"]):
+        if order["side"] == "buy":
+            try:
+                provenance = json.loads(order.get("research_json") or "{}")
+            except (TypeError, ValueError):
+                return []
+            if not isinstance(provenance, dict) or not isinstance(
+                provenance.get("plan_id"), (str, type(None))
+            ):
+                return []
+            lots.append(
+                {
+                    "qty": order["qty"],
+                    "bought_on": order["filled_on"],
+                    "plan_id": provenance.get("plan_id"),
+                }
+            )
+        else:
+            remaining = order["qty"]
+            while remaining and lots:
+                lot = lots[0]
+                if lot["bought_on"] >= order["filled_on"]:
+                    return []
+                taken = min(remaining, lot["qty"])
+                remaining -= taken
+                lot["qty"] -= taken
+                if not lot["qty"]:
+                    lots.popleft()
+            if remaining:
+                return []
+    position = next((p for p in state["positions"] if p["symbol"] == symbol), None)
+    if position is None or sum(lot["qty"] for lot in lots) != position["qty"]:
+        return []
+    return list(lots)
 
 
 def decide(
@@ -157,26 +202,52 @@ def decide(
             if buy_hold:
                 row["reasons"].append("买入持有基准不主动平仓，期末按实际持仓估值")
                 continue
-            plan_id = _holding_plan(state, symbol)
-            terminal = next(
-                (f for f in latest if f.plan_id == plan_id and f.state in {"completed", "terminated"}), None
+            terminal_by_plan = (
+                {
+                    f.plan_id: f
+                    for f in latest
+                    if f.plan_id is not None and f.state in {"completed", "terminated"}
+                }
+                if use_events
+                else {}
             )
+            lots = _holding_lots(state, symbol) if use_events else []
+            event_quantity = 0
+            for lot in lots:
+                terminal = terminal_by_plan.get(lot["plan_id"])
+                if terminal is None or lot["bought_on"] >= on.isoformat():
+                    break
+                event_quantity += lot["qty"]
+            event_quantity = min(event_quantity, position["available"])
+            if event_quantity != position["available"]:
+                event_quantity = event_quantity // rules["lot"] * rules["lot"]
             stopped = position["market_value"] <= position["cost"] * (1 - params.stop_loss)
             trend_exit = feature["ready"] and not feature["trend_pass"]
-            if (use_events and terminal) or stopped or trend_exit:
+            if event_quantity or stopped or trend_exit:
                 row["reasons"] = (
-                    (["持仓对应事件已结束"] if use_events and terminal else [])
+                    (["持仓对应事件已结束"] if event_quantity else [])
                     + (["触发止损"] if stopped else [])
                     + (["趋势退出"] if trend_exit else [])
                 )
-                if position["available"] > 0:
-                    row.update(
-                        action="sell", quantity=position["available"], limit=f"{Decimal(low) / 100:.2f}"
-                    )
-                    if terminal:
+                quantity = position["available"] if stopped or trend_exit else event_quantity
+                if quantity > 0:
+                    row.update(action="sell", quantity=quantity, limit=f"{Decimal(low) / 100:.2f}")
+                    if event_quantity:
+                        exit_events = {}
+                        remaining = event_quantity
+                        for lot in lots:
+                            if remaining <= 0:
+                                break
+                            terminal = terminal_by_plan[lot["plan_id"]]
+                            exit_events[terminal.plan_id] = terminal
+                            remaining -= lot["qty"]
+                        terminal = next(iter(exit_events.values()))
                         row["event"] = terminal.model_dump(mode="json")
+                        row["exit_events"] = [f.model_dump(mode="json") for f in exit_events.values()]
                 else:
                     row["reasons"].append("暂无可卖数量，继续受 T+1 和冻结约束")
+            elif any(lot["plan_id"] in terminal_by_plan for lot in lots):
+                row["reasons"].append("已结束事件的持仓受 T+1、整手或 FIFO 顺序约束，暂不卖出其他来源持仓")
             else:
                 row["reasons"].append("尚未触发退出条件" if feature["ready"] else feature["reason"])
             continue

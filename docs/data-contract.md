@@ -12,7 +12,9 @@
 
 JSON 快照的必填顶层字段为 `schema_version=1`、`id`、`kind`（synthetic/source）、`description`、`source_note`、`calendar`、`companies`、`announcements` 和 `bars`。CSV 导入的 manifest 包含除 announcements/bars 以外的字段，两个 CSV 提供对应行，`plan_keys` 列是 JSON 数组或空白（未知）。`Snapshot` 拒绝额外字段、重复主键、不明证券、无效 OHLC、哈希不一致和没有证据的剪枝键。
 
-首版通用输入增加两个可选字段：`disclosure_calendar` 为完整披露交易日历，须覆盖 `calendar` 且不晚于最早公告开始；`data_issues` 为明确的数据缺项或失败原因。旧资料省略日历且缺项为空时，摘要计算保持原样，旧报告和账户仍可匹配。
+首版通用输入增加可选字段：`disclosure_calendar` 为完整披露交易日历，须覆盖 `calendar` 且不晚于最早公告开始；`data_issues` 为当前未解决的数据缺项或失败原因；`market_data_failures` 保存行情采集网络失败的 `symbol`、原请求 `sessions`、`kind`（http/connection）及 HTTP `status`。旧资料省略日历且缺项、失败记录为空时，摘要计算保持原样，旧报告和账户仍可匹配。
+
+合并资料后，只有对应证券的全部失败日期已补齐行情，且四项历史市场状态均已核验，才从 `data_issues` 中解除该网络缺项。`market_data_failures` 及原采集记录仍保留供追踪。行情冲突、公告缺失、分页未完成和未知错误不会自动消除；旧资料仅兼容识别采集器原有的明确 HTTP／连接失败提示。
 
 业务接口 `/api/v1/dataset-imports` 接收 `{"snapshot": {...}}`。网页“资料库”可上传相同 JSON、CSV 资料包或 PDF。PDF 另附资料清单及带 `filename` 的元数据数组，文件名必须与选择的 PDF 一致；每条 `metadata` 包含公告字段和 `source_url`。原件传输不改变正文校验、页数和 25 MB 上限。
 
@@ -57,7 +59,7 @@ JSON 快照的必填顶层字段为 `schema_version=1`、`id`、`kind`（synthet
 
 搜狐连接失败时可用独立新浪日线与腾讯重新核对，`source_fallbacks` 保存换源、`source_failures` 保存失败请求。OHLC 必须一致；新浪成交量为股，腾讯为四舍五入的整手，按此精度换算，快照沿用整手×100 股表示。不放宽价格差异，不用单源结果，未知市场状态仍是 null。快照摘要的 `data_status` 区分完整与部分保存，日历、行情、可交易日分别统计。
 
-事件的 `plan_evidence_ids` 保留同轮方案原件。方案公告与后续报告书必须具有相同、唯一的首次披露日才归并；修订、冲突编号或不唯一匹配不归并，版本为 `event-facts-v2`。公开报价缓存与历史快照隔离。
+事件的 `plan_evidence_ids` 保留同轮方案原件。方案公告与后续报告书必须具有相同、唯一的首次披露日才归并；修订、冲突编号或不唯一匹配不归并。`event-facts-v3` 对金额与股数分别检查全部匹配；同句多值、数值格式或单位精度无法核验时，对应字段保持 null。公开报价缓存与历史快照隔离。
 
 AKShare 是可选行情适配器：
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Literal
 
 from pydantic import Field
@@ -13,7 +13,7 @@ from .data import SHANGHAI, Snapshot, StrictModel
 from .repurchase_evidence import canonical_plan_ids
 
 STATES = {"进行中": "active", "已完成": "completed", "已终止": "terminated", "待核验": "review"}
-FACTS_VERSION = "event-facts-v2"
+FACTS_VERSION = "event-facts-v3"
 
 
 class EventFact(StrictModel):
@@ -87,35 +87,42 @@ def current_event_overview(facts: list[EventFact]) -> list[dict]:
 
 def explicit_numbers(text: str) -> dict:
     """只提取当前句中唯一且明确的已执行数字，预算、否定和背景数值保持缺失。"""
-    values = []
+    amounts, quantities = set(), set()
+    quotes = {}
+
+    def number(match, scale):
+        raw = match[1]
+        if not re.fullmatch(r"(?:\d{1,3}(?:[,，]\d{3})+|\d+)(?:\.\d+)?", raw):
+            return None
+        try:
+            value = (
+                Decimal(raw.replace(",", "").replace("，", ""))
+                * {None: 1, "万": 10000, "亿": 100000000}[match[2]]
+                * scale
+            )
+            return int(value) if value.is_finite() and value == value.to_integral_value() else None
+        except (InvalidOperation, OverflowError):
+            return None
+
     for sentence in re.split(r"[。；\n]", text):
         compact = re.sub(r"\s+", "", sentence)
         if "回购" not in compact or re.search(r"上一|上轮|此前|曾于|拟|预计|不超过|尚未", compact):
             continue
-        amount = re.search(
+        for match in re.finditer(
             r"(?:累计使用资金|使用资金总额|已支付的总金额|已支付总金额)[为约人民币：:]*([\d,，.]+)(亿|万)?元",
             compact,
-        )
-        shares = re.search(r"(?:已累计|累计|本次)回购(?:公司|A股)?股份([\d,，.]+)(亿|万)?股", compact)
-        if amount or shares:
-
-            def number(match):
-                if not match:
-                    return None
-                return (
-                    Decimal(match[1].replace(",", "").replace("，", ""))
-                    * {None: 1, "万": 10000, "亿": 100000000}[match[2]]
-                )
-
-            values.append((number(amount), number(shares), sentence.strip()))
-    amounts = {x[0] for x in values if x[0] is not None}
-    quantities = {x[1] for x in values if x[1] is not None}
+        ):
+            amount = number(match, 100)
+            amounts.add(amount)
+            quotes.setdefault(amount, sentence.strip())
+        for match in re.finditer(r"(?:已累计|累计|本次)回购(?:公司|A股)?股份([\d,，.]+)(亿|万)?股", compact):
+            quantities.add(number(match, 1))
     amount = next(iter(amounts)) if len(amounts) == 1 else None
     quantity = next(iter(quantities)) if len(quantities) == 1 else None
     return {
-        "amount_fen": int(amount * 100) if amount is not None and amount * 100 == int(amount * 100) else None,
-        "shares": int(quantity) if quantity is not None and quantity == int(quantity) else None,
-        "amount_quote": next((x[2] for x in values if x[0] == amount), None) if amount is not None else None,
+        "amount_fen": amount,
+        "shares": quantity,
+        "amount_quote": quotes.get(amount) if amount is not None else None,
     }
 
 

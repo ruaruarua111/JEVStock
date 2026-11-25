@@ -13,7 +13,7 @@ import httpx
 from pydantic import Field, model_validator
 
 from .config import ROOT
-from .data import SHANGHAI, Company, Snapshot, StrictModel
+from .data import SHANGHAI, Company, MarketDataFailure, Snapshot, StrictModel
 from .historical import reconcile_quotes
 from .ingest import fetch_announcement
 from .market_data import reconcile_sina
@@ -361,7 +361,7 @@ class PublicCollector:
         for _, existing in Repository(self.root).datasets():
             if existing.kind == "source":
                 known.update({(b.symbol, b.date): b for b in existing.bars})
-        bars = []
+        bars, market_failures = [], []
         for index, symbol in enumerate(task.symbols):
             progress("reconcile_quotes", index, len(task.symbols))
             try:
@@ -376,6 +376,17 @@ class PublicCollector:
                     else str(exc)
                 )
                 issues.append(f"{symbol} 行情未导入：{reason}；已保存公告，不可进行决策回测")
+                if isinstance(exc, httpx.HTTPError):
+                    market_failures.append(
+                        MarketDataFailure(
+                            symbol=symbol,
+                            sessions=sessions,
+                            kind="http" if isinstance(exc, httpx.HTTPStatusError) else "connection",
+                            status=exc.response.status_code
+                            if isinstance(exc, httpx.HTTPStatusError)
+                            else None,
+                        )
+                    )
         progress("reconcile_quotes", len(task.symbols), len(task.symbols))
         snapshot = Snapshot(
             id="collected-" + sha256(f"{task.model_dump_json()}".encode()).hexdigest()[:16],
@@ -390,6 +401,7 @@ class PublicCollector:
             announcements=documents,
             bars=bars,
             data_issues=issues,
+            market_data_failures=market_failures,
         )
         atomic_json(
             self.root / "runtime/collections" / f"{snapshot.digest}.json",
@@ -401,6 +413,7 @@ class PublicCollector:
                 "source_failures": self.source_failures,
                 "source_fallbacks": self.fallbacks,
                 "data_issues": issues,
+                "market_data_failures": [f.model_dump(mode="json") for f in market_failures],
                 "dataset_key": snapshot.digest,
                 "unreviewed_bars": sum(b.special_treatment is None for b in snapshot.bars),
             },

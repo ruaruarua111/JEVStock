@@ -259,7 +259,9 @@ def test_legacy_hash_and_separate_disclosure_calendar():
     assert (
         snap.digest
         == hashlib.sha256(
-            snap.model_dump_json(exclude={"disclosure_calendar", "data_issues"}).encode()
+            snap.model_dump_json(
+                exclude={"disclosure_calendar", "data_issues", "market_data_failures"}
+            ).encode()
         ).hexdigest()
     )
     old = Announcement(
@@ -328,3 +330,104 @@ def test_exit_uses_the_event_attached_to_the_actual_holding(tmp_path):
     exit_row = decide(snapshot, day, [fact.symbol], [fact, terminal], state, StrategyParams())[0]
     assert exit_row["action"] == "sell" and exit_row["quantity"] == 100
     assert exit_row["event"]["plan_id"] == fact.plan_id
+
+
+def submit_at_band(ledger, account, symbol, side, quantity, key, plan_id=None):
+    quote = ledger.quote(account, symbol)
+    context = None
+    if plan_id:
+        context = {
+            "run_id": "f" * 32,
+            "as_of": quote["day"],
+            "snapshot_sha256": ledger.snapshot.digest,
+            "plan_id": plan_id,
+        }
+    limit = quote["upper_fen"] if side == "buy" else quote["lower_fen"]
+    return ledger.submit(account, symbol, side, quantity, f"{limit / 100:.2f}", key, context)
+
+
+def holding_with_sources(tmp_path, entries):
+    snapshot = new_company_market()
+    ledger = Ledger(tmp_path / "source-lots.sqlite", snapshot)
+    account = ledger.create_account("holding sources", snapshot.calendar[8])
+    symbol = snapshot.companies[0].symbol
+    for index, (plan_id, quantity) in enumerate(entries):
+        submit_at_band(ledger, account, symbol, "buy", quantity, f"entry-{index}", plan_id)
+    ledger.advance(account, "fill-entries")
+    ledger.advance(account, "settle-entries")
+    return ledger, account, symbol
+
+
+def completed_holding_decision(ledger, account, symbol, *, state=None):
+    state = state or ledger.state(account)
+    day = date.fromisoformat(state["day"])
+    terminal = active_fact(ledger.snapshot, day).model_copy(update={"state": "completed"})
+    return decide(ledger.snapshot, day, [symbol], [terminal], state, StrategyParams())[0]
+
+
+@pytest.mark.parametrize("new_plan", [None, "newer-plan"])
+def test_closed_round_is_not_inherited_by_a_new_position(tmp_path, new_plan):
+    ledger, account, symbol = holding_with_sources(tmp_path, [("new-plan", 100)])
+    submit_at_band(ledger, account, symbol, "sell", 100, "close-round")
+    ledger.advance(account, "fill-close")
+    assert ledger.state(account)["positions"] == []
+    submit_at_band(ledger, account, symbol, "buy", 100, "new-entry", new_plan)
+    ledger.advance(account, "fill-new")
+    ledger.advance(account, "settle-new")
+    reopened = Ledger(ledger.path, ledger.snapshot)
+    row = completed_holding_decision(reopened, account, symbol)
+    assert row["features"]["trend_pass"] and row["action"] == "hold"
+    assert row["quantity"] == 0
+
+
+@pytest.mark.parametrize(
+    "entries,quantity",
+    [
+        ([("new-plan", 200), (None, 100)], 200),
+        ([(None, 100), ("new-plan", 200)], 0),
+        ([("new-plan", 100), ("different-plan", 100)], 100),
+        ([("different-plan", 100), ("new-plan", 100)], 0),
+    ],
+)
+def test_event_exit_only_sells_its_fifo_prefix(tmp_path, entries, quantity):
+    ledger, account, symbol = holding_with_sources(tmp_path, entries)
+    row = completed_holding_decision(ledger, account, symbol)
+    assert row["quantity"] == quantity
+    assert row["action"] == ("sell" if quantity else "hold")
+    if quantity:
+        assert row["event"]["plan_id"] == "new-plan"
+        assert {event["plan_id"] for event in row["exit_events"]} == {"new-plan"}
+        submit_at_band(ledger, account, symbol, "sell", quantity, "event-exit")
+        ledger.advance(account, "fill-exit")
+        assert completed_holding_decision(ledger, account, symbol)["action"] == "hold"
+    else:
+        assert "FIFO" in row["reasons"][0]
+
+
+def test_partial_sale_keeps_only_the_unclosed_event_quantity(tmp_path):
+    ledger, account, symbol = holding_with_sources(tmp_path, [("new-plan", 200), (None, 100)])
+    submit_at_band(ledger, account, symbol, "sell", 100, "partial-close")
+    ledger.advance(account, "fill-partial")
+    reopened = Ledger(ledger.path, ledger.snapshot)
+    row = completed_holding_decision(reopened, account, symbol)
+    assert reopened.state(account)["positions"][0]["qty"] == 200
+    assert row["action"] == "sell" and row["quantity"] == 100
+    assert row["event"]["plan_id"] == "new-plan"
+
+
+@pytest.mark.parametrize("missing", ["filled_on", "qty"])
+def test_incomplete_order_history_cannot_trigger_an_event_exit(tmp_path, missing):
+    ledger, account, symbol = holding_with_sources(tmp_path, [("new-plan", 100)])
+    state = ledger.state(account)
+    del state["orders"][0][missing]
+    row = completed_holding_decision(ledger, account, symbol, state=state)
+    assert row["action"] == "hold" and row["quantity"] == 0
+
+
+def test_risk_exit_still_covers_mixed_sources(tmp_path):
+    ledger, account, symbol = holding_with_sources(tmp_path, [(None, 100), ("new-plan", 200)])
+    state = ledger.state(account)
+    state["positions"][0]["cost"] = 2 * state["positions"][0]["market_value"]
+    row = completed_holding_decision(ledger, account, symbol, state=state)
+    assert row["action"] == "sell" and row["quantity"] == 300
+    assert row["reasons"] == ["触发止损"]

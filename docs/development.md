@@ -19,6 +19,13 @@
 
 当前界面按指南验收，重点检查资料与结果隔离、日期灰显、后台任务切页、报告恢复、账户 T+1／幂等和深浅色图表。前端无 npm 构建步骤或 CDN 依赖。JavaScript 修改后可用 `node --check` 检查各模块；实际浏览器验收不能由语法检查替代。
 
+已安装 Playwright 和 Chromium 时，可显式启用默认 HTML 网页的浏览器回归；它使用真实页面和本地接口替身，检查跨资料建议隔离与失败诊断恢复，不调用模型或修改用户账户。未设置浏览器路径时，普通 pytest 会跳过该项。
+
+```bash
+JEVSTOCK_BROWSER_EXECUTABLE="$PWD/.cache/browser-bin/chrome-headless-shell-linux64/chrome-headless-shell" \
+  .venv/bin/python -m pytest tests/test_web.py -k browser_isolates_decisions -q
+```
+
 下列浏览器脚本用于复验 2026-11-09 的演示档案，页面选择器对应首版 Streamlit（`81a0caa`），不适用于新的 HTML 网页。在对应首版环境启动 `live`、导入真实数据后再执行；当前仓库保留的 `app.py` 也可手动以 Streamlit 启动于独立端口，避免覆盖 8501。
 
 ```bash

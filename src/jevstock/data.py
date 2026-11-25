@@ -110,6 +110,30 @@ class Bar(StrictModel):
         return self
 
 
+class MarketDataFailure(StrictModel):
+    symbol: str = Field(pattern=r"^60[0-9]{4}$")
+    sessions: list[date] = Field(min_length=1)
+    kind: Literal["http", "connection"]
+    status: int | None = Field(default=None, ge=300, le=599)
+
+    @model_validator(mode="after")
+    def scope(self):
+        if self.sessions != sorted(set(self.sessions)):
+            raise ValueError("行情采集失败的日期须递增且不重复")
+        if (self.kind == "http") != (self.status is not None):
+            raise ValueError("HTTP 失败须记录响应状态，连接失败不附响应状态")
+        return self
+
+    @property
+    def issue(self) -> str:
+        reason = (
+            f"行情服务 HTTP {self.status}"
+            if self.kind == "http"
+            else "行情服务连接超时，请稍后重试或导入 CSV"
+        )
+        return f"{self.symbol} 行情未导入：{reason}；已保存公告，不可进行决策回测"
+
+
 class Snapshot(StrictModel):
     schema_version: Literal[1] = 1
     id: str
@@ -123,6 +147,7 @@ class Snapshot(StrictModel):
     # 披露日历可早于行情窗口。旧快照省略时沿用原日历，保持历史报告与账本哈希兼容。
     disclosure_calendar: list[date] | None = None
     data_issues: list[str] = Field(default_factory=list)
+    market_data_failures: list[MarketDataFailure] = Field(default_factory=list)
 
     @field_validator("calendar")
     @classmethod
@@ -151,6 +176,11 @@ class Snapshot(StrictModel):
             raise ValueError("公告或行情包含未登记证券")
         if any(b.date not in self.calendar for b in self.bars):
             raise ValueError("行情日期不在交易日历中")
+        if any(
+            failure.symbol not in symbols or not set(failure.sessions) <= set(self.calendar)
+            for failure in self.market_data_failures
+        ):
+            raise ValueError("行情采集失败记录须属于资料证券池和交易日历")
         if self.kind == "source" and any(not a.source_url.startswith("https://") for a in self.announcements):
             raise ValueError("真实公告必须附 HTTPS 原始来源")
         if self.kind == "source":
@@ -164,6 +194,8 @@ class Snapshot(StrictModel):
         excluded = {"disclosure_calendar"} if self.disclosure_calendar is None else set()
         if not self.data_issues:
             excluded.add("data_issues")
+        if not self.market_data_failures:
+            excluded.add("market_data_failures")
         return sha256(self.model_dump_json(exclude=excluded).encode("utf-8")).hexdigest()
 
     @property

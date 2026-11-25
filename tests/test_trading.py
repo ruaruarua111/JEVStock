@@ -121,6 +121,34 @@ def test_unsupported_next_day_never_fills(tmp_path, snapshot, flag):
     assert ledger.advance(account, "next")["orders"][0]["state"] == "expired"
 
 
+@pytest.mark.parametrize(
+    "flag", ["suspended", "special_treatment", "price_limit_exception", "corporate_action"]
+)
+@pytest.mark.parametrize("side,quantity", [("buy", 100), ("sell", 100), ("sell", 200)])
+def test_unknown_execution_state_rolls_back_buys_and_partial_or_full_sells(
+    tmp_path, snapshot, flag, side, quantity
+):
+    raw = snapshot.model_dump()
+    for bar in raw["bars"]:
+        if bar["symbol"] == "600100" and bar["date"] == date(2026, 10, 19):
+            bar[flag] = None
+    changed = type(snapshot).model_validate(raw)
+    ledger, account = make_ledger(tmp_path, changed)
+    ledger.submit(account, "600100", "buy", 200, "11.00", "initial-buy")
+    ledger.advance(account, "fill-initial")
+    ledger.advance(account, "settle-initial")
+    other_quote = ledger.quote(account, "600101")
+    ledger.submit(account, "600101", "buy", 100, f"{other_quote['upper_fen'] / 100:.2f}", "first-fill")
+    quote = ledger.quote(account, "600100")
+    limit = quote["upper_fen"] if side == "buy" else quote["lower_fen"]
+    ledger.submit(account, "600100", side, quantity, f"{limit / 100:.2f}", "unknown-fill")
+    before = ledger.state(account)
+    with pytest.raises(TradingError, match="未核验"):
+        ledger.advance(account, "unknown-session")
+    assert ledger.state(account) == before
+    assert Ledger(ledger.path, changed).state(account) == before
+
+
 def test_snapshot_cannot_change_under_account(tmp_path, snapshot):
     ledger, account = make_ledger(tmp_path, snapshot)
     incompatible = Ledger(ledger.path, snapshot.model_copy(update={"id": "another-version"}))
