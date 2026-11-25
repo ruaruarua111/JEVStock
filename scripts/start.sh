@@ -31,7 +31,7 @@ trap cleanup EXIT INT TERM
 export JEVSTOCK_SERVER_PID="$server_pid"
 .venv/bin/python -m jevstock.cli api --profile "$profile" --port 8000 >runtime/api.log 2>&1 &
 api_pid=$!
-.venv/bin/python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8501 --server.headless true --browser.gatherUsageStats false >runtime/ui.log 2>&1 &
+.venv/bin/python -m jevstock.cli web --port 8501 >runtime/ui.log 2>&1 &
 ui_pid=$!
 echo '界面正在启动：http://127.0.0.1:8501；日志：runtime/ui.log'
 if ! .venv/bin/python scripts/wait_server.py "$profile"; then

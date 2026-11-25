@@ -19,7 +19,9 @@ def project_services() -> list[dict]:
         except (OSError, UnicodeError):
             continue
         model = "jevstock.cli" in arguments and "serve" in arguments
-        ui = "streamlit" in arguments and "run" in arguments and "app.py" in arguments
+        ui = ("streamlit" in arguments and "run" in arguments and "app.py" in arguments) or (
+            "jevstock.cli" in arguments and "web" in arguments
+        )
         api = "jevstock.cli" in arguments and "api" in arguments
         if model or ui or api:
             result.append({"pid": int(entry.name), "type": "models" if model else "api" if api else "ui"})

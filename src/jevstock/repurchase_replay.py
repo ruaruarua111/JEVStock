@@ -133,6 +133,7 @@ def audit_source_replay(snapshot: Snapshot, as_of: date, labels: dict) -> dict:
     validate_labels(labels, snapshot, as_of, symbols=symbols)
     replay = replay_announcements(snapshot, as_of, symbols)
     positives = {(row["plan_id"], row["update_id"]) for row in labels["labels"] if row["truth"]}
+    references = {(row["plan_id"], row["update_id"]): row for row in labels["labels"]}
     return {
         "snapshot": snapshot.id,
         "sha256": snapshot.digest,
@@ -140,4 +141,13 @@ def audit_source_replay(snapshot: Snapshot, as_of: date, labels: dict) -> dict:
         "screening": screening_counts(replay, positives),
         "automatic_assignment": metrics(replay.assigned, positives),
         "updates": {doc_id: asdict(evidence) for doc_id, evidence in replay.updates.items()},
+        # 原文规则已执行完毕才附上参考答案，不能让评测标签参与筛选。
+        "pairs": [
+            asdict(pair) | {"retained": pair.evidence_kept} | references[(pair.plan_id, pair.update_id)]
+            for pair in replay.pairs
+        ],
+        "documents": [
+            {"id": doc.id, "title": doc.title, "symbol": doc.symbol, "role": doc.role}
+            for doc in replay.visible
+        ],
     }

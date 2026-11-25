@@ -32,6 +32,55 @@ class EventFact(StrictModel):
     changes: list[str] = Field(default_factory=list)
 
 
+def latest_event_facts(facts: list[EventFact]) -> list[EventFact]:
+    """A simultaneous state conflict must not be resolved by document-ID ordering."""
+    groups = {}
+    for fact in facts:
+        groups.setdefault((fact.symbol, fact.plan_id or fact.update_id), []).append(fact)
+    result = []
+    for group in groups.values():
+        latest = max(f.available_at for f in group)
+        evidence = [f for f in group if f.available_at == latest]
+        chosen = max(evidence, key=lambda f: (f.disclosed_on, f.update_id))
+        if len({f.state for f in evidence}) > 1:
+            chosen = chosen.model_copy(
+                update={
+                    "state": "review",
+                    "changes": [*chosen.changes, "同一可见时间的状态存在冲突，需核对原文"],
+                }
+            )
+        result.append(chosen)
+    return sorted(result, key=lambda f: (f.available_at, f.disclosed_on, f.update_id))
+
+
+def current_event_overview(facts: list[EventFact]) -> list[dict]:
+    """Summarize the latest visible evidence per round, keeping conflicts explicit."""
+    groups = {}
+    for fact in facts:
+        # 未确定归属的公告不能因为 plan_id 都是空就并成同一轮。
+        groups.setdefault((fact.symbol, fact.plan_id or fact.update_id), []).append(fact)
+    rows = []
+    for group in groups.values():
+        latest = max(f.available_at for f in group)
+        evidence = [f for f in group if f.available_at == latest]
+        states = {f.state for f in evidence}
+        head = latest_event_facts(group)[0]
+        rows.append(
+            {
+                "symbol": head.symbol,
+                "plan_id": head.plan_id,
+                "state": head.state if len(states) == 1 else "review",
+                "available_at": latest,
+                "evidence_ids": [f.update_id for f in evidence],
+                "amount_fen": head.amount_fen if len(evidence) == 1 else None,
+                "shares": head.shares if len(evidence) == 1 else None,
+                "history_count": len(group),
+                "conflict": len(states) > 1,
+            }
+        )
+    return sorted(rows, key=lambda row: (row["symbol"], row["available_at"], row["plan_id"] or ""))
+
+
 def explicit_numbers(text: str) -> dict:
     """只提取当前句中唯一且明确的已执行数字，预算、否定和背景数值保持缺失。"""
     values = []

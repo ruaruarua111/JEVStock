@@ -64,6 +64,21 @@ class AccountInput(StrictModel):
     cash: str = "100000.00"
 
 
+class CaseReplayInput(StrictModel):
+    case_id: str = Field(min_length=1, max_length=100)
+    as_of: date
+
+
+class CaseRulesInput(StrictModel):
+    case_id: str = Field(min_length=1, max_length=100)
+    quantity: int = Field(default=100, ge=100, le=10000000)
+    request_key: str = Field(min_length=1, max_length=150)
+
+
+class EvaluationInput(StrictModel):
+    as_of: date
+
+
 class AccountOperation(StrictModel):
     dataset_key: str
     expected_day: str
@@ -140,13 +155,32 @@ def create_business_app(config: Settings, token: str, application: Application |
 
     @router.get("/api/v1/datasets")
     def datasets():
-        rows = [dataset_summary(s) for _, s in service.repo.datasets()]
+        rows = service.repo.summaries()
         return {"datasets": rows, "errors": service.repo.errors}
+
+    @router.get("/api/v1/configuration")
+    def configuration():
+        # 表单元数据不等待模型健康探测；推理状态由独立 health 请求更新。
+        return {
+            "profile": config.profile,
+            "strategy": default_params().model_dump(),
+            "strategy_schema": StrategyParams.model_json_schema(),
+        }
 
     @router.get("/api/v1/datasets/{key}")
     def dataset(key: str):
         snap = service.repo.get(key)
-        return {"summary": dataset_summary(snap), "prices": [b.model_dump(mode="json") for b in snap.bars]}
+        return {
+            "summary": dataset_summary(snap),
+            "prices": [b.model_dump(mode="json") for b in snap.bars],
+            "announcements": [
+                {
+                    **a.model_dump(mode="json", exclude={"text"}),
+                    "available_at": a.available_at(snap.visibility_calendar).isoformat(),
+                }
+                for a in snap.announcements
+            ],
+        }
 
     @router.get("/api/v1/datasets/{key}/snapshot")
     def snapshot_export(key: str):
@@ -204,28 +238,174 @@ def create_business_app(config: Settings, token: str, application: Application |
     def research_facts(key: str):
         return service.restore_research(key)
 
+    @router.get("/api/v1/research-coverage")
+    def research_coverage(dataset_key: str, as_of: date, symbols: str):
+        snapshot = service.repo.get(dataset_key)
+        selected = symbols.split(",")
+        if as_of not in snapshot.calendar or not set(selected) <= {c.symbol for c in snapshot.companies}:
+            raise ValueError("截至日或公司池不在所选资料范围内")
+        rows = []
+        for row in service.repo.records(snapshot.digest):
+            if row["kind"] != "research" or row["status"] not in {"completed", "partial"}:
+                continue
+            if not row["as_of"] or row["as_of"] > str(as_of):
+                continue
+            try:
+                service.facts_at(snapshot, selected, as_of, row["id"])
+            except ValueError:
+                continue
+            rows.append(row)
+            # 此入口只打开最新的兼容结果；其他报告从历史列表读取。
+            break
+        return {"records": rows}
+
+    @router.get("/api/v1/evaluations")
+    def evaluations():
+        from .evaluation_data import study_catalog
+
+        return {
+            "studies": [
+                {
+                    key: value
+                    for key, value in row.items()
+                    if key
+                    in {
+                        "id",
+                        "display_name",
+                        "display_name_en",
+                        "purpose",
+                        "purpose_en",
+                        "cutoffs",
+                        "companies",
+                    }
+                }
+                | {
+                    "available": (
+                        config.root / "data/local/evaluation" / row["id"] / "snapshot.json"
+                    ).exists()
+                }
+                for row in study_catalog(config.root).values()
+            ]
+        }
+
+    @router.get("/api/v1/cases")
+    def cases():
+        from .cases import load_cases
+
+        return {
+            "cases": [
+                {
+                    "id": key,
+                    "title": case.title,
+                    "title_en": case.title_en,
+                    "symbol": case.symbol,
+                    "purpose": case.purpose,
+                    "days": [str(day) for day in case.days],
+                    "has_trade": case.trade is not None,
+                    "snapshot_id": case.trade.snapshot_id if case.trade else None,
+                }
+                for key, case in load_cases(config.root / "data/presets/cases.json").items()
+            ]
+        }
+
+    @router.post("/api/v1/case-replays")
+    def case_replay(body: CaseReplayInput):
+        from dataclasses import asdict
+
+        from .cases import load_cases
+        from .evaluation_data import load_study
+        from .repurchase_replay import replay_announcements
+
+        case = load_cases(config.root / "data/presets/cases.json").get(body.case_id)
+        if case is None:
+            raise ValueError("案例不存在")
+        _, snapshot = load_study(config.root, case.study)
+        day = body.as_of
+        replay = replay_announcements(snapshot, day, [case.symbol])
+        return {
+            "dataset_key": snapshot.digest,
+            "case_id": body.case_id,
+            "as_of": str(day),
+            "plan_id": case.plan_id,
+            "updates": [
+                {
+                    "id": doc.id,
+                    "title": doc.title,
+                    "available_at": doc.available_at(snapshot.visibility_calendar).isoformat(),
+                    "source_url": doc.source_url,
+                    **asdict(replay.updates[doc.id]),
+                }
+                for doc in replay.visible
+                if doc.id in replay.updates
+            ],
+        }
+
+    @router.post("/api/v1/case-runs", status_code=202)
+    def case_rules(body: CaseRulesInput):
+        import uuid
+
+        from .cases import case_signal, load_cases
+        from .strategies import compare_rules
+
+        case = load_cases(config.root / "data/presets/cases.json").get(body.case_id)
+        if case is None or case.trade is None:
+            raise ValueError("此案例没有配套的完整历史行情")
+        quantity = body.quantity
+
+        def operation(progress):
+            snapshot = service.repo.get(case.trade.snapshot_id)
+            signal = case_signal(case, snapshot)
+            key = uuid.uuid4().hex
+            progress("fixed_rules", 0, 5)
+            rows = compare_rules(
+                snapshot, config.runtime / "case-ledgers" / key / "ledger.sqlite", signal, quantity
+            )
+            return service.repo.save_run(
+                "case-runs",
+                {
+                    "id": key,
+                    "dataset_key": snapshot.digest,
+                    "case_id": body.case_id,
+                    "as_of": signal["day"],
+                    "signal": signal,
+                    "rows": rows,
+                    "quantity": quantity,
+                },
+            )
+
+        return service.jobs.submit(
+            "case_rules", {"case_id": body.case_id, "quantity": quantity}, operation, body.request_key
+        )
+
+    @router.get("/api/v1/case-runs/{key}")
+    def case_result(key: str):
+        return service.repo.read_run("case-runs", key)
+
+    @router.post("/api/v1/evaluations/{study_id}/audit")
+    def evaluation_audit(study_id: str, body: EvaluationInput):
+        from .evaluation_data import build_labels, load_study
+        from .repurchase_replay import audit_source_replay
+
+        manifest, snapshot = load_study(config.root, study_id)
+        as_of = body.as_of
+        if as_of not in manifest.cutoffs:
+            raise ValueError("请选择评测清单中登记的截止日")
+        return audit_source_replay(snapshot, as_of, build_labels(manifest, snapshot, as_of))
+
     @router.get("/api/v1/records")
     def records(dataset_key: str | None = None):
-        rows = []
-        for folder, kind in (("runs", "research"), ("decisions", "decision"), ("backtest-runs", "backtest")):
-            for record in service.repo.runs(folder):
-                source = record.get("dataset_key") or record.get("snapshot", {}).get("sha256")
-                if dataset_key and source != dataset_key:
-                    continue
-                rows.append(
-                    {
-                        "id": record["id"],
-                        "kind": kind,
-                        "dataset_key": source,
-                        "created_at": record.get("created_at", ""),
-                        "as_of": record.get("as_of")
-                        or record.get("task", {}).get("as_of")
-                        or record.get("end"),
-                        "status": record.get("status", "completed"),
-                        "has_event_research": bool(record.get("research_ids")),
-                    }
-                )
-        return {"records": sorted(rows, key=lambda r: r["created_at"], reverse=True)}
+        return {"records": service.repo.records(dataset_key)}
+
+    @router.get("/api/v1/datasets/{key}/documents/{document_id}")
+    def document(key: str, document_id: str):
+        snap = service.repo.get(key)
+        doc = next((a for a in snap.announcements if a.id == document_id), None)
+        if doc is None:
+            raise HTTPException(404, "公告不存在")
+        return {
+            **doc.model_dump(mode="json"),
+            "available_at": doc.available_at(snap.visibility_calendar).isoformat(),
+        }
 
     @router.post("/api/v1/decision-runs")
     def decision(body: DecisionInput):
@@ -287,6 +467,10 @@ def create_business_app(config: Settings, token: str, application: Application |
     @router.post("/api/v1/accounts")
     def account_create(body: AccountInput):
         ledger = service.ledger(body.dataset_key)
+        summary = dataset_summary(ledger.snapshot)
+        if str(body.on) not in summary["account_days"]:
+            reasons = summary["disabled_trade_days"].get(str(body.on), ["日期不在资料交易日历内"])
+            raise TradingError("；".join(reasons))
         return ledger.state(ledger.create_account(body.name, body.on, body.cash))
 
     @router.get("/api/v1/accounts/{key}")

@@ -16,7 +16,7 @@ from .backtesting import run_backtest
 from .collection import CollectionRequest, PublicCollector
 from .config import MODEL_REVISION, Settings, codex_options
 from .decisions import STRATEGY_VERSION, StrategyParams, decide, empty_account
-from .events import facts_from_report
+from .events import current_event_overview, facts_from_report
 from .ingest import extract_pdf
 from .jobs import Jobs
 from .repository import Repository
@@ -110,10 +110,13 @@ class Application:
             "as_of": report["task"]["as_of"],
             "status": report["status"],
             "facts": [f.model_dump(mode="json") for f in facts],
+            "current_events": current_event_overview(facts),
             "pending": report.get("pending", []),
             "warnings": report.get("warnings", []),
             "elapsed_ms": report.get("elapsed_ms"),
             "profile": report["profile"],
+            "error": report.get("error"),
+            "model_call_count": len(report.get("model_calls", [])),
         }
 
     def restore_research(self, key):

@@ -80,6 +80,10 @@ def test_new_company_decisions_respond_to_events_and_cash():
     assert row["action"] == "buy" and row["quantity"] > 100
     no_facts = decide(snap, on, [row["symbol"]], [], empty_account("100000"), params)[0]
     assert no_facts["action"] == "skip"
+    ended = active_fact(snap).model_copy(update={"state": "completed"})
+    finished = decide(snap, on, [row["symbol"]], [ended], empty_account("100000"), params)[0]
+    assert finished["action"] == "skip" and finished["quantity"] == 0
+    assert finished["event"]["state"] == "completed" and "已结束" in finished["reasons"][0]
     small = decide(snap, on, [row["symbol"]], [active_fact(snap)], empty_account("1000"), params)[0]
     assert small["quantity"] < row["quantity"]
 

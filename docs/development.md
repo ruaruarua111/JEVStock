@@ -15,9 +15,11 @@
 
 ## 浏览器验收
 
-当前界面按[使用指南](usage-guide.md)验收。先准备对应资料，分别在 `fixture` 和 `live` 下核对研究入口、报告恢复、案例切换、账户和公告评测。
+默认网页为 `frontend/` 中的原生模块，8501 的 `web.py` 发送静态文件并代理本机 8000 API。手动启动 `python -m jevstock.cli api --profile live --port 8000` 和 `python -m jevstock.cli web --port 8501` 即可看记录和账本；新公告研究另开 `serve --profile live --port 8765`。完整环境、资料准备和指令解释见[功能使用指南](usage-guide.md#命令行运行清单)。
 
-下列浏览器脚本用于复验 2026-11-09 的演示档案，页面选择器对应首版界面（`81a0caa`）。在首版环境中按 README 启动 `live`、导入真实数据，再安装 Playwright 浏览器。
+当前界面按指南验收，重点检查资料与结果隔离、日期灰显、后台任务切页、报告恢复、账户 T+1／幂等和深浅色图表。前端无 npm 构建步骤或 CDN 依赖。JavaScript 修改后可用 `node --check` 检查各模块；实际浏览器验收不能由语法检查替代。
+
+下列浏览器脚本用于复验 2026-11-09 的演示档案，页面选择器对应首版 Streamlit（`81a0caa`），不适用于新的 HTML 网页。在对应首版环境启动 `live`、导入真实数据后再执行；当前仓库保留的 `app.py` 也可手动以 Streamlit 启动于独立端口，避免覆盖 8501。
 
 ```bash
 .venv/bin/python -m pip install playwright==1.64.1

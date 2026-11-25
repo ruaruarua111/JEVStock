@@ -560,5 +560,276 @@
     "language_switches_checked": 4,
     "ui_exceptions": 0,
     "decision_differences": 7
+  },
+  "html_frontend": {
+    "checked_at": "2026-11-25T13:58:44.338004+08:00",
+    "scope": "Native HTML frontend, business API, existing verified research replay and local paper ledger; no new cloud inference in this browser check.",
+    "source_sha256": "ae0c4a70232993127c2673827483df22d2d8aa52c1c0bf06ac01ddbe70a80705",
+    "automated_checks": {
+      "pytest": 127,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 115.493,
+      "junit": "runtime/checks/frontend.xml",
+      "warning": "One Starlette TestClient dependency deprecation warning."
+    },
+    "performance": {
+      "baseline_streamlit_record_navigation_observation_ms": 2541,
+      "baseline_record_api_observation_ms": 1278,
+      "native_browser_observation": {
+        "initial": {
+          "dom_ready_ms": 43.700000000186265,
+          "first_contentful_paint_ms": 48,
+          "transfer_bytes": 84750,
+          "api": [
+            {
+              "path": "/datasets",
+              "ms": 65.5,
+              "status": 200
+            },
+            {
+              "path": "/health",
+              "ms": 67.8,
+              "status": 200
+            },
+            {
+              "path": "/records",
+              "ms": 169.5,
+              "status": 200
+            },
+            {
+              "path": "/jobs",
+              "ms": 71.7,
+              "status": 200
+            }
+          ],
+          "until_records_ready_ms": 386
+        },
+        "navigation": [
+          {
+            "path": "navigation:research",
+            "ms": 17.7,
+            "status": 200
+          },
+          {
+            "path": "navigation:account",
+            "ms": 151.1,
+            "status": 200
+          },
+          {
+            "path": "navigation:backtest",
+            "ms": 32,
+            "status": 200
+          },
+          {
+            "path": "navigation:history",
+            "ms": 5.7,
+            "status": 200
+          },
+          {
+            "path": "navigation:research",
+            "ms": 6.1,
+            "status": 200
+          },
+          {
+            "path": "navigation:account",
+            "ms": 6.1,
+            "status": 200
+          },
+          {
+            "path": "navigation:backtest",
+            "ms": 6.8,
+            "status": 200
+          },
+          {
+            "path": "navigation:history",
+            "ms": 8.7,
+            "status": 200
+          }
+        ]
+      },
+      "native_api_samples": {
+        "/configuration": {
+          "first_ms": 5.71,
+          "warm_median_ms": 4.12,
+          "samples_ms": [
+            5.71,
+            4.12,
+            3.91,
+            3.57,
+            4.13,
+            4.44
+          ],
+          "bytes": 1003
+        },
+        "/datasets": {
+          "first_ms": 33.5,
+          "warm_median_ms": 31.26,
+          "samples_ms": [
+            33.5,
+            31.26,
+            31.57,
+            31.2,
+            30.67,
+            32.1
+          ],
+          "bytes": 58320
+        },
+        "/records": {
+          "first_ms": 150.25,
+          "warm_median_ms": 149.24,
+          "samples_ms": [
+            150.25,
+            155.5,
+            153.32,
+            138.98,
+            139.13,
+            149.24
+          ],
+          "bytes": 31441
+        }
+      },
+      "interpretation": "Same development machine. Warm navigation reuses mounted pages; not cloud-model latency or a general speed guarantee."
+    },
+    "browser_checks": {
+      "json_export_import": {
+        "status": 200,
+        "same_dataset_key": "d41535d0bfd0b9a13dd1b3bef26518a76486a93ba1aa10ea39700ad04eae3712"
+      },
+      "cutoff_research": {
+        "2024-06-07": "active",
+        "2024-06-14": "completed",
+        "new_model_calls": 0
+      },
+      "decision": {
+        "run_id": "472187b768c1435baf3a5fbc8fb47865",
+        "research_id": "cbdda519ecc34f99a982e8adc238ffde",
+        "as_of": "2024-06-12",
+        "action": "buy",
+        "quantity": 1200,
+        "reload_same_result": true,
+        "cash_50000_quantity": 600,
+        "june7_skip_trend": true,
+        "completed_event_has_explicit_skip_reason": true
+      },
+      "backtest": {
+        "id": "af062b7b65c64abfba9106c4f7ba107c",
+        "new_model_calls": 0,
+        "differences": 7,
+        "groups": [
+          {
+            "group": "events",
+            "pnl_fen": 19693,
+            "fees_fen": 1907,
+            "filled_orders": 2
+          },
+          {
+            "group": "price",
+            "pnl_fen": -11609,
+            "fees_fen": 3709,
+            "filled_orders": 4
+          },
+          {
+            "group": "buy_hold",
+            "pnl_fen": -34133,
+            "fees_fen": 533,
+            "filled_orders": 1
+          },
+          {
+            "group": "cash",
+            "pnl_fen": 0,
+            "fees_fen": 0,
+            "filled_orders": 0
+          }
+        ]
+      },
+      "paper_account": {
+        "id": "5600559e9e91420188318d8a93ec89a3",
+        "day": "2024-06-17",
+        "equity_fen": 10019693,
+        "initial_cash_fen": 10000000,
+        "positions": 0,
+        "orders": 2,
+        "t_plus_one_sell_rejected": true,
+        "reload_preserved": true,
+        "rapid_selection_preserved": true
+      },
+      "original_fixed_rules": {
+        "id": "ac6131cc1f884df99463697a8e95b11d",
+        "holding_pnl_fen": {
+          "3": -2173,
+          "2": -374,
+          "4": -3872
+        }
+      },
+      "evaluation": {
+        "multi_issuer_counts": [
+          18,
+          6,
+          6
+        ],
+        "correct_pairs_removed": 0,
+        "haier_retained_for_review": true,
+        "scope_change_clears_previous_result": true
+      },
+      "dataset_isolation": {
+        "completed_job": "395b7459d653493891e6ccfaadbc2fc8",
+        "status": "succeeded",
+        "selected_other_dataset_preserved_after_reload": true,
+        "old_run_and_account_query_removed": true
+      },
+      "ui": {
+        "viewport": [
+          1440,
+          1100
+        ],
+        "mobile_viewport": [
+          390,
+          844
+        ],
+        "mobile_document_scroll_width": 390,
+        "slow_scroll_pixels": [
+          14,
+          336
+        ],
+        "navigation_top_px": 62,
+        "brand_top_px": 28,
+        "no_scroll_rebound": true,
+        "workspace_navigation_scroll_top": 0,
+        "english_chart_labels": true,
+        "light_dark_system": true,
+        "keyboard_chart_tooltip": true,
+        "fees_displayed_in_cny": true
+      }
+    },
+    "independent_reviews": {
+      "visual_agent": "/root/html_visual_review",
+      "ux_agent": "/root/html_ux_review",
+      "ux_report": "runtime/ux-review/ux-review.md",
+      "ux_session": "html-ux",
+      "observed_path": "Saved research -> source evidence -> decision -> verified four-group replay -> execution details",
+      "addressed": "Compact account controls and collapsed experiment settings; signed return colors; human document names; null-value explanation; ended-event decision explanation; execution and fee tables."
+    },
+    "screenshots_sha256": {
+      "accounts-en-dark.png": "172250c3e31def8e204c5399fc344bab9f871bb9c8922089b407a0b853a1949a",
+      "accounts.png": "e0d632135e636a42ef5793f93d93963a19e25d1756b78253f04cf47f8808b29c",
+      "backtest.png": "9abe917291c8a1460ab293adc9f9376bcd17c7f874fe5e3b3b2cd9546529a09c",
+      "cases.png": "6e1d932db0371b17a586fa419bc064243742b932cdf5a48fb635702e44f16a44",
+      "data.png": "de2ccefcce727d615505b501986c5b6375d87d558372d4204011c5bb55be8b0e",
+      "decisions.png": "068d99c55668a0bd668641337c5664517a7b2ee451720d73739f93ed5084e8ce",
+      "evaluation.png": "836283fadc1e6fe927232dd80a7f337462dc7d6226f2f2fc6a47ee184190d66a",
+      "history.png": "f8f83c97d34bff76b75aef95cae39341e4ce374d12dd375995158fbbcb9d4b44",
+      "research.png": "34eb03c943a756bdf823d65ec641ed9f8e9a590d2557eb66e83110fea53c838b"
+    },
+    "not_repeated": "New live-model research and external collection were not rerun for UI styling. Existing actual model comparisons, collection and sensitivity results remain above; browser checks do not claim trained return prediction or out-of-sample strategy validation.",
+    "source_hash_convention": "Relative source paths followed by bytes with LF line endings; frontend files, then the six listed business modules.",
+    "source_modules": [
+      "api.py",
+      "web.py",
+      "repository.py",
+      "events.py",
+      "decisions.py",
+      "application.py"
+    ]
   }
 }

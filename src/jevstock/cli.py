@@ -112,6 +112,8 @@ def main():
     sub.add_parser("stop")
     sub.add_parser("download-model")
     sub.add_parser("init-demo")
+    web = sub.add_parser("web", help="启动异步 HTML 网页，不加载模型")
+    web.add_argument("--port", type=int, default=8501)
     evaluation = sub.add_parser("prepare-evaluation", help="准备真实公告和配对标注")
     evaluation.add_argument("--study", choices=STUDY_DESCRIPTIONS, default=STUDY_ID, help="选择公告数据集")
     evaluation.add_argument("--refresh", action="store_true", help="重新下载与核对已登记的 PDF")
@@ -373,6 +375,13 @@ def main():
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(output, encoding="utf-8")
         print(output)
+    elif args.command == "web":
+        import uvicorn
+
+        from .web import create_web_app
+
+        init_token()
+        uvicorn.run(create_web_app(settings()), host="127.0.0.1", port=args.port)
     elif args.command == "api":
         import uvicorn
 

@@ -14,7 +14,9 @@ JSON 快照的必填顶层字段为 `schema_version=1`、`id`、`kind`（synthet
 
 首版通用输入增加两个可选字段：`disclosure_calendar` 为完整披露交易日历，须覆盖 `calendar` 且不晚于最早公告开始；`data_issues` 为明确的数据缺项或失败原因。旧资料省略日历且缺项为空时，摘要计算保持原样，旧报告和账户仍可匹配。
 
-业务接口 `/api/v1/dataset-imports` 接收 `{"snapshot": {...}}`。网页“事件决策 → 资料”也可上传相同 JSON、CSV 资料包或 PDF。PDF 另附资料清单及按文件名索引的元数据；每条元数据包含公告字段和 `source_url`。原件传输不改变正文校验、页数和 25 MB 上限。
+业务接口 `/api/v1/dataset-imports` 接收 `{"snapshot": {...}}`。网页“资料库”可上传相同 JSON、CSV 资料包或 PDF。PDF 另附资料清单及带 `filename` 的元数据数组，文件名必须与选择的 PDF 一致；每条 `metadata` 包含公告字段和 `source_url`。原件传输不改变正文校验、页数和 25 MB 上限。
+
+网页目录的 `purpose`、`account_days`、`disabled_trade_days` 和能力统计由仓储根据资料来源、行情、缺项及市场规则生成，不写回 `Snapshot`，也不改变旧资料摘要。`research` 用于研究与行情，`evaluation` 用于专门的公告配对，`test` 是合成测试。可研究不等于可交易；不支持日期和未知状态须同时在 UI 与 API 阻断。
 
 ## 公告
 

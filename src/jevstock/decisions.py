@@ -14,7 +14,7 @@ from pydantic import Field
 
 from .config import ROOT
 from .data import SHANGHAI, Snapshot, StrictModel
-from .events import EventFact
+from .events import EventFact, latest_event_facts
 from .trading import fees, fen, price_band, rules_for_day
 
 STRATEGY_VERSION = "event-risk-v1"
@@ -121,10 +121,7 @@ def decide(
     result = []
     for symbol in sorted(set(symbols)):
         own_facts = [f for f in facts if f.symbol == symbol]
-        per_plan = {}
-        for fact in sorted(own_facts, key=lambda f: (f.available_at, f.disclosed_on, f.update_id)):
-            per_plan[fact.plan_id or fact.update_id] = fact
-        latest = sorted(per_plan.values(), key=lambda f: (f.available_at, f.disclosed_on))
+        latest = latest_event_facts(own_facts)
         active = [f for f in latest if f.state == "active"]
         unresolved = any(f.state == "review" for f in latest)
         event = active[0] if len(active) == 1 and not unresolved else None
@@ -188,11 +185,15 @@ def decide(
             continue
         if use_events and not buy_hold:
             if event is None:
-                row["reasons"].append(
-                    "事件待核验或同时存在多轮实施"
-                    if unresolved or len(active) > 1
-                    else "没有已核验的本轮实际执行事件"
-                )
+                if unresolved or len(active) > 1:
+                    row["reasons"].append("事件待核验或同时存在多轮实施")
+                elif latest:
+                    # 已结束的事件依然有研究证据，只是不满足“仍在实施”的入场条件。
+                    ended = max(latest, key=lambda fact: fact.available_at)
+                    row["event"] = ended.model_dump(mode="json")
+                    row["reasons"].append("已核验回购事件已结束，不满足仍在实施的入场条件")
+                else:
+                    row["reasons"].append("没有已核验的本轮实际执行事件")
                 continue
             if event.disclosed_on < snapshot.calendar[0] and snapshot.disclosure_calendar is None:
                 row["reasons"].append("旧公告缺完整披露日历，无法证明事件仍在有效期内")

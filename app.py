@@ -14,7 +14,6 @@ from jevstock.cases import DEFAULT_CASE, LEGACY_VIEWS
 from jevstock.catalog import default_research_day, snapshot_catalog, visible_prices
 from jevstock.config import settings
 from jevstock.data import Snapshot, demo_snapshot, write_snapshot
-from jevstock.decision_page import HUB_PAGE, show_decision_workspace
 from jevstock.evaluation_page import EVALUATION_PAGE, show_pair_evaluation
 from jevstock.experiments import benchmark, latest_benchmark
 from jevstock.i18n import app_url, event_label, localized_key, tr
@@ -29,6 +28,7 @@ st.set_page_config(
 )
 st.html(APP_STYLE)
 config = settings()
+HUB_PAGE = "事件决策"
 BENCHMARK_METHODS = {
     "slow": tr("只用复核", "Review only"),
     "fast": tr("只用初判", "Initial judgment only"),
@@ -131,7 +131,18 @@ if page == CASE_PAGE:
     st.stop()
 clear_query("case", "on", "step", "demo")
 if page == HUB_PAGE:
-    show_decision_workspace(config)
+    st.title(tr("事件决策已迁移至新版网页", "Event decisions moved to the new web app"))
+    st.link_button(
+        tr("打开新版研究与决策", "Open the new research workspace"),
+        "http://localhost:8501/?view=research",
+    )
+    st.caption(
+        tr(
+            "此页面是 Streamlit 兼容入口。新版网页由独立 HTML 前端通过业务 API 工作。",
+            "This is the Streamlit compatibility entry. The new HTML frontend uses the business API.",
+        )
+    )
+    st.code(".venv/bin/python -m jevstock.cli web --port 8501", language="bash")
     st.stop()
 if page == EVALUATION_PAGE:
     clear_query("dataset", "account", "run", "as_of", "order_symbol")
