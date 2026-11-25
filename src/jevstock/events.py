@@ -5,15 +5,17 @@ from __future__ import annotations
 import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from hashlib import sha256
 from typing import Literal
 
 from pydantic import Field
 
 from .data import SHANGHAI, Snapshot, StrictModel
 from .repurchase_evidence import canonical_plan_ids
+from .research import MATCH_CONDITION, STATUS_CONDITIONS
 
 STATES = {"进行中": "active", "已完成": "completed", "已终止": "terminated", "待核验": "review"}
-FACTS_VERSION = "event-facts-v3"
+FACTS_VERSION = "event-facts-v4"
 
 
 class EventFact(StrictModel):
@@ -33,6 +35,7 @@ class EventFact(StrictModel):
     amount_quote: str | None = None
     changes: list[str] = Field(default_factory=list)
     plan_evidence_ids: list[str] = Field(default_factory=list)
+    verification_attempt_ids: list[str] = Field(default_factory=list)
 
 
 def latest_event_facts(facts: list[EventFact]) -> list[EventFact]:
@@ -126,6 +129,76 @@ def explicit_numbers(text: str) -> dict:
     }
 
 
+def _verified_boolean_inputs(report: dict) -> dict:
+    route_hash = report.get("agent_route", {}).get("configuration_sha256")
+    if not route_hash or not report.get("model_audit_available"):
+        return {}
+    proofs = {}
+    for call in report.get("model_calls", []):
+        if (
+            call.get("stage") != "slow"
+            or call.get("run_id") != report["id"]
+            or call.get("success") is not True
+            or call.get("accepted") is not True
+            or call.get("route_sha256") != route_hash
+            or not call.get("attempt_id")
+            or call.get("answer_type") not in {"boolean", "number"}
+        ):
+            continue
+        condition = call.get("condition")
+        if not isinstance(condition, str):
+            continue
+        predicate = sha256(condition.encode()).hexdigest()
+        if call.get("predicate_sha256") != predicate:
+            continue
+        identities = call.get("item_ids", [])
+        answers = call.get("answers", {})
+        if isinstance(answers, dict):
+            answers = answers.get("answers")
+        if (
+            not isinstance(answers, list)
+            or not isinstance(identities, list)
+            or len(answers) != len(identities)
+        ):
+            continue
+        for identity, answer in zip(identities, answers, strict=True):
+            exact_boolean = (
+                type(answer) is bool
+                if call["answer_type"] == "boolean"
+                else type(answer) in (int, float) and answer in (0, 1)
+            )
+            if (
+                not isinstance(identity, dict)
+                or set(identity) not in ({"plan_id", "update_id"}, {"doc_id"})
+                or any(not isinstance(value, str) or not value for value in identity.values())
+            ):
+                continue
+            key = (predicate, tuple(sorted(identity.items())))
+            # An accepted fractional answer stays unresolved even beside another exact answer.
+            proofs.setdefault(key, []).append((bool(answer) if exact_boolean else None, call["attempt_id"]))
+    return proofs
+
+
+def _event_verification(proofs: dict, row: dict) -> list[str]:
+    requirements = [
+        (MATCH_CONDITION, {"plan_id": row["plan_id"], "update_id": row["update_id"]}, True),
+        *(
+            (condition, {"doc_id": row["update_id"]}, label == row["status"])
+            for label, condition in STATUS_CONDITIONS.items()
+        ),
+    ]
+    if row["status"] not in STATUS_CONDITIONS:
+        return []
+    attempts = set()
+    for condition, identity, expected in requirements:
+        key = (sha256(condition.encode()).hexdigest(), tuple(sorted(identity.items())))
+        evidence = proofs.get(key, [])
+        if not evidence or {answer for answer, _ in evidence} != {expected}:
+            return []
+        attempts.update(attempt for _, attempt in evidence)
+    return sorted(attempts)
+
+
 def facts_from_report(snapshot: Snapshot, report: dict) -> list[EventFact]:
     if report.get("snapshot", {}).get("sha256") != snapshot.digest:
         raise ValueError("研究结果与资料版本不一致")
@@ -139,6 +212,10 @@ def facts_from_report(snapshot: Snapshot, report: dict) -> list[EventFact]:
         report.get("model_audit_available")
         and any(c.get("stage") == "slow" and c.get("success") for c in report.get("model_calls", []))
     )
+    require_item_audit = (
+        report.get("model_provider") == "auto" or report.get("audit_contract_version", 1) >= 2
+    )
+    proofs = _verified_boolean_inputs(report) if require_item_audit else {}
     result = []
     matched = set()
     for row in report["events"]:
@@ -150,6 +227,8 @@ def facts_from_report(snapshot: Snapshot, report: dict) -> list[EventFact]:
         if row["available_at"] != available:
             raise ValueError("事件首次可见时间与原件不一致")
         matched.add(update.id)
+        attempts = _event_verification(proofs, row) if require_item_audit else []
+        trusted = bool(attempts) if require_item_audit else verified
         result.append(
             EventFact(
                 symbol=update.symbol,
@@ -158,7 +237,11 @@ def facts_from_report(snapshot: Snapshot, report: dict) -> list[EventFact]:
                     key for key, target in aliases.items() if target == aliases.get(plan.id, plan.id)
                 ),
                 update_id=update.id,
-                state=STATES.get(row["status"], "review") if verified else "review",
+                state=STATES.get(row["status"], "review") if trusted else "review",
+                verification_attempt_ids=attempts,
+                changes=["缺少与本公告对应的一致、明确慢核验凭据，状态保留待核验"]
+                if require_item_audit and not trusted
+                else [],
                 available_at=available,
                 disclosed_on=update.disclosure_day(),
                 research_as_of=as_of,
@@ -198,16 +281,16 @@ def facts_from_report(snapshot: Snapshot, report: dict) -> list[EventFact]:
     previous = {}
     for fact in ordered:
         if fact.plan_id is None:
-            fact.changes = ["归属尚未确定，不能汇总到具体回购轮次"]
+            fact.changes.append("归属尚未确定，不能汇总到具体回购轮次")
             continue
         key = (fact.symbol, fact.plan_id)
         prior = previous.get(key)
         if prior is None:
-            fact.changes = ["首次可见的本轮披露"]
+            fact.changes.append("首次可见的本轮披露")
         elif prior.state != fact.state:
-            fact.changes = [f"状态由 {prior.state} 变为 {fact.state}"]
+            fact.changes.append(f"状态由 {prior.state} 变为 {fact.state}")
         else:
-            fact.changes = ["状态未变，更新披露证据"]
+            fact.changes.append("状态未变，更新披露证据")
         if len(fact.plan_evidence_ids) > 1:
             fact.changes.append("方案公告与报告书的首次披露日一致，归为同一轮；各原件编号均保留")
         if (

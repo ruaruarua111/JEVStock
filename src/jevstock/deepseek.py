@@ -10,7 +10,7 @@ import httpx
 import jsonschema
 
 from .config import ROOT
-from .models import Decision, ModelError
+from .models import Decision, ModelError, provider_error_code, provider_http_error_code
 from .provider_settings import ProviderSettings
 
 
@@ -35,13 +35,15 @@ class DeepSeekRunner:
         if self.local_credentials:
             try:
                 self.key = local_options()["api_key"]
-            except (ValueError, OSError):
-                self.key = ""
+            except (ValueError, OSError) as exc:
+                raise ModelError("DeepSeek 本地配置不可读取，请检查配置") from exc
         return bool(self.key.strip())
 
     def decide(self, messages, schema, progress=None, cancelled=None):
+        if cancelled and cancelled():
+            raise ModelError("用户取消了本批 DeepSeek 核验", code="cancelled")
         if not self.available:
-            raise ModelError("未配置 DeepSeek。请填写 config/local/providers.toml 后重试")
+            raise ModelError("未配置 DeepSeek。请填写 config/local/providers.toml 后重试", code="unavailable")
         started = time.perf_counter()
 
         async def read():
@@ -61,7 +63,7 @@ class DeepSeekRunner:
                 "stream": True,
                 "stream_options": {"include_usage": True},
             }
-            timeout = httpx.Timeout(connect=10, read=30, write=10, pool=10)
+            timeout = httpx.Timeout(connect=10, read=self.timeout, write=10, pool=10)
             async with (
                 httpx.AsyncClient(timeout=timeout, transport=self.transport) as client,
                 client.stream(
@@ -73,7 +75,10 @@ class DeepSeekRunner:
             ):
                 if response.status_code != 200:
                     # 不把供应商错误正文带到网页，避免其中包含凭据或请求原文。
-                    raise ModelError(f"DeepSeek HTTP {response.status_code}；请检查密钥、额度与服务状态")
+                    raise ModelError(
+                        f"DeepSeek HTTP {response.status_code}；请检查密钥、额度与服务状态",
+                        code=provider_http_error_code(response.status_code),
+                    )
                 finished = False
                 async for line in response.aiter_lines():
                     if not line.startswith("data:"):
@@ -82,23 +87,36 @@ class DeepSeekRunner:
                     if data == "[DONE]":
                         break
                     event = json.loads(data)
+                    if event.get("error"):
+                        raise ModelError(
+                            "DeepSeek 服务未完成本批核验", code=provider_error_code(event["error"])
+                        )
                     actual_model = event.get("model", actual_model)
                     usage = event.get("usage") or usage
                     for choice in event.get("choices", []):
                         delta = choice.get("delta", {})
-                        if delta.get("tool_calls"):
-                            raise ModelError("DeepSeek 尝试使用分类契约以外的工具，结果未采用")
+                        if (
+                            delta.get("tool_calls")
+                            or delta.get("function_call")
+                            or choice.get("finish_reason") in {"tool_calls", "function_call"}
+                        ):
+                            raise ModelError("DeepSeek 尝试使用分类契约以外的工具，结果未采用", code="tool")
+                        if delta.get("refusal") or choice.get("finish_reason") == "content_filter":
+                            raise ModelError("DeepSeek 未给出可采用的结构化答案", code="refusal")
                         parts.append(delta.get("content") or "")
                         if sum(map(len, parts)) > 32768:
-                            raise ModelError("DeepSeek 输出超过分类上限")
+                            raise ModelError("DeepSeek 输出超过分类上限", code="truncated")
                         reason = choice.get("finish_reason")
                         if reason and reason != "stop":
-                            raise ModelError("DeepSeek 输出未完整结束，不采用截断答案")
+                            raise ModelError(
+                                "DeepSeek 输出未完整结束，不采用截断答案",
+                                code="truncated" if reason == "length" else "contract",
+                            )
                         finished |= reason == "stop"
                     if progress:
                         progress("model_response")
             if not finished:
-                raise ModelError("DeepSeek 流式响应中断，未取得完整答案")
+                raise ModelError("DeepSeek 流式响应中断，未取得完整答案", code="truncated")
             try:
                 value = json.loads("".join(parts))
                 jsonschema.Draft202012Validator(schema).validate(value)
@@ -120,17 +138,25 @@ class DeepSeekRunner:
                 deadline = time.monotonic() + self.timeout
                 while not task.done():
                     if cancelled and cancelled():
-                        raise ModelError("用户取消了本批 DeepSeek 核验")
+                        raise ModelError("用户取消了本批 DeepSeek 核验", code="cancelled")
                     if time.monotonic() >= deadline:
-                        raise ModelError(f"DeepSeek 本批等待超过 {self.timeout} 秒，已终止")
+                        raise ModelError(f"DeepSeek 本批等待超过 {self.timeout} 秒，已终止", code="timeout")
                     await asyncio.wait({task}, timeout=0.5)
+                if cancelled and cancelled():
+                    raise ModelError("用户取消了本批 DeepSeek 核验", code="cancelled")
+                if time.monotonic() >= deadline:
+                    raise ModelError(f"DeepSeek 等待超过 {self.timeout} 秒，未采用迟到答案", code="timeout")
                 return task.result()
             finally:
                 if not task.done():
                     task.cancel()
-                    await asyncio.gather(task, return_exceptions=True)
+                await asyncio.gather(task, return_exceptions=True)
 
         try:
             return asyncio.run(bounded())
-        except (httpx.HTTPError, json.JSONDecodeError) as exc:
-            raise ModelError("DeepSeek 连接或响应失败；未自动重试，请检查网络后重试") from exc
+        except httpx.TimeoutException as exc:
+            raise ModelError("DeepSeek 连接或读取超时；未自动重试", code="timeout") from exc
+        except httpx.TransportError as exc:
+            raise ModelError("DeepSeek 连接失败；未自动重试，请检查网络后重试", code="transport") from exc
+        except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            raise ModelError("DeepSeek 响应不符合分类契约；未自动重试") from exc

@@ -101,16 +101,19 @@ class Application:
         request="整理所选公司的回购计划、实际进展和结果，列出公告证据",
         provider="codex",
         inference="cascade",
+        route_snapshot=None,
     ) -> dict:
         snapshot = self.repo.get(key)
         progress("model_research", 0, None)
         task = compile_task(request, symbols, as_of, snapshot)
-        if provider not in {"codex", "codex_deep", "deepseek"}:
+        if provider not in {"codex", "codex_deep", "deepseek", "auto"}:
             raise ValueError("未知核验服务")
         if inference not in {"cascade", "direct"}:
             raise ValueError("未知核验路径")
+        if route_snapshot is not None and provider != "auto":
+            raise ValueError("冻结核验池配置仅用于自动核验")
         report = ResearchEngine(replace(self.config, slow_provider=provider, inference_path=inference)).run(
-            snapshot, task, mode=mode, progress=progress
+            snapshot, task, mode=mode, progress=progress, route_snapshot=route_snapshot
         )
         return self._research_result(snapshot, report)
 
@@ -134,6 +137,8 @@ class Application:
             "profile": report["profile"],
             "model_provider": report.get("model_provider", "codex"),
             "inference_path": report.get("inference_path", "cascade"),
+            "agent_route": report.get("agent_route"),
+            "audit_contract_version": report.get("audit_contract_version", 1),
             "document_titles": {
                 a.id: a.title
                 for a in snapshot.visible_documents(
@@ -224,6 +229,8 @@ class Application:
         progress,
         research_from=None,
         ai_review=False,
+        research_provider="codex",
+        research_inference="cascade",
     ):
         started = time.perf_counter()
         snapshot = self.repo.get(key)
@@ -233,6 +240,11 @@ class Application:
         reuse = []
         frozen = None
         sources = {}
+        route_snapshot = None
+        if research_provider not in {"codex", "codex_deep", "deepseek", "auto"}:
+            raise ValueError("未知研究核验服务")
+        if research_inference not in {"cascade", "direct"}:
+            raise ValueError("未知研究核验路径")
         if research_from:
             source = self.repo.read_run("backtest-runs", research_from)
             if not with_events or source["dataset_key"] != snapshot.digest or not source.get("research_ids"):
@@ -247,17 +259,44 @@ class Application:
             "event_facts_version": FACTS_VERSION,
             "dataset_key": snapshot.digest,
             "profile": self.config.profile,
+            "research_provider": research_provider,
+            "research_inference": research_inference,
+            "agent_pool": None,
             "fast_url": self.config.fast_url,
             "slow_url": self.config.slow_url,
             "cascade": [self.config.cascade_low, self.config.cascade_high],
             "laya_revision": MODEL_REVISION,
             "codex": codex_options(),
             "predicate_sha256": sha256(Path(__file__).with_name("research.py").read_bytes()).hexdigest(),
-            "adapter_sha256": sha256(Path(__file__).with_name("models.py").read_bytes()).hexdigest(),
+            "adapter_sha256": {
+                name: sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
+                for name in ("models.py", "deepseek.py", "openai_api.py", "agent_pool.py", "server.py")
+            },
         }
-        contract_key = sha256(json.dumps(contract, sort_keys=True).encode()).hexdigest()
+
+        def cache_key(visible):
+            return (
+                sha256(json.dumps(contract, sort_keys=True).encode()).hexdigest(),
+                tuple(
+                    (a.id, a.sha256, a.available_at(snapshot.visibility_calendar).isoformat())
+                    for a in visible
+                ),
+            )
+
+        def source_identity(report):
+            return {
+                "profile": report["profile"],
+                "as_of": report["task"]["as_of"],
+                "model_service": report.get("service", {}),
+                "model_provider": report.get("model_provider", "codex"),
+                "inference_path": report.get("inference_path", "cascade"),
+                "agent_route": report.get("agent_route"),
+                "audit_contract_version": report.get("audit_contract_version", 1),
+                "report_sha256": sha256(json.dumps(report, sort_keys=True).encode()).hexdigest(),
+            }
 
         def events_at(day):
+            nonlocal route_snapshot
             visible = snapshot.visible_documents(day, symbols)
             if not visible:
                 return []
@@ -286,34 +325,35 @@ class Application:
                 reuse.append(
                     {"day": str(day), "research_id": run_id, "reused": reused, "source": "frozen_report"}
                 )
-                sources[run_id] = {
-                    "profile": chosen["profile"],
-                    "as_of": chosen["task"]["as_of"],
-                    "model_service": chosen.get("service", {}),
-                    "report_sha256": sha256(json.dumps(chosen, sort_keys=True).encode()).hexdigest(),
-                }
+                sources[run_id] = source_identity(chosen)
                 return facts
             # 仅在可见原文集合变化时重新研究。此缓存只属于本次历史实验。
-            scope = (
-                contract_key,
-                tuple(
-                    (a.id, a.sha256, a.available_at(snapshot.visibility_calendar).isoformat())
-                    for a in visible
-                ),
-            )
+            scope = cache_key(visible)
             reused = scope in cache
             if not reused:
-                result = self.research(snapshot.digest, symbols, day, progress=progress)
+                result = self.research(
+                    snapshot.digest,
+                    symbols,
+                    day,
+                    progress=progress,
+                    provider=research_provider,
+                    inference=research_inference,
+                    route_snapshot=route_snapshot,
+                )
+                raw = self.repo.read_run("runs", result["research_id"])
+                if research_provider == "auto":
+                    actual = raw.get("agent_route", {}).get("configuration")
+                    if actual is None or route_snapshot is not None and actual != route_snapshot:
+                        raise ValueError("回测子研究缺少冻结核验配置或配置已改变")
+                    route_snapshot = actual
+                    contract["agent_pool"] = actual
+                    scope = cache_key(visible)
                 cache[scope] = {
                     "facts": self.facts_at(snapshot, symbols, day, result["research_id"]),
                     "research_id": result["research_id"],
                 }
                 research_ids.append(result["research_id"])
-                raw = self.repo.read_run("runs", result["research_id"])
-                sources[result["research_id"]] = {
-                    "profile": raw["profile"],
-                    "as_of": raw["task"]["as_of"],
-                    "model_service": raw.get("service", {}),
+                sources[result["research_id"]] = source_identity(raw) | {
                     "model_calls": len(raw.get("model_calls", [])),
                 }
             reuse.append({"day": str(day), "research_id": cache[scope]["research_id"], "reused": reused})

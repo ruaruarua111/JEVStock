@@ -1,6 +1,6 @@
 # 当前实现与架构
 
-更新于 2026-11-25。本轮沿用 `dev/course-improvements`，功能范围以 [AGENTS.md](../AGENTS.md) 为准，启动指令、操作与实测截图统一见[功能使用指南](usage-guide.md)。
+更新于 2026-11-26。功能范围以 [AGENTS.md](../AGENTS.md) 为准，启动指令、操作与实测截图统一见[功能使用指南](usage-guide.md)。
 
 ## 1. 软件做什么
 
@@ -126,15 +126,29 @@
 
 DeepSeek 通过 httpx 流式请求，结构化 JSON 必须符合原答案 schema；空白、截断、工具调用、HTTP 或网络错误均为执行失败，不当作 False。单批总等待 60 秒，支持取消，不自动重试。凭据由环境变量或本地加密配置读取，旧 `config/local/providers.toml` 兼容，不进入网页、审计输出或 Git。Codex 每批最多 240 秒，连续重连最多 45 秒；取消只终止本批项目子进程。
 
+### 可选核验 agent 池
+
+研究请求可设置 `provider=auto`，网页“自动级联”使用 `full + auto + cascade`：JEVDB 保留时间／公司边界及原生筛选，Laya 初判后由 `agent_pool.py` 按顺序选择一个核验器。默认中层为已有 DeepSeek 连接，慢层为独立的 `gpt-6-astra` / `max` 角色，复用 Codex 的 CLI 或 API 认证。原 DeepSeek direct、Codex high 级联及显式 provider 的行为保留。
+
+`GET model-settings` 返回不含凭据的 `agent_pool`；`POST model-agent-settings` 保存启用顺序、资源故障切换开关和 GPT 角色参数。优先级列表中的成员即启用角色，空列表表示关闭自动核验。角色参数不覆盖旧 Codex 档位；有效配置 revision 覆盖池与连接配置。健康检查只读配置，最近连接测试与对应版本绑定，不在页面加载时消耗模型额度。`model-tests/gpt_astra` 保留实际角色强度和单批上限；普通 Codex 连接测试仍使用 low 与短时限。
+
+模型服务的 `POST runs/{id}/routing` 冻结配置及 runner，返回配置哈希与外层等待上限；每个新任务读取当前凭据并建立独立快照，兼容旧 TOML 密钥轮换，后续批次及显式引用该快照的子研究继续使用原实例。服务重启或快照被回收后，继续执行旧快照会明确拒绝；读取已保存报告不受影响。资源故障后仅向后切换，每批每个后端最多一次，失败调用终止后才开始备用调用。上游鉴权、权限、额度、限流、服务故障、连接和超时可切换；取消、有效否定、非法输入、拒答、工具调用、截断和契约错误不切换。未知错误保守失败。总模型预算为启用且可用候选的单批预算之和，外层增加 30 秒；关闭切换时只保留首个可用候选预算。
+
+`agent_route` 保存请求配置、实际角色、切换原因及各尝试摘要；调用审计另存逻辑批 ID、attempt ID、配置哈希、模型、推理强度、用量和唯一采用的答案。原生 JEVDB 级联批数与实际后端尝试数分别展示。模型服务仍通过同一个信号量串行调用，核验器不能执行工具、生成交易或修改数据。
+
+自动模式的配对和状态输入带十六进制编码的公告 ID，适配器从原生批协议提取并还原 ID，避免从原文猜归属。事实版本 `event-facts-v4` 对池报告逐项核对配对及三个状态谓词的已采用凭据。原生 Boolean 接口使用概率数值时只接受精确 0/1 作为该凭据，其他概率保留待核验；分类与评分不能代替 Boolean。凭据缺失、不明确或冲突的说明与披露历史变化共同保留在 `changes`，由事实 API 返回。旧报告按旧版本读取，不补造新的执行身份。
+
+历史对照接受 `research_provider/research_inference`，默认仍为原 Codex 级联。池模式冻结首次子研究配置，后续子研究复用同一配置；缓存键包括实际可见输入和配置版本，来源保留每次实际路由。显式 `research_from` 只读原报告及来源，不重新选型或调用模型。Laya 尚未校准，现有全升级阈值不变，不据此宣称加速或质量提升。
+
 ### 本轮功能边界与代码入口
 
 默认决策仍是 `decisions.py::decide` 的确定性事件、趋势和风险预算规则。可选 `decision_review.py` 在规则之后把当时的特征、事件和买入候选交给 DeepSeek Flash，只允许确认或推迟买入；不改数量／限价，不阻止卖出，不输入未来收益。必须完整返回证券与原文证据 ID。失败明确终止，不能偷偷退回纯规则。回测增加独立 `ai_events` 账本，原四组不变，另存调用、模型、输入摘要和 `ai_differences`。
 
-方案公告和后续回购报告书必须原文明示相同首次披露日、且唯一对应才归为同轮。`plan_evidence_ids` 保留原件，原 JEVDB SQL 与配对记录不改写；事实版本为 `event-facts-v2`。
+方案公告和后续回购报告书必须原文明示相同首次披露日、且唯一对应才归为同轮。`plan_evidence_ids` 保留原件，原 JEVDB 配对结果不改写；事实版本为 `event-facts-v4`。
 
 `GET securities` 提供公司目录联想；`GET market-quotes` 只读本机公开报价缓存，显式刷新才联网，报价不进入历史输入。`GET/POST model-settings` 管理本地加密配置；`POST model-tests/{provider}` 返回最小真实请求测试任务；`POST decision-jobs` 支持后台 AI 复核。`POST backtests` 的 `ai_review=true` 才增加第五组。旧接口和默认参数保持兼容。
 
-模型凭据由 `provider_settings.py` 用 Fernet 保存在 `config/local/providers.enc`，本机解密文件为 `runtime/credentials.key`；响应只含配置状态，输入留空保留旧值。环境变量优先、旧 TOML 兼容；模型任务未结束时拒绝改配置。Codex 默认 CLI 登录；显式 API 模式使用 `openai_api.py` 调用官方 Responses API，不修改全局 CLI 登录。最小连接测试的时间上限低于深度研究。
+模型凭据由 `provider_settings.py` 用 Fernet 保存在 `config/local/providers.enc`，本机解密文件为 `runtime/credentials.key`；响应只含配置状态，输入留空保留旧值。环境变量优先、旧 TOML 兼容；模型任务未结束时拒绝改配置。Codex 默认 CLI 登录；显式 API 模式使用 `openai_api.py` 调用官方 Responses API，不修改全局 CLI 登录。普通连接测试使用短时限；独立 Astra 角色测试保留已保存的推理强度和单批时限。
 
 `collection.py` 缺方案时有界补查，搜狐网络失败时调用独立新浪日线并与腾讯核对。`market_data.py` 检查价格完全一致、成交量单位及精度；失败与换源保存在采集记录，未核验市场状态仍为 null。`data_status` 区分完整下载与部分保存，不能把日历数量当行情数量。
 
@@ -160,11 +174,13 @@ DeepSeek 通过 httpx 流式请求，结构化 JSON 必须符合原答案 schema
 | 研究、建议、回测、案例、任务 | `runtime/runs/`、`decisions/`、`backtest-runs/`、`case-runs/`、`jobs/` |
 | 模拟与实验账本 | `runtime/ledger.sqlite`、`runtime/backtests/`、`runtime/case-ledgers/`；各实验独立 |
 | 模型与缓存 | `models/`、`.cache/`；本地 CPU 权重不进 Git |
-| 云端核验凭据 | `config/local/providers.toml`；整目录忽略，仅示例 `config/providers.example.toml` 进入 Git |
+| 云端核验凭据与 agent 池配置 | `config/local/providers.enc` 加密保存；旧 `providers.toml` 兼容读取，整目录忽略，仅示例 `config/providers.example.toml` 进入 Git |
 | 前端 | `frontend/`；原生模块，无 npm 构建、远程字体或 CDN 运行依赖 |
 
 `start.sh fixture|live`、`run-wsl.ps1` 和原 CLI 参数保持入口兼容；启动器现在启动默认 HTML 网页、业务 API 和模型适配器。手动只启动网页和业务 API 即可看已有报告／账本；研究新公告才需要模型进程。历史脚本依赖首版 Streamlit 选择器的，须在兼容页面复验，不能直接作为新版网页测试。
 
-软件回归 167 项通过，另核对真实 Flash 两个日期、Codex 网络重连与取消、独立快速回放、报价边界、消息恢复及 390—1920 像素视口。真实案例、策略收益与浏览器操作另以[指南截图](usage-guide.md)和[实测记录](demo/decision-workbench/validation.json)为证。当前仍无 OCR、全市场采集、训练／微调、实盘或多公司样本外收益验证。
+本次核验池完整回归 311 项通过，包含真实 JEVDB 与开启沙箱的 Chromium；模型回复使用测试替身。另行检查完整原生级联，6 次快层调用和 4 次核验调用形成 4 项可关联的 Boolean 凭据。Windows 原生 `gpt-6-astra` / `max` 最小真实请求通过，用时约 14 秒；本次环境的 DeepSeek 未配置、WSL 无法启动 Windows CLI，因此未宣称完整在线级联或速度／质量对比已通过。
+
+此前已核对真实 Flash 两个日期、Codex 网络重连与取消、独立快速回放、报价边界、消息恢复及 390—1920 像素视口。真实案例、策略收益与浏览器操作另以[指南截图](usage-guide.md)和[实测记录](demo/decision-workbench/validation.json)为证。当前仍无 OCR、全市场采集、训练／微调、实盘或多公司样本外收益验证。
 
 图的可编辑文件为 [software-design.drawio](architecture/software-design.drawio)。保留同学原始演示及历史证据；无引用的过时操作截图不再与新版指南并存。
