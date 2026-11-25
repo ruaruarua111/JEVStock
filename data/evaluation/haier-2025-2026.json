@@ -101,5 +101,11 @@
       "update_id": "haier-2026-progress",
       "reason": "2026 年首份进展公告明确引用临 2026-014 的回购报告书，表格披露日为 2026 年 3 月 27 日。"
     }
-  ]
+  ],
+  "description": "海尔智家两轮真实回购公告，用于检验另一家公司的编号与时间规则。",
+  "display_name": "海尔智家",
+  "display_name_en": "Haier Smart Home",
+  "purpose": "单独核对同一公司多轮回购，查看编号缺失时哪些公告对仍需保留。",
+  "purpose_en": "Check which candidates stay when plan identifiers are missing.",
+  "case_slug": "haier"
 }

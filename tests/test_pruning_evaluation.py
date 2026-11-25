@@ -8,6 +8,7 @@ import jevstock.config as config_module
 from jevstock.config import ROOT, Settings
 from jevstock.data import Snapshot
 from jevstock.evaluation_data import build_labels, load_study
+from jevstock.evaluation_timeline import audit_screening_timeline
 from jevstock.pruning_evaluation import audit_pruning
 
 
@@ -46,6 +47,36 @@ def test_native_pruning_reports_both_false_removal_and_retained_negative(prepare
     changed = Snapshot.model_validate(payload)
     report = audit_pruning(changed, day, build_labels(manifest, changed, day), max_document_chars=7000)
     assert report["counts"]["positive_removed"] == report["counts"]["negative_retained"] == 1
+
+
+def test_timeline_compares_the_same_visible_candidates_at_each_cutoff(prepared_evaluation):
+    root, _ = prepared_evaluation
+    manifest, snapshot = load_study(root)
+    report = audit_screening_timeline(manifest, snapshot)
+    assert report["snapshot_sha256"] == snapshot.digest
+    first, last = report["dates"]
+    assert [(row["as_of"], row["all_pairs"], row["verified_pairs"]) for row in (first, last)] == [
+        ("2024-09-27", 15, 5),
+        ("2024-09-30", 18, 6),
+    ]
+    for date_row, cutoff in zip(report["dates"], manifest.cutoffs):
+        registered = date_row["screens"]["registered_keys"]
+        single = audit_pruning(snapshot, cutoff, build_labels(manifest, snapshot, cutoff))["counts"]
+        assert registered == {
+            "retained": single["after_plan_key"],
+            "missed_verified": single["positive_removed"],
+            "other_retained": single["negative_retained"],
+        }
+    assert all(pair["update_id"] != "wuxi-third-result" for pair in first["changed_pairs"])
+    disagreement = next(
+        pair
+        for pair in last["changed_pairs"]
+        if (pair["plan_id"], pair["update_id"]) == ("wuxi-second-plan", "wuxi-third-result")
+    )
+    # 测试正文只有编号片段，不能确认归属；正文规则仍保留这个已被编号键排除的候选。
+    assert not disagreement["registered_keys_kept"] and disagreement["source_evidence_kept"]
+    assert not disagreement["verified"]
+    assert last["screens"]["source_evidence"]["missed_verified"] == 0
 
 
 def test_evaluation_page_switches_dates_from_the_same_source(prepared_evaluation, monkeypatch):
@@ -89,3 +120,11 @@ def test_evaluation_page_switches_dates_from_the_same_source(prepared_evaluation
     assert [m.value for m in app.metric] == ["15", "8", "5", "0"]
     assert app.dataframe[0].value.shape == (3, 5)
     assert len(app.dataframe) == 1
+    app.button_group(key="evaluation-view").set_value("timeline").run()
+    assert not app.exception and not app.error
+    assert app.selectbox(key=f"cutoff-{manifest.id}").value == date(2024, 9, 27)
+    assert app.dataframe[0].value["全部候选"].tolist() == [15, 18]
+    assert app.get("vega_lite_chart") and app.get("download_button")
+    app.button_group(key="evaluation-view").set_value("day").run()
+    assert not app.exception and not app.error
+    assert [m.value for m in app.metric] == ["15", "8", "5", "0"]

@@ -1,0 +1,85 @@
+{
+  "default_case": "saic",
+  "default_study": "multi-issuer-2024",
+  "legacy_views": {
+    "saic": [
+      "saic",
+      "replay"
+    ],
+    "replay": [
+      "wuxi-third",
+      "replay"
+    ],
+    "strategies": [
+      "saic",
+      "rules"
+    ]
+  },
+  "cases": {
+    "saic": {
+      "title": "上汽集团 · 第三轮回购",
+      "symbol": "600104",
+      "days": [
+        "2024-06-07",
+        "2024-06-13",
+        "2024-06-14"
+      ],
+      "purpose": "看完成公告什么时候可用，再用原始历史行情演示买入、交收和卖出。",
+      "plan_id": "saic-plan-20230614",
+      "trade": {
+        "snapshot_id": "saic-repurchase-2024",
+        "completion_id": "saic-completion-20240613",
+        "signal_day": "2024-06-14",
+        "buy_limit": "15.00",
+        "sell_limit": "14.00"
+      },
+      "title_en": "SAIC Motor · Third buyback",
+      "study": "multi-issuer-2024",
+      "previous_results": "real-demo/strategies/results.json"
+    },
+    "wuxi-second": {
+      "title": "药明康德 · 2024 年第二轮回购",
+      "symbol": "603259",
+      "days": [
+        "2024-05-24",
+        "2024-05-27"
+      ],
+      "purpose": "核对第二轮的方案、进展和完成公告，再用两家来源核对过的日线模拟买卖。",
+      "plan_id": "wuxi-second-plan",
+      "trade": {
+        "snapshot_id": "wuxi-second-repurchase-2024",
+        "completion_id": "wuxi-second-result",
+        "signal_day": "2024-05-27",
+        "buy_limit": "44.00",
+        "sell_limit": "40.00"
+      },
+      "title_en": "WuXi AppTec · Second buyback in 2024",
+      "study": "multi-issuer-2024"
+    },
+    "wuxi-third": {
+      "title": "药明康德 · 2024 年第三轮回购",
+      "symbol": "603259",
+      "days": [
+        "2024-09-27",
+        "2024-09-30"
+      ],
+      "purpose": "正文同时提到几轮回购，点开引用和排除原因，核对这份公告到底属于哪一轮。",
+      "plan_id": "wuxi-third-plan",
+      "title_en": "WuXi AppTec · Third buyback in 2024",
+      "study": "multi-issuer-2024"
+    },
+    "haier": {
+      "title": "海尔智家 · 2025–2026 年回购方案",
+      "symbol": "600690",
+      "days": [
+        "2026-03-26",
+        "2026-03-30"
+      ],
+      "purpose": "看什么证据可以确定归属，以及缺少明确编号时，哪些候选需要保留给人工核验。",
+      "plan_id": "haier-2026-plan",
+      "study": "haier-2025-2026",
+      "start_on_latest": true,
+      "title_en": "Haier Smart Home · 2025–2026 buyback plans"
+    }
+  }
+}

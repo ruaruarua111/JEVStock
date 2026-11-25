@@ -89,10 +89,10 @@ class Bar(StrictModel):
     close: str
     previous_close: str
     volume: int = Field(ge=0)
-    suspended: bool = False
-    special_treatment: bool = False
-    price_limit_exception: bool = False
-    corporate_action: bool = False
+    suspended: bool | None = False
+    special_treatment: bool | None = False
+    price_limit_exception: bool | None = False
+    corporate_action: bool | None = False
 
     @model_validator(mode="after")
     def prices(self):
@@ -120,6 +120,9 @@ class Snapshot(StrictModel):
     companies: list[Company]
     announcements: list[Announcement]
     bars: list[Bar]
+    # 披露日历可早于行情窗口。旧快照省略时沿用原日历，保持历史报告与账本哈希兼容。
+    disclosure_calendar: list[date] | None = None
+    data_issues: list[str] = Field(default_factory=list)
 
     @field_validator("calendar")
     @classmethod
@@ -130,6 +133,12 @@ class Snapshot(StrictModel):
 
     @model_validator(mode="after")
     def consistency(self):
+        if self.disclosure_calendar is not None:
+            days = self.disclosure_calendar
+            if not days or days != sorted(set(days)) or not set(self.calendar) <= set(days):
+                raise ValueError("披露日历须递增不重复，并覆盖全部行情交易日")
+            if any(a.disclosure_day() < days[0] for a in self.announcements):
+                raise ValueError("披露日历没有覆盖最早公告，不能推断首次可见时间")
         symbols = {c.symbol for c in self.companies}
         if len(symbols) != len(self.companies):
             raise ValueError("公司代码重复")
@@ -152,7 +161,14 @@ class Snapshot(StrictModel):
 
     @property
     def digest(self) -> str:
-        return sha256(self.model_dump_json().encode("utf-8")).hexdigest()
+        excluded = {"disclosure_calendar"} if self.disclosure_calendar is None else set()
+        if not self.data_issues:
+            excluded.add("data_issues")
+        return sha256(self.model_dump_json(exclude=excluded).encode("utf-8")).hexdigest()
+
+    @property
+    def visibility_calendar(self) -> list[date]:
+        return self.disclosure_calendar if self.disclosure_calendar is not None else self.calendar
 
     def bar(self, symbol: str, on: date) -> Bar | None:
         return next((b for b in self.bars if b.symbol == symbol and b.date == on), None)
@@ -160,7 +176,9 @@ class Snapshot(StrictModel):
     def visible_documents(self, as_of: date, symbols: list[str]) -> list[Announcement]:
         cutoff = datetime.combine(as_of, time(15), SHANGHAI)
         return [
-            a for a in self.announcements if a.symbol in symbols and a.available_at(self.calendar) <= cutoff
+            a
+            for a in self.announcements
+            if a.symbol in symbols and a.available_at(self.visibility_calendar) <= cutoff
         ]
 
 

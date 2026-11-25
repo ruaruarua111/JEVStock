@@ -15,9 +15,11 @@
 
 ## 浏览器验收
 
-当前界面按[使用指南](usage-guide.md)验收。先准备对应资料，分别在 `fixture` 和 `live` 下核对研究入口、报告恢复、案例切换、账户和公告评测。
+默认网页为 `frontend/` 中的原生模块，8501 的 `web.py` 发送静态文件并代理本机 8000 API。手动启动 `python -m jevstock.cli api --profile live --port 8000` 和 `python -m jevstock.cli web --port 8501` 即可看记录和账本；新公告研究另开 `serve --profile live --port 8765`。完整环境、资料准备和指令解释见[功能使用指南](usage-guide.md#命令行运行清单)。
 
-下列浏览器脚本用于复验 2026-11-09 的演示档案，页面选择器对应首版界面（`81a0caa`）。在首版环境中按 README 启动 `live`、导入真实数据，再安装 Playwright 浏览器。
+当前界面按指南验收，重点检查资料与结果隔离、日期灰显、后台任务切页、报告恢复、账户 T+1／幂等和深浅色图表。前端无 npm 构建步骤或 CDN 依赖。JavaScript 修改后可用 `node --check` 检查各模块；实际浏览器验收不能由语法检查替代。
+
+下列浏览器脚本用于复验 2026-11-09 的演示档案，页面选择器对应首版 Streamlit（`81a0caa`），不适用于新的 HTML 网页。在对应首版环境启动 `live`、导入真实数据后再执行；当前仓库保留的 `app.py` 也可手动以 Streamlit 启动于独立端口，避免覆盖 8501。
 
 ```bash
 .venv/bin/python -m pip install playwright==1.64.1
@@ -43,7 +45,22 @@ JEVSTOCK_PROFILE=live .venv/bin/python -m jevstock.cli research \
 
 命令行研究会输出运行编号，也可以把对应的 `runtime/runs/` 报告路径传给 `backtest_real_demo.py --research`。CLI 参数见 `python -m jevstock.cli --help`。模型对比使用 [24 个配对的合成标注集](../data/evaluation/repurchase-labels.json)，对相同语义连接比较仅慢、仅快、全量慢核验以及剪枝后的级联，记录质量、耗时和调用数量。标签由实现者按正文编写，不是独立专家评测，不可据此校准真实公告阈值。
 
-每次新研究建立新 DuckDB 连接，没有应用层推理缓存；JEVDB 在单次查询内复用重复输入。保存报告和网页恢复只是读取历史记录。
+每次新研究建立新 DuckDB 连接，JEVDB 在单次查询内复用重复输入。新历史实验对相同可见集合复用本次研究；用户可用 `--research-from` 明确沿用旧研究做参数回放，检查日期与覆盖并记录零新增调用。不会跨实验隐式替换结果。
+
+新 CLI 研究推荐 `research --dataset ... --profile live --wait --output ...`，与网页共用业务队列；旧 `--snapshot` 直连入口保留。Codex 默认 `low`，修改后重启模型服务，详情和已实测命令见使用指南。
+
+### 评测真实公告的归属决策
+
+按[使用指南](usage-guide.md)准备两组真实公告后，在项目根目录运行以下命令。默认使用该组已登记的最晚截止日，也可以用 `--as-of` 指定其中一个已登记日期。
+
+```bash
+.venv/bin/python -m jevstock.cli audit-decisions --study multi-issuer-2024 --output runtime/decisions-multi-issuer.json
+.venv/bin/python -m jevstock.cli audit-decisions --study haier-2025-2026 --output runtime/decisions-haier.json
+```
+
+同一截止日的三种规则共用 JEVDB 计算的同公司、时间顺序候选。比较最近披露日的唯一方案、正文引用编号，以及缺少编号时加查结构化的首次披露日。首披日须指向唯一可见方案，日期冲突、编号待核验或有多个方案时保留为待核验。
+
+报告按更新公告计正确、错配、待核验和自动覆盖率，保存每次选择的公告、依据和快照校验值。海尔智家 2026-03-30 的三条更新中，最近方案有一次错配，编号规则确认一条，加入首次披露日后确认两条，其余一条待核验。
 
 ## 刷新数据与导出演示
 

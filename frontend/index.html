@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f5f7fb" />
+    <title>JEVStock · 回购研究台</title>
+    <link rel="icon" href="/assets/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/assets/styles.css" />
+    <script type="module" src="/assets/app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">跳到工作区 / Skip to content</a>
+    <aside class="sidebar" aria-label="主导航">
+      <a class="brand" href="/?view=home" data-view="home"
+        ><img src="/assets/mark.svg" alt="" width="34" height="34" />JEVStock</a
+      >
+      <div class="side-links">
+        <div
+          class="side-label"
+          data-zh="研究与模拟"
+          data-en="Research & simulation"
+        >
+          研究与模拟
+        </div>
+        <nav id="side-nav">
+          <a href="?view=home" data-view="home"
+            ><span class="nav-icon"></span
+            ><span data-zh="工作台" data-en="Overview">工作台</span></a
+          >
+          <a href="?view=data" data-view="data"
+            ><span class="nav-icon">▤</span
+            ><span data-zh="资料库" data-en="Data library">资料库</span></a
+          >
+          <a href="?view=research" data-view="research"
+            ><span class="nav-icon">⌕</span
+            ><span data-zh="公告研究" data-en="Announcement research"
+              >公告研究</span
+            ></a
+          >
+          <a href="?view=decisions" data-view="decisions"
+            ><span class="nav-icon">◇</span
+            ><span data-zh="决策建议" data-en="Decision rules"
+              >决策建议</span
+            ></a
+          >
+          <a href="?view=backtest" data-view="backtest"
+            ><span class="nav-icon">↗</span
+            ><span data-zh="决策回测" data-en="Decision backtests"
+              >决策回测</span
+            ></a
+          >
+          <a href="?view=account" data-view="account"
+            ><span class="nav-icon">▥</span
+            ><span data-zh="模拟账户" data-en="Paper accounts"
+              >模拟账户</span
+            ></a
+          >
+        </nav>
+        <div class="side-label" data-zh="核验与记录" data-en="Audit & history">
+          核验与记录
+        </div>
+        <nav>
+          <a href="?view=cases" data-view="cases"
+            ><span class="nav-icon"></span
+            ><span data-zh="案例演示" data-en="Guided cases">案例演示</span></a
+          >
+          <a href="?view=evaluation" data-view="evaluation"
+            ><span class="nav-icon">▦</span
+            ><span data-zh="公告配对评测" data-en="Pairing evaluation"
+              >公告配对评测</span
+            ></a
+          >
+          <a href="?view=history" data-view="history"
+            ><span class="nav-icon">◷</span
+            ><span data-zh="运行记录" data-en="Run history">运行记录</span></a
+          >
+        </nav>
+      </div>
+      <div class="side-footer">
+        <section
+          id="side-tasks"
+          aria-label="活跃任务 / Active tasks"
+          hidden
+        ></section>
+        <button
+          id="service-button"
+          class="service-button"
+          aria-haspopup="dialog"
+        >
+          <span class="status-dot"></span
+          ><span id="service-label">正在检查连接</span><span>⌄</span>
+        </button>
+        <p
+          data-zh="本地研究 · 模拟交易"
+          data-en="Local research · Paper trading"
+        >
+          本地研究 · 模拟交易
+        </p>
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <button
+          id="menu-button"
+          class="icon-button mobile-only"
+          aria-label="展开导航 / Open navigation"
+        >
+          ☰
+        </button>
+        <span id="breadcrumb">回购研究台</span>
+        <span class="top-tag"
+          >JEVDB
+          <span data-zh="语义研究" data-en="semantic research"
+            >语义研究</span
+          ></span
+        >
+        <div class="top-actions">
+          <button
+            id="notifications-button"
+            class="icon-button compact"
+            aria-label="任务消息"
+            aria-haspopup="dialog"
+          ></button>
+          <button id="language-button" class="compact">EN</button>
+          <button id="theme-button" class="compact">◐ 跟随系统</button>
+        </div>
+      </header>
+      <div class="context-bar">
+        <div class="context-heading">
+          <span
+            class="eyebrow"
+            data-zh="当前研究资料"
+            data-en="Research dataset"
+            >当前研究资料</span
+          ><span id="dataset-kind" class="badge"></span>
+        </div>
+        <div class="context-controls">
+          <select id="dataset-select" aria-label="研究资料 / Research dataset">
+            <option>正在读取资料…</option></select
+          ><button
+            id="refresh-data"
+            class="quiet"
+            data-zh="刷新资料"
+            data-en="Refresh data"
+          >
+            刷新资料
+          </button>
+        </div>
+        <div id="dataset-summary" class="context-summary" aria-live="polite">
+          正在读取已保存的资料，导航可以先使用。
+        </div>
+      </div>
+      <section
+        id="job-banner"
+        class="job-banner"
+        hidden
+        aria-label="后台任务 / Background tasks"
+      ></section>
+      <main id="content" tabindex="-1">
+        <div class="skeleton"></div>
+        <div class="skeleton short"></div>
+      </main>
+      <footer
+        class="page-footer"
+        data-zh="JEVStock · 历史公告与日频模拟 · 上海时区"
+        data-en="JEVStock · Historical evidence and daily simulation · Shanghai time"
+      >
+        JEVStock · 历史公告与日频模拟 · 上海时区
+      </footer>
+    </div>
+    <dialog id="notifications-dialog" aria-label="任务消息 / Task messages">
+      <div class="dialog-heading">
+        <h2 data-zh="任务消息" data-en="Task messages">任务消息</h2>
+        <button class="icon-button" data-close aria-label="关闭 / Close">
+          ×
+        </button>
+      </div>
+      <div id="notification-list" class="notification-list"></div>
+    </dialog>
+    <dialog id="service-dialog">
+      <div class="dialog-heading">
+        <h2>服务连接 / Services</h2>
+        <button class="icon-button" data-close aria-label="关闭 / Close">
+          ×
+        </button>
+      </div>
+      <div id="service-details"></div>
+      <div id="model-settings"></div>
+    </dialog>
+    <dialog id="evidence-dialog">
+      <div class="dialog-heading">
+        <h2 id="evidence-title">公告原文</h2>
+        <button class="icon-button" data-close aria-label="关闭 / Close">
+          ×
+        </button>
+      </div>
+      <div id="evidence-body"></div>
+    </dialog>
+    <div id="toast" role="status" aria-live="polite" hidden></div>
+  </body>
+</html>

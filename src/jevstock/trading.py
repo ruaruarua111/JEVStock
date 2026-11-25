@@ -8,29 +8,19 @@ import uuid
 from contextlib import contextmanager
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from hashlib import sha256
 from pathlib import Path
 
+from .config import ROOT
 from .data import Snapshot
 
-RULES_VERSION = "sse-main-2026-07-paper-v1"
-RULES = {
-    "version": RULES_VERSION,
-    "commission_rate": "0.0003",
-    "commission_min_fen": 500,
-    "sell_stamp_rate": "0.0005",
-    "transfer_rate": "0.00001",
-    "slippage_bps": 5,
-    "market": "SSE ordinary main board",
-    "limit": "10%",
-    "lot": 100,
-    "execution": "next session open only; unfilled expires; no intraday touch simulation",
-}
-HISTORICAL_RULES = {
-    **RULES,
-    "version": "sse-main-2024-06-paper-v1",
-    "reviewed_window": ["2024-05-27", "2024-06-21"],
-    "basis": "SSE Trading Rules (2023 revision); stamp duty effective 2023-08-28",
-}
+_RULE_SPEC = json.loads((ROOT / "config/market-rules.json").read_text(encoding="utf-8"))
+_RULE_VERSIONS = _RULE_SPEC["versions"]
+RULES = next(
+    row["rules"] for row in _RULE_VERSIONS if row["rules"]["version"] == _RULE_SPEC["default_version"]
+)
+RULES_VERSION = RULES["version"]
+HISTORICAL_RULES = next(row["rules"] for row in _RULE_VERSIONS if row.get("valid_to"))
 
 
 class TradingError(ValueError):
@@ -38,11 +28,17 @@ class TradingError(ValueError):
 
 
 def rules_for_day(on: date) -> dict:
-    if date(2024, 5, 27) <= on <= date(2024, 6, 21):
-        return HISTORICAL_RULES
-    if on >= date(2026, 7, 6):
-        return RULES
-    raise TradingError("该日期尚无已核验规则：仅支持 2024-05-27 至 06-21 历史窗口或 2026-07-06 起的规则")
+    for item in _RULE_VERSIONS:
+        if date.fromisoformat(item["valid_from"]) <= on and (
+            not item.get("valid_to") or on <= date.fromisoformat(item["valid_to"])
+        ):
+            return item["rules"]
+    raise TradingError("该日期尚无已核验规则，请检查 config/market-rules.json 的适用区间")
+
+
+def price_band(reference: int, rules: dict) -> tuple[int, int]:
+    change = Decimal(rules["limit"].removesuffix("%")) / 100
+    return rounded(Decimal(reference) * (1 - change)), rounded(Decimal(reference) * (1 + change))
 
 
 def fen(value: str | float) -> int:
@@ -59,17 +55,39 @@ def rounded(value: Decimal) -> int:
     return int(value.quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
-def fees(notional: int, side: str) -> dict[str, int]:
+def fees(notional: int, side: str, rules: dict | None = None) -> dict[str, int]:
+    rules = rules or RULES
     return {
-        "commission": max(500, rounded(Decimal(notional) * Decimal(".0003"))),
-        "stamp": rounded(Decimal(notional) * Decimal(".0005")) if side == "sell" else 0,
-        "transfer": rounded(Decimal(notional) * Decimal(".00001")),
+        "commission": max(
+            rules["commission_min_fen"], rounded(Decimal(notional) * Decimal(rules["commission_rate"]))
+        ),
+        "stamp": rounded(Decimal(notional) * Decimal(rules["sell_stamp_rate"])) if side == "sell" else 0,
+        "transfer": rounded(Decimal(notional) * Decimal(rules["transfer_rate"])),
     }
 
 
 def supported(bar):
+    if any(
+        getattr(bar, key) is None
+        for key in ("suspended", "special_treatment", "price_limit_exception", "corporate_action")
+    ):
+        raise TradingError("历史市场状态尚未核验，未知标记不能默认按普通主板交易")
     if bar.special_treatment or bar.price_limit_exception or bar.corporate_action:
         raise TradingError("该交易日涉及 ST、涨跌幅例外或公司行动，超出当前模拟规则")
+
+
+def order_prices(snapshot: Snapshot, symbol: str, on: date):
+    """委托前只读当前收盘；界面参考价与真正下单共用同一价格范围。"""
+    if on == snapshot.calendar[-1]:
+        raise TradingError("快照内已无下一交易日")
+    bar = snapshot.bar(symbol, on)
+    if not bar:
+        raise TradingError("当前日无行情，无法检查委托")
+    supported(bar)
+    if bar.suspended or not bar.volume:
+        raise TradingError("停牌日不接受委托")
+    rules = rules_for_day(on)
+    return rules, price_band(fen(bar.close), rules)
 
 
 class Ledger:
@@ -130,6 +148,33 @@ class Ledger:
             raise TradingError("账户规则版本不匹配")
         return row
 
+    def _version(self, conn, account) -> str:
+        # 在同一事务中读取，HTTP 客户端据此拒绝过期页面对新账户状态的操作。
+        raw = [
+            tuple(conn.execute("SELECT * FROM accounts WHERE id=?", [account]).fetchone()),
+            [
+                tuple(r)
+                for r in conn.execute(
+                    "SELECT id,state,qty,frozen_cash,filled_on FROM orders WHERE account=? ORDER BY id",
+                    [account],
+                )
+            ],
+            [
+                tuple(r)
+                for r in conn.execute(
+                    "SELECT symbol,qty,cost,bought_on FROM lots WHERE account=? ORDER BY id", [account]
+                )
+            ],
+        ]
+        return sha256(json.dumps(raw).encode()).hexdigest()
+
+    def _expect(self, conn, account, expected_day=None, expected_version=None):
+        row = self._account(conn, account)
+        if (expected_day and row["day"] != expected_day) or (
+            expected_version and self._version(conn, account) != expected_version
+        ):
+            raise TradingError("账户状态已变化，请刷新后再操作")
+
     def create_account(self, name: str, on: date, cash: str = "100000.00") -> str:
         if on not in self.snapshot.calendar:
             raise TradingError("起始日必须在快照交易日历内")
@@ -189,6 +234,9 @@ class Ledger:
         limit: str,
         request_key: str,
         research: dict | None = None,
+        *,
+        expected_day: str | None = None,
+        expected_version: str | None = None,
     ) -> dict:
         if not request_key or len(request_key) > 150:
             raise TradingError("订单必须有有效的幂等键")
@@ -220,30 +268,21 @@ class Ledger:
                 if old["payload"] != payload:
                     raise TradingError("同一幂等键不能用于不同订单")
                 return dict(old)
+            self._expect(conn, account, expected_day, expected_version)
             if side not in ("buy", "sell") or type(qty) is not int or qty <= 0 or qty > 10000000:
                 raise TradingError("方向或数量无效")
             if symbol not in {c.symbol for c in self.snapshot.companies}:
                 raise TradingError("证券不在该快照中")
-            if date.fromisoformat(a["day"]) == self.snapshot.calendar[-1]:
-                raise TradingError("快照内已无下一交易日")
-            bar = self.snapshot.bar(symbol, date.fromisoformat(a["day"]))
-            if not bar:
-                raise TradingError("当前日无行情，无法检查委托")
-            supported(bar)
-            if bar.suspended or not bar.volume:
-                raise TradingError("停牌日不接受委托")
-            reference = fen(bar.close)
-            lower, upper = (
-                rounded(Decimal(reference) * Decimal(".9")),
-                rounded(Decimal(reference) * Decimal("1.1")),
-            )
+            rules, (lower, upper) = order_prices(self.snapshot, symbol, date.fromisoformat(a["day"]))
             if not lower <= limit_price <= upper:
-                raise TradingError("委托价超出按当前收盘价计算的次日 ±10% 范围")
+                raise TradingError(
+                    f"委托价超出范围：请填 {Decimal(lower) / 100:.2f} 至 {Decimal(upper) / 100:.2f} 元（参考当前收盘价）"
+                )
             frozen = 0
             if side == "buy":
-                if qty % 100:
-                    raise TradingError("买入数量必须为 100 股的整数倍")
-                frozen = qty * limit_price + sum(fees(qty * limit_price, side).values())
+                if qty % rules["lot"]:
+                    raise TradingError(f"买入数量必须为 {rules['lot']} 股的整数倍")
+                frozen = qty * limit_price + sum(fees(qty * limit_price, side, rules).values())
                 reserved = conn.execute(
                     "SELECT COALESCE(SUM(frozen_cash),0) FROM orders WHERE account=? AND state='open'",
                     [account],
@@ -254,10 +293,10 @@ class Ledger:
                 available = self._available(conn, account, symbol, a["day"])
                 if qty > available:
                     raise TradingError("可卖持仓不足，检查 T+1 和已冻结数量")
-                if qty % 100 and qty != available:
+                if qty % rules["lot"] and qty != available:
                     raise TradingError("不足一手的余股必须一次卖出")
                 # Prevent an extremely small sell from overdrawing cash through the minimum fee.
-                if qty * limit_price < sum(fees(qty * limit_price, side).values()):
+                if qty * limit_price < sum(fees(qty * limit_price, side, rules).values()):
                     raise TradingError("卖出金额不足以覆盖手续费")
             oid = uuid.uuid4().hex
             conn.execute(
@@ -278,7 +317,34 @@ class Ledger:
             )
             return dict(conn.execute("SELECT * FROM orders WHERE id=?", [oid]).fetchone())
 
-    def cancel(self, account: str, order_id: str):
+    def quote(self, account: str, symbol: str) -> dict:
+        state = self.state(account)
+        on = date.fromisoformat(state["day"])
+        company = next((c for c in self.snapshot.companies if c.symbol == symbol), None)
+        if company is None:
+            raise TradingError("证券不在该快照中")
+        bar = self.snapshot.bar(symbol, on)
+        result = {
+            "symbol": symbol,
+            "name": company.name,
+            "day": state["day"],
+            "account_version": state["version"],
+            "close_fen": fen(bar.close) if bar else None,
+            "next_session": next((str(d) for d in self.snapshot.calendar if d > on), None),
+            "available_cash_fen": state["available_cash"],
+            "sellable_shares": next((p["available"] for p in state["positions"] if p["symbol"] == symbol), 0),
+            "lower_fen": None,
+            "upper_fen": None,
+            "can_submit": False,
+        }
+        try:
+            rules, (lower, upper) = order_prices(self.snapshot, symbol, on)
+            result.update(lower_fen=lower, upper_fen=upper, lot=rules["lot"], can_submit=True)
+        except TradingError as exc:
+            result["reason"] = str(exc)
+        return result
+
+    def cancel(self, account: str, order_id: str, *, expected_day=None, expected_version=None):
         with self.connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
             self._account(conn, account)
@@ -291,11 +357,12 @@ class Ledger:
                 return
             if row[0] != "open":
                 raise TradingError("只能撤销未撮合订单")
+            self._expect(conn, account, expected_day, expected_version)
             conn.execute(
                 "UPDATE orders SET state='cancelled', reason='用户撤单', frozen_cash=0 WHERE id=?", [order_id]
             )
 
-    def advance(self, account: str, request_key: str) -> dict:
+    def advance(self, account: str, request_key: str, *, expected_day=None, expected_version=None) -> dict:
         if not request_key or len(request_key) > 150:
             raise TradingError("推进交易日必须有幂等键")
         with self.connection() as conn:
@@ -306,6 +373,7 @@ class Ledger:
             ).fetchone()
             if previous:
                 return json.loads(previous[0])
+            self._expect(conn, account, expected_day, expected_version)
             on = next((d for d in self.snapshot.calendar if d.isoformat() > a["day"]), None)
             if not on:
                 raise TradingError("已经到达快照末日")
@@ -338,10 +406,11 @@ class Ledger:
         elif bar.special_treatment or bar.price_limit_exception or bar.corporate_action:
             reason = "次日市场规则超出支持范围"
         else:
-            lower = rounded(Decimal(fen(bar.previous_close)) * Decimal(".9"))
-            upper = rounded(Decimal(fen(bar.previous_close)) * Decimal("1.1"))
+            rules = rules_for_day(on)
+            lower, upper = price_band(fen(bar.previous_close), rules)
             raw = fen(bar.open)
-            price = rounded(Decimal(raw) * (Decimal("1.0005") if side == "buy" else Decimal(".9995")))
+            slip = Decimal(str(rules["slippage_bps"])) / 10000
+            price = rounded(Decimal(raw) * (1 + slip if side == "buy" else 1 - slip))
             if not lower <= raw <= upper:
                 reason = "行情开盘价不符合已选涨跌幅规则"
             elif (side == "buy" and raw >= upper) or (side == "sell" and raw <= lower):
@@ -357,7 +426,7 @@ class Ledger:
                 "UPDATE orders SET state='expired',reason=?,frozen_cash=0 WHERE id=?", [reason, order["id"]]
             )
             return {"id": order["id"], "state": "expired", "reason": reason}
-        charges = fees(price * qty, side)
+        charges = fees(price * qty, side, rules_for_day(on))
         cost = price * qty + sum(charges.values())
         cash = conn.execute("SELECT cash FROM accounts WHERE id=?", [order["account"]]).fetchone()[0]
         if side == "buy":
@@ -424,6 +493,7 @@ class Ledger:
             # 合在一个读事务里，防止并行推进时把旧的交易日和新的撮合回执混在一起。
             conn.execute("BEGIN")
             a = dict(self._account(conn, account))
+            a["version"] = self._version(conn, account)
             last_advance = conn.execute(
                 "SELECT result FROM actions WHERE account=? AND kind='advance' ORDER BY rowid DESC LIMIT 1",
                 [account],

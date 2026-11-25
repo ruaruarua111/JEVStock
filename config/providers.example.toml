@@ -1,0 +1,6 @@
+# Copy to config/local/providers.toml; that local folder is excluded from Git.
+# Official API model name: https://api-docs.deepseek.com/
+[deepseek]
+api_key = ""
+model = "deepseek-flash"
+timeout_seconds = 60

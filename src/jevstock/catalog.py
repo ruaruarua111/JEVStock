@@ -23,9 +23,9 @@ def snapshot_catalog(root: Path) -> tuple[list[tuple[Path, Snapshot]], list[str]
 def default_research_day(snapshot: Snapshot) -> date:
     if snapshot.kind == "source":
         available = [
-            a.available_at(snapshot.calendar).date()
+            a.available_at(snapshot.visibility_calendar).date()
             for a in snapshot.announcements
-            if a.role == "update" and a.available_at(snapshot.calendar).date() in snapshot.calendar
+            if a.role == "update" and a.available_at(snapshot.visibility_calendar).date() in snapshot.calendar
         ]
         if available:
             return max(available)

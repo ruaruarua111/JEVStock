@@ -70,3 +70,65 @@ def test_historical_or_contradicted_status_cannot_confirm_completion(status):
     assert result.assigned == {("current", "update")}
     evidence = result.updates["update"]
     assert evidence.status == "待核验" and not evidence.status_quote and evidence.review_reason
+
+
+def test_original_scheme_and_report_share_one_round_only_with_unique_explicit_anchor():
+    from jevstock.events import current_event_overview, facts_from_report
+    from jevstock.repurchase_evidence import canonical_plan_ids
+
+    def document(key, day, role, title, text):
+        return Announcement(
+            id=key,
+            symbol="603259",
+            role=role,
+            precision="day",
+            published_at=day.isoformat(),
+            title=title,
+            text=text,
+            source_url=f"https://example.test/{key}.pdf",
+        )
+
+    anchor = "回购方案首次披露日 2024 年 9 月 9 日"
+    original = document("scheme", DAYS[0], "plan", "关于回购股份方案的公告", anchor)
+    report = document("report", DAYS[2], "plan", "关于回购股份的回购报告书", anchor)
+    update = document("progress", DAYS[3], "update", "回购实施进展公告", "本轮回购已执行")
+    snapshot = Snapshot(
+        id="alias-test",
+        kind="source",
+        description="explicit alias regression",
+        source_note="pytest",
+        calendar=DAYS,
+        companies=[Company(symbol="603259", name="样本")],
+        announcements=[original, report, update],
+        bars=[],
+    )
+    raw = {
+        "id": "f" * 32,
+        "snapshot": {"sha256": snapshot.digest},
+        "task": {"as_of": str(DAYS[-1]), "symbols": ["603259"]},
+        "status": "completed",
+        "profile": "fixture",
+        "events": [
+            {
+                "plan_id": doc.id,
+                "update_id": update.id,
+                "status": "进行中",
+                "available_at": update.available_at(DAYS).isoformat(),
+            }
+            for doc in (original, report)
+        ],
+    }
+    facts = facts_from_report(snapshot, raw)
+    assert (
+        len(facts) == 1
+        and facts[0].plan_id == "scheme"
+        and facts[0].plan_evidence_ids == ["report", "scheme"]
+    )
+    assert len(current_event_overview(facts)) == 1
+    assert "report" not in canonical_plan_ids(snapshot.visible_documents(DAYS[1], ["603259"]))
+    other = report.model_copy(update={"text": "回购方案首次披露日 2024 年 9 月 10 日"})
+    assert canonical_plan_ids([original, other])["report"] == "report"
+    duplicate = original.model_copy(update={"id": "another-scheme"})
+    assert canonical_plan_ids([original, duplicate, report])["report"] == "report"
+    amended = report.model_copy(update={"title": "关于回购报告书的修订公告"})
+    assert "report" not in canonical_plan_ids([original, amended])

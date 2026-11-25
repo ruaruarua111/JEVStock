@@ -73,7 +73,7 @@ def replay_announcements(snapshot: Snapshot, as_of: date, symbols: list[str]) ->
     for doc in visible:
         target = usable if doc.extraction == "complete" and doc.text.strip() else incomplete
         target.append(doc)
-    headers, evidence = inspect_announcements(usable, snapshot.calendar)
+    headers, evidence = inspect_announcements(usable, snapshot.visibility_calendar)
     with closing(open_jevdb()) as con:
         con.execute("SET threads = 1")
         con.execute("""
@@ -91,7 +91,7 @@ def replay_announcements(snapshot: Snapshot, as_of: date, symbols: list[str]) ->
                     doc.id,
                     doc.role,
                     doc.disclosure_day(),
-                    doc.available_at(snapshot.calendar),
+                    doc.available_at(snapshot.visibility_calendar),
                     [doc.symbol],
                     doc.plan_keys,
                     [plan_id] if plan_id else None,
@@ -103,20 +103,28 @@ def replay_announcements(snapshot: Snapshot, as_of: date, symbols: list[str]) ->
     return Replay(visible, headers, evidence, pairs, incomplete)
 
 
+def screening_sets(replay: Replay) -> dict[str, set[tuple[str, str]]]:
+    return {
+        "all": {(pair.plan_id, pair.update_id) for pair in replay.pairs},
+        "registered_keys": {(pair.plan_id, pair.update_id) for pair in replay.pairs if pair.v12_kept},
+        "source_evidence": {(pair.plan_id, pair.update_id) for pair in replay.pairs if pair.evidence_kept},
+    }
+
+
 def screening_counts(replay: Replay, positives: set[tuple[str, str]]) -> list[dict]:
     """Use reference answers only after the source rules and SQL have finished."""
-    comparisons = (
-        ("全量候选", replay.pairs),
-        ("V1.2 已登记编号", [pair for pair in replay.pairs if pair.v12_kept]),
-        ("正文引用 + 可见顺序", [pair for pair in replay.pairs if pair.evidence_kept]),
-    )
+    labels = {
+        "all": "全量候选",
+        "registered_keys": "V1.2 已登记编号",
+        "source_evidence": "正文引用 + 可见顺序",
+    }
     return [
         {
-            "方法": method,
+            "方法": labels[method],
             "保留候选": len(pairs),
-            "漏筛真配对": len(positives - {(pair.plan_id, pair.update_id) for pair in pairs}),
+            "漏筛真配对": len(positives - pairs),
         }
-        for method, pairs in comparisons
+        for method, pairs in screening_sets(replay).items()
     ]
 
 
@@ -125,6 +133,7 @@ def audit_source_replay(snapshot: Snapshot, as_of: date, labels: dict) -> dict:
     validate_labels(labels, snapshot, as_of, symbols=symbols)
     replay = replay_announcements(snapshot, as_of, symbols)
     positives = {(row["plan_id"], row["update_id"]) for row in labels["labels"] if row["truth"]}
+    references = {(row["plan_id"], row["update_id"]): row for row in labels["labels"]}
     return {
         "snapshot": snapshot.id,
         "sha256": snapshot.digest,
@@ -132,4 +141,13 @@ def audit_source_replay(snapshot: Snapshot, as_of: date, labels: dict) -> dict:
         "screening": screening_counts(replay, positives),
         "automatic_assignment": metrics(replay.assigned, positives),
         "updates": {doc_id: asdict(evidence) for doc_id, evidence in replay.updates.items()},
+        # 原文规则已执行完毕才附上参考答案，不能让评测标签参与筛选。
+        "pairs": [
+            asdict(pair) | {"retained": pair.evidence_kept} | references[(pair.plan_id, pair.update_id)]
+            for pair in replay.pairs
+        ],
+        "documents": [
+            {"id": doc.id, "title": doc.title, "symbol": doc.symbol, "role": doc.role}
+            for doc in replay.visible
+        ],
     }

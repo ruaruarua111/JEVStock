@@ -98,9 +98,12 @@ def native_connection(config: Settings, mode: str, run_id: str | None = None):
         for kind in ("jev", "openai"):
             con.execute(f"CREATE SECRET local_{kind} (TYPE {kind}, API_KEY {sql_string(config.token)})")
 
-        def endpoint(url):
-            return url.removesuffix("v1/") + f"runs/{run_id}/v1/" if run_id else url
+        def endpoint(url, provider="codex"):
+            prefix = "" if provider == "codex" else f"providers/{provider}/"
+            return url.removesuffix("v1/") + prefix + f"runs/{run_id}/v1/" if run_id else url
 
+        # 推理后端与筛选计划分开：直接核验仍执行 full 的原生键筛选。
+        direct = mode == "slow" or (mode == "full" and config.inference_path == "direct")
         defaults = {
             "threads": 1,
             "jevdb_threads": 1,
@@ -115,11 +118,15 @@ def native_connection(config: Settings, mode: str, run_id: str | None = None):
             "jevdb_cascade_threads": 1,
             "jevdb_reduce_inputs": True,
             "jevdb_cascade_calibrate": 0,
-            "jevdb_backend": "llm" if mode == "slow" else "jev",
-            "jevdb_endpoint": endpoint(config.slow_url if mode == "slow" else config.fast_url),
-            "jevdb_model": "codex-local" if mode == "slow" else "laya-multilingual-pinned",
-            "jevdb_cascade_model": "codex-local" if mode in ("cascade", "full") else "",
-            "jevdb_cascade_endpoint": endpoint(config.slow_url),
+            "jevdb_backend": "llm" if direct else "jev",
+            "jevdb_endpoint": endpoint(config.slow_url, config.slow_provider)
+            if direct
+            else endpoint(config.fast_url),
+            "jevdb_model": f"{config.slow_provider}-local" if direct else "laya-multilingual-pinned",
+            "jevdb_cascade_model": f"{config.slow_provider}-local"
+            if mode in ("cascade", "full") and not direct
+            else "",
+            "jevdb_cascade_endpoint": endpoint(config.slow_url, config.slow_provider),
             "jevdb_cascade_low": 0.2 if config.profile == "fixture" else config.cascade_low,
             "jevdb_cascade_high": 0.9 if config.profile == "fixture" else config.cascade_high,
         }
@@ -181,7 +188,9 @@ class ResearchEngine:
     def __init__(self, config: Settings):
         self.config = config
 
-    def run(self, snapshot: Snapshot, task: ResearchTask, mode: str = "full", enrich: bool = True) -> dict:
+    def run(
+        self, snapshot: Snapshot, task: ResearchTask, mode: str = "full", enrich: bool = True, progress=None
+    ) -> dict:
         if mode not in {"slow", "fast", "cascade", "full"}:
             raise ValueError("未知实验配置")
         # Revalidate tasks created outside the UI, before any database or model call.
@@ -205,6 +214,18 @@ class ResearchEngine:
             "warnings": [],
         }
         started = time.perf_counter()
+        total_queries = 6 if enrich else 1
+
+        def query(tool, sql, params=None):
+            if progress:
+                progress(tool, len(result["queries"]), total_queries, research_id=run_id)
+            rows = self._query(con, result, tool, sql, params)
+            if progress:
+                progress(tool, len(result["queries"]), total_queries, research_id=run_id)
+            return rows
+
+        if progress:
+            progress("research_scope", 0, total_queries, research_id=run_id)
         con = None
         try:
             health_url = self.config.fast_url.removesuffix("v1/") + "health"
@@ -212,6 +233,16 @@ class ResearchEngine:
             if health["profile"] != self.config.profile:
                 raise RuntimeError("服务模式与任务配置不一致，拒绝混用演示判定和真实模型")
             result["service"] = health
+            result["model_provider"] = self.config.slow_provider
+            result["inference_path"] = (
+                "direct"
+                if mode == "slow" or self.config.inference_path == "direct" and mode == "full"
+                else "cascade"
+            )
+            if self.config.slow_provider != "codex" and not health.get("providers", {}).get(
+                self.config.slow_provider, {}
+            ).get("available"):
+                raise RuntimeError("选定核验服务未配置，请检查模型服务连接与本地凭据配置")
             result["steps"].append(
                 {"tool": "task.compile", "status": "ok", "output": "固定回购查询模板与已校验证券池"}
             )
@@ -222,7 +253,8 @@ class ResearchEngine:
                 "symbols": task.symbols,
                 "snapshot_sha256": snapshot.digest,
                 "visible_documents": [
-                    a.model_dump() | {"available_at": a.available_at(snapshot.calendar).isoformat()}
+                    a.model_dump()
+                    | {"available_at": a.available_at(snapshot.visibility_calendar).isoformat()}
                     for a in visible
                 ],
                 "excluded": [
@@ -278,7 +310,7 @@ class ResearchEngine:
             references = {}
             conflicting_keys = set()
             if mode == "full" and snapshot.kind == "source":
-                _, evidence = inspect_announcements(list(usable.values()), snapshot.calendar)
+                _, evidence = inspect_announcements(list(usable.values()), snapshot.visibility_calendar)
                 for update_id, findings in evidence.items():
                     plan_id = findings.plan_id
                     if plan_id is None:
@@ -303,7 +335,7 @@ class ResearchEngine:
                 }
             # JEVDB 0.1.0 can index key overlap. An inequality in the join would lose that native path.
             restrictions = (
-                plan_ids_for_updates(list(usable.values()), snapshot.calendar, references)
+                plan_ids_for_updates(list(usable.values()), snapshot.visibility_calendar, references)
                 if mode == "full"
                 else {}
             )
@@ -324,7 +356,7 @@ class ResearchEngine:
                             None if a.id in conflicting_keys else a.plan_keys,
                             [a.id] if a.role == "plan" else restrictions.get(a.id),
                             a.published_at,
-                            a.available_at(snapshot.calendar),
+                            a.available_at(snapshot.visibility_calendar),
                             a.id in usable,
                         ]
                         for a in visible
@@ -347,12 +379,12 @@ class ResearchEngine:
                     {"sql": boundary_sql, "parameters": [role, cutoff.isoformat()]}
                 )
             sql = semantic_join_sql(mode == "full", restrict_plan_candidates=bool(restrictions))
-            pairs = self._query(con, result, "jevdb.semantic_join", sql)
+            pairs = query("jevdb.semantic_join", sql)
             invalid = [
                 p
                 for p in pairs
                 if p["symbol"] != p["update_symbol"]
-                or not usable[p["plan_id"]].can_precede(usable[p["update_id"]], snapshot.calendar)
+                or not usable[p["plan_id"]].can_precede(usable[p["update_id"]], snapshot.visibility_calendar)
             ]
             if invalid:
                 result["pending"].append(
@@ -374,23 +406,17 @@ class ResearchEngine:
             choices, scores = {}, {}
             if ids and enrich:
                 for label, condition in STATUS_CONDITIONS.items():
-                    verified = self._query(
-                        con,
-                        result,
+                    verified = query(
                         f"jevdb.verify.{label}",
                         f"SELECT d.id FROM matched_documents d WHERE jev_holds({sql_string(condition)}, d.text)",
                     )
                     for row in verified:
                         statuses[row["id"]].append(label)
-                choice_rows = self._query(
-                    con,
-                    result,
+                choice_rows = query(
                     "jevdb.choose.display_only",
                     f"SELECT d.id, jev_choose({sql_string(CHOICE_CONDITION)},d.text,['进行中','已完成','已终止','未能确定']) AS label FROM matched_documents d",
                 )
-                score_rows = self._query(
-                    con,
-                    result,
+                score_rows = query(
                     "jevdb.score.display_only",
                     f"SELECT d.id, jev_score({sql_string(SCORE_CONDITION)},d.text,['低：信息残缺','中：有明确状态','高：状态、金额、方案均明确']) AS score FROM matched_documents d",
                 )
@@ -452,9 +478,9 @@ class ResearchEngine:
             ]
             if disagreements:
                 result["warnings"].append(
-                    f"{len(disagreements)} 条快系统初筛与 Boolean 核验不一致；已保留差异，展示核验后的状态。"
+                    f"{len(disagreements)} 条展示分类与 Boolean 核验不一致；已保留差异，展示核验后的状态。"
                 )
-            if self.config.profile == "live":
+            if self.config.profile == "live" and result["inference_path"] == "cascade":
                 result["warnings"].append(
                     "Laya 尚未在真实回购语料上校准；本次具体升级策略及条数见 configuration 与原生统计，不宣称加速收益。"
                 )
@@ -497,6 +523,8 @@ class ResearchEngine:
             result["model_audit_available"] = False
             result["warnings"].append("服务调用审计不可用；保留原生查询统计，不将缺失计数当作零调用。")
         folder = self.config.runtime / "runs"
+        if progress:
+            progress("saving_research", len(result["queries"]), total_queries, research_id=run_id)
         folder.mkdir(parents=True, exist_ok=True)
         target = folder / f"{run_id}.json"
         temporary = target.with_suffix(".tmp")

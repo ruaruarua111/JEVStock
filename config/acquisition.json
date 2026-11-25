@@ -1,0 +1,31 @@
+{
+  "document_hosts": [
+    "www.sse.com.cn",
+    "static.sse.com.cn",
+    "static.cninfo.com.cn",
+    "www.saicmotor.com"
+  ],
+  "announcement_search": "https://www.cninfo.com.cn/new/hisAnnouncement/query",
+  "security_lookup": "https://www.cninfo.com.cn/new/data/szse_stock.json",
+  "pdf_base": "https://static.cninfo.com.cn/",
+  "tencent": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",
+  "sohu": "https://q.stock.sohu.com/hisHq",
+  "sina": "https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData",
+  "spot_quotes": "https://qt.gtimg.cn/q=",
+  "watchlist": ["600519", "600887", "600104", "603259", "600690", "601318"],
+  "default_lookback_days": 60,
+  "default_warmup_sessions": 21,
+  "timeout_seconds": 25,
+  "max_documents": 40,
+  "calendar_symbols": {
+    "tencent": "sh000001",
+    "sohu": "zs_000001"
+  },
+  "excluded_title_patterns": [
+    "法律意见书",
+    "独立财务顾问报告",
+    "前十[名大].*股东",
+    "回购注销.*限制性股票"
+  ],
+  "query_page_size": 30
+}

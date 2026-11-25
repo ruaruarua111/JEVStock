@@ -1,0 +1,1215 @@
+{
+  "type": "same_event_sensitivity_and_function_checks",
+  "source_experiment": "213085f878de4b48a1010df69db5a205",
+  "runs": [
+    {
+      "case": "baseline",
+      "run_id": "5e3dabacfefc4dbf9457b3085f8e43a8",
+      "start": "2024-06-03",
+      "end": "2024-06-21",
+      "cash": "100000",
+      "daily_risk_budget": 0.003,
+      "wall_seconds": 3.206,
+      "new_model_calls": 0,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 19693,
+          "filled_orders": 2,
+          "max_drawdown": 0.001132299999999975
+        },
+        {
+          "group": "price",
+          "pnl_fen": -11609,
+          "filled_orders": 4,
+          "max_drawdown": 0.0031833999999999474
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": -34133,
+          "filled_orders": 1,
+          "max_drawdown": 0.004373300000000024
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        }
+      ],
+      "open_event_shares": 0,
+      "first_event_buy_qty": 1200,
+      "differences": 7
+    },
+    {
+      "case": "start_progress",
+      "run_id": "d3bd241a2bb0476b9d511c289af74bec",
+      "start": "2024-06-05",
+      "end": "2024-06-21",
+      "cash": "100000",
+      "daily_risk_budget": 0.003,
+      "wall_seconds": 3.21,
+      "new_model_calls": 0,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 19693,
+          "filled_orders": 2,
+          "max_drawdown": 0.001132299999999975
+        },
+        {
+          "group": "price",
+          "pnl_fen": 8902,
+          "filled_orders": 2,
+          "max_drawdown": 0.002648105316767735
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": -16127,
+          "filled_orders": 1,
+          "max_drawdown": 0.004071420296010264
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        }
+      ],
+      "open_event_shares": 0,
+      "first_event_buy_qty": 1200,
+      "differences": 4
+    },
+    {
+      "case": "start_jun12",
+      "run_id": "09f40e345cbd49748840bb91d489bfe7",
+      "start": "2024-06-12",
+      "end": "2024-06-21",
+      "cash": "100000",
+      "daily_risk_budget": 0.003,
+      "wall_seconds": 2.189,
+      "new_model_calls": 0,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 19693,
+          "filled_orders": 2,
+          "max_drawdown": 0.001132299999999975
+        },
+        {
+          "group": "price",
+          "pnl_fen": 8902,
+          "filled_orders": 2,
+          "max_drawdown": 0.002648105316767735
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": -1723,
+          "filled_orders": 1,
+          "max_drawdown": 0.004065576554059147
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        }
+      ],
+      "open_event_shares": 0,
+      "first_event_buy_qty": 1200,
+      "differences": 4
+    },
+    {
+      "case": "after_completion",
+      "run_id": "87fcfae16cf84260a22d32c63f126c69",
+      "start": "2024-06-14",
+      "end": "2024-06-21",
+      "cash": "100000",
+      "daily_risk_budget": 0.003,
+      "wall_seconds": 2.168,
+      "new_model_calls": 0,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        },
+        {
+          "group": "price",
+          "pnl_fen": -15105,
+          "filled_orders": 2,
+          "max_drawdown": 0.0026544553397253035
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": -25730,
+          "filled_orders": 1,
+          "max_drawdown": 0.004075325601535007
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        }
+      ],
+      "open_event_shares": 0,
+      "first_event_buy_qty": 0,
+      "differences": 4
+    },
+    {
+      "case": "risk_005pct",
+      "run_id": "5462d10c3fbf49d2b02562ac383797c2",
+      "start": "2024-06-03",
+      "end": "2024-06-21",
+      "cash": "100000",
+      "daily_risk_budget": 0.0005,
+      "wall_seconds": 3.204,
+      "new_model_calls": 0,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 9356,
+          "filled_orders": 2,
+          "max_drawdown": 0.0005908000000000024
+        },
+        {
+          "group": "price",
+          "pnl_fen": 1186,
+          "filled_orders": 4,
+          "max_drawdown": 0.0013513110053312571
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": -34133,
+          "filled_orders": 1,
+          "max_drawdown": 0.004373300000000024
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        }
+      ],
+      "open_event_shares": 0,
+      "first_event_buy_qty": 600,
+      "differences": 7
+    },
+    {
+      "case": "risk_06pct",
+      "run_id": "634e348ea8fe43d494b1223b780d60b5",
+      "start": "2024-06-03",
+      "end": "2024-06-21",
+      "cash": "100000",
+      "daily_risk_budget": 0.006,
+      "wall_seconds": 3.198,
+      "new_model_calls": 0,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 19693,
+          "filled_orders": 2,
+          "max_drawdown": 0.001132299999999975
+        },
+        {
+          "group": "price",
+          "pnl_fen": -13408,
+          "filled_orders": 4,
+          "max_drawdown": 0.003363299999999958
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": -34133,
+          "filled_orders": 1,
+          "max_drawdown": 0.004373300000000024
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        }
+      ],
+      "open_event_shares": 0,
+      "first_event_buy_qty": 1200,
+      "differences": 7
+    },
+    {
+      "case": "half_cash",
+      "run_id": "b7d1349bc61e47989cd449db9982565c",
+      "start": "2024-06-03",
+      "end": "2024-06-21",
+      "cash": "50000",
+      "daily_risk_budget": 0.003,
+      "wall_seconds": 3.209,
+      "new_model_calls": 0,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 9356,
+          "filled_orders": 2,
+          "max_drawdown": 0.0011816000000000049
+        },
+        {
+          "group": "price",
+          "pnl_fen": -5909,
+          "filled_orders": 4,
+          "max_drawdown": 0.0031552000000000247
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": -17309,
+          "filled_orders": 1,
+          "max_drawdown": 0.004421800000000031
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        }
+      ],
+      "open_event_shares": 0,
+      "first_event_buy_qty": 600,
+      "differences": 7
+    },
+    {
+      "case": "small_cash",
+      "run_id": "a0dd915d188d4a4ca5b6ffa1cfeb67d4",
+      "start": "2024-06-03",
+      "end": "2024-06-21",
+      "cash": "1000",
+      "daily_risk_budget": 0.003,
+      "wall_seconds": 2.189,
+      "new_model_calls": 0,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        },
+        {
+          "group": "price",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        }
+      ],
+      "open_event_shares": 0,
+      "first_event_buy_qty": 0,
+      "differences": 0
+    },
+    {
+      "case": "ends_on_completion",
+      "run_id": "dbf5e8cbda5f4844a0bfd3852fd784df",
+      "start": "2024-06-03",
+      "end": "2024-06-14",
+      "cash": "100000",
+      "daily_risk_budget": 0.003,
+      "wall_seconds": 2.183,
+      "new_model_calls": 0,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 28277,
+          "filled_orders": 1,
+          "max_drawdown": 0.001132299999999975
+        },
+        {
+          "group": "price",
+          "pnl_fen": 7766,
+          "filled_orders": 3,
+          "max_drawdown": 0.0031833999999999474
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": -4133,
+          "filled_orders": 1,
+          "max_drawdown": 0.004373300000000024
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0,
+          "max_drawdown": 0.0
+        }
+      ],
+      "open_event_shares": 1200,
+      "first_event_buy_qty": 1200,
+      "differences": 4
+    }
+  ],
+  "additional_companies": [
+    {
+      "run_id": "0859894bddd346c0a1f18901c0ccdbdf",
+      "snapshot": "wuxi-second-repurchase-2024",
+      "start": "2024-05-27",
+      "end": "2024-06-07",
+      "event_research": "historical_experiment",
+      "new_model_calls": 11,
+      "elapsed_ms": 540461.19,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 0,
+          "fees_fen": 0,
+          "filled_orders": 0
+        },
+        {
+          "group": "price",
+          "pnl_fen": -25733,
+          "fees_fen": 533,
+          "filled_orders": 1
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": 5076,
+          "fees_fen": 524,
+          "filled_orders": 1
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "fees_fen": 0,
+          "filled_orders": 0
+        }
+      ]
+    },
+    {
+      "run_id": "ebce6f08b4f846759969e4088900f117",
+      "snapshot": "wuxi-second-repurchase-2024",
+      "start": "2024-06-03",
+      "end": "2024-06-07",
+      "event_research": "frozen_reports",
+      "new_model_calls": 0,
+      "elapsed_ms": 917.88,
+      "groups": [
+        {
+          "group": "events",
+          "pnl_fen": 0,
+          "fees_fen": 0,
+          "filled_orders": 0
+        },
+        {
+          "group": "price",
+          "pnl_fen": -25733,
+          "fees_fen": 533,
+          "filled_orders": 1
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": 14279,
+          "fees_fen": 521,
+          "filled_orders": 1
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "fees_fen": 0,
+          "filled_orders": 0
+        }
+      ]
+    }
+  ],
+  "model_checks": [
+    {
+      "id": "dbdcbfc1eaa643719fad01fc55a87881",
+      "snapshot": "saic-repurchase-2024",
+      "as_of": "2024-06-14",
+      "profile": "live",
+      "status": "completed",
+      "effort": "max",
+      "context_flags": [],
+      "elapsed_ms": 523982.13,
+      "slow_calls": 4,
+      "slow_ms": [
+        114093.07,
+        115609.33,
+        113473.23,
+        116859.11
+      ],
+      "model_input_tokens": [
+        38376,
+        30031,
+        30027,
+        30082
+      ],
+      "events": [
+        {
+          "plan_id": "saic-plan-20230614",
+          "update_id": "saic-progress-20240604",
+          "status": "进行中"
+        },
+        {
+          "plan_id": "saic-plan-20230614",
+          "update_id": "saic-completion-20240613",
+          "status": "已完成"
+        }
+      ]
+    },
+    {
+      "id": "f6ea40ce52e24680a7b25eb5113ccd35",
+      "snapshot": "saic-repurchase-2024",
+      "as_of": "2024-06-14",
+      "profile": "live",
+      "status": "completed",
+      "effort": "low",
+      "context_flags": [],
+      "elapsed_ms": 520767.61,
+      "slow_calls": 4,
+      "slow_ms": [
+        115509.08,
+        113279.98,
+        111547.0,
+        111957.1
+      ],
+      "model_input_tokens": [
+        39288,
+        30085,
+        29220,
+        29221
+      ],
+      "events": [
+        {
+          "plan_id": "saic-plan-20230614",
+          "update_id": "saic-progress-20240604",
+          "status": "进行中"
+        },
+        {
+          "plan_id": "saic-plan-20230614",
+          "update_id": "saic-completion-20240613",
+          "status": "已完成"
+        }
+      ]
+    },
+    {
+      "id": "c4c3fca5f0904aa0b07f119cb3035c3a",
+      "snapshot": "wuxi-second-repurchase-2024",
+      "as_of": "2024-05-27",
+      "profile": "live",
+      "status": "completed",
+      "effort": "low",
+      "context_flags": [
+        "-c",
+        "project_doc_max_bytes=0",
+        "--disable",
+        "apps",
+        "--disable",
+        "plugins",
+        "--disable",
+        "multi_agent",
+        "--disable",
+        "skill_search",
+        "--enable",
+        "skip_host_skill_discovery"
+      ],
+      "elapsed_ms": 538551.32,
+      "slow_calls": 4,
+      "slow_ms": [
+        114306.81,
+        112321.95,
+        113225.16,
+        114710.18
+      ],
+      "model_input_tokens": [
+        33488,
+        23948,
+        23944,
+        23948
+      ],
+      "events": [
+        {
+          "plan_id": "wuxi-second-plan",
+          "update_id": "wuxi-second-progress",
+          "status": "进行中"
+        },
+        {
+          "plan_id": "wuxi-second-plan",
+          "update_id": "wuxi-second-result",
+          "status": "已完成"
+        }
+      ]
+    }
+  ],
+  "automated_checks": {
+    "pytest": 121,
+    "failures": 0,
+    "errors": 0,
+    "junit_path": "runtime/checks/functional.xml"
+  },
+  "browser_replay": {
+    "run_id": "d029c8e32fda423a81f9892f202a46fa",
+    "research_from": "213085f878de4b48a1010df69db5a205",
+    "new_model_calls": 0,
+    "backend_elapsed_ms": 3154.29,
+    "language_switches_checked": 4,
+    "ui_exceptions": 0,
+    "decision_differences": 7
+  },
+  "html_frontend": {
+    "checked_at": "2026-11-25T13:58:44.338004+08:00",
+    "scope": "Native HTML frontend, business API, existing verified research replay and local paper ledger; no new cloud inference in this browser check.",
+    "source_sha256": "ae0c4a70232993127c2673827483df22d2d8aa52c1c0bf06ac01ddbe70a80705",
+    "automated_checks": {
+      "pytest": 127,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 115.493,
+      "junit": "runtime/checks/frontend.xml",
+      "warning": "One Starlette TestClient dependency deprecation warning."
+    },
+    "performance": {
+      "baseline_streamlit_record_navigation_observation_ms": 2541,
+      "baseline_record_api_observation_ms": 1278,
+      "native_browser_observation": {
+        "initial": {
+          "dom_ready_ms": 43.700000000186265,
+          "first_contentful_paint_ms": 48,
+          "transfer_bytes": 84750,
+          "api": [
+            {
+              "path": "/datasets",
+              "ms": 65.5,
+              "status": 200
+            },
+            {
+              "path": "/health",
+              "ms": 67.8,
+              "status": 200
+            },
+            {
+              "path": "/records",
+              "ms": 169.5,
+              "status": 200
+            },
+            {
+              "path": "/jobs",
+              "ms": 71.7,
+              "status": 200
+            }
+          ],
+          "until_records_ready_ms": 386
+        },
+        "navigation": [
+          {
+            "path": "navigation:research",
+            "ms": 17.7,
+            "status": 200
+          },
+          {
+            "path": "navigation:account",
+            "ms": 151.1,
+            "status": 200
+          },
+          {
+            "path": "navigation:backtest",
+            "ms": 32,
+            "status": 200
+          },
+          {
+            "path": "navigation:history",
+            "ms": 5.7,
+            "status": 200
+          },
+          {
+            "path": "navigation:research",
+            "ms": 6.1,
+            "status": 200
+          },
+          {
+            "path": "navigation:account",
+            "ms": 6.1,
+            "status": 200
+          },
+          {
+            "path": "navigation:backtest",
+            "ms": 6.8,
+            "status": 200
+          },
+          {
+            "path": "navigation:history",
+            "ms": 8.7,
+            "status": 200
+          }
+        ]
+      },
+      "native_api_samples": {
+        "/configuration": {
+          "first_ms": 5.71,
+          "warm_median_ms": 4.12,
+          "samples_ms": [
+            5.71,
+            4.12,
+            3.91,
+            3.57,
+            4.13,
+            4.44
+          ],
+          "bytes": 1003
+        },
+        "/datasets": {
+          "first_ms": 33.5,
+          "warm_median_ms": 31.26,
+          "samples_ms": [
+            33.5,
+            31.26,
+            31.57,
+            31.2,
+            30.67,
+            32.1
+          ],
+          "bytes": 58320
+        },
+        "/records": {
+          "first_ms": 150.25,
+          "warm_median_ms": 149.24,
+          "samples_ms": [
+            150.25,
+            155.5,
+            153.32,
+            138.98,
+            139.13,
+            149.24
+          ],
+          "bytes": 31441
+        }
+      },
+      "interpretation": "Same development machine. Warm navigation reuses mounted pages; not cloud-model latency or a general speed guarantee."
+    },
+    "browser_checks": {
+      "json_export_import": {
+        "status": 200,
+        "same_dataset_key": "d41535d0bfd0b9a13dd1b3bef26518a76486a93ba1aa10ea39700ad04eae3712"
+      },
+      "cutoff_research": {
+        "2024-06-07": "active",
+        "2024-06-14": "completed",
+        "new_model_calls": 0
+      },
+      "decision": {
+        "run_id": "472187b768c1435baf3a5fbc8fb47865",
+        "research_id": "cbdda519ecc34f99a982e8adc238ffde",
+        "as_of": "2024-06-12",
+        "action": "buy",
+        "quantity": 1200,
+        "reload_same_result": true,
+        "cash_50000_quantity": 600,
+        "june7_skip_trend": true,
+        "completed_event_has_explicit_skip_reason": true
+      },
+      "backtest": {
+        "id": "af062b7b65c64abfba9106c4f7ba107c",
+        "new_model_calls": 0,
+        "differences": 7,
+        "groups": [
+          {
+            "group": "events",
+            "pnl_fen": 19693,
+            "fees_fen": 1907,
+            "filled_orders": 2
+          },
+          {
+            "group": "price",
+            "pnl_fen": -11609,
+            "fees_fen": 3709,
+            "filled_orders": 4
+          },
+          {
+            "group": "buy_hold",
+            "pnl_fen": -34133,
+            "fees_fen": 533,
+            "filled_orders": 1
+          },
+          {
+            "group": "cash",
+            "pnl_fen": 0,
+            "fees_fen": 0,
+            "filled_orders": 0
+          }
+        ]
+      },
+      "paper_account": {
+        "id": "5600559e9e91420188318d8a93ec89a3",
+        "day": "2024-06-17",
+        "equity_fen": 10019693,
+        "initial_cash_fen": 10000000,
+        "positions": 0,
+        "orders": 2,
+        "t_plus_one_sell_rejected": true,
+        "reload_preserved": true,
+        "rapid_selection_preserved": true
+      },
+      "original_fixed_rules": {
+        "id": "ac6131cc1f884df99463697a8e95b11d",
+        "holding_pnl_fen": {
+          "3": -2173,
+          "2": -374,
+          "4": -3872
+        }
+      },
+      "evaluation": {
+        "multi_issuer_counts": [
+          18,
+          6,
+          6
+        ],
+        "correct_pairs_removed": 0,
+        "haier_retained_for_review": true,
+        "scope_change_clears_previous_result": true
+      },
+      "dataset_isolation": {
+        "completed_job": "395b7459d653493891e6ccfaadbc2fc8",
+        "status": "succeeded",
+        "selected_other_dataset_preserved_after_reload": true,
+        "old_run_and_account_query_removed": true
+      },
+      "ui": {
+        "viewport": [
+          1440,
+          1100
+        ],
+        "mobile_viewport": [
+          390,
+          844
+        ],
+        "mobile_document_scroll_width": 390,
+        "slow_scroll_pixels": [
+          14,
+          336
+        ],
+        "navigation_top_px": 62,
+        "brand_top_px": 28,
+        "no_scroll_rebound": true,
+        "workspace_navigation_scroll_top": 0,
+        "english_chart_labels": true,
+        "light_dark_system": true,
+        "keyboard_chart_tooltip": true,
+        "fees_displayed_in_cny": true
+      }
+    },
+    "independent_reviews": {
+      "visual_agent": "/root/html_visual_review",
+      "ux_agent": "/root/html_ux_review",
+      "ux_report": "runtime/ux-review/ux-review.md",
+      "ux_session": "html-ux",
+      "observed_path": "Saved research -> source evidence -> decision -> verified four-group replay -> execution details",
+      "addressed": "Compact account controls and collapsed experiment settings; signed return colors; human document names; null-value explanation; ended-event decision explanation; execution and fee tables."
+    },
+    "screenshots_sha256": {
+      "accounts-en-dark.png": "172250c3e31def8e204c5399fc344bab9f871bb9c8922089b407a0b853a1949a",
+      "accounts.png": "e0d632135e636a42ef5793f93d93963a19e25d1756b78253f04cf47f8808b29c",
+      "backtest.png": "9abe917291c8a1460ab293adc9f9376bcd17c7f874fe5e3b3b2cd9546529a09c",
+      "cases.png": "6e1d932db0371b17a586fa419bc064243742b932cdf5a48fb635702e44f16a44",
+      "data.png": "de2ccefcce727d615505b501986c5b6375d87d558372d4204011c5bb55be8b0e",
+      "decisions.png": "068d99c55668a0bd668641337c5664517a7b2ee451720d73739f93ed5084e8ce",
+      "evaluation.png": "836283fadc1e6fe927232dd80a7f337462dc7d6226f2f2fc6a47ee184190d66a",
+      "history.png": "f8f83c97d34bff76b75aef95cae39341e4ce374d12dd375995158fbbcb9d4b44",
+      "research.png": "34eb03c943a756bdf823d65ec641ed9f8e9a590d2557eb66e83110fea53c838b"
+    },
+    "not_repeated": "New live-model research and external collection were not rerun for UI styling. Existing actual model comparisons, collection and sensitivity results remain above; browser checks do not claim trained return prediction or out-of-sample strategy validation.",
+    "source_hash_convention": "Relative source paths followed by bytes with LF line endings; frontend files, then the six listed business modules.",
+    "source_modules": [
+      "api.py",
+      "web.py",
+      "repository.py",
+      "events.py",
+      "decisions.py",
+      "application.py"
+    ]
+  },
+  "task_and_review_update": {
+    "checked_on": "2026-11-25",
+    "base_revision": "8f32bff",
+    "source_sha256": "e31a303f964d0886c3795c9bb481942ad6c35c645740647db092f4ddaa2af682",
+    "hash_convention": "Sorted frontend files plus src/jevstock/*.py and tests/*.py; relative path then bytes with LF newlines.",
+    "software": {
+      "pytest_passed": 140,
+      "pytest_seconds": 119.77,
+      "ruff": "passed",
+      "javascript_parse": "passed",
+      "pip_check": "passed",
+      "bash_syntax": "passed"
+    },
+    "direct_flash": [
+      {
+        "job_id": "1b2a35e2acdd4c5b9a5492905234ebdd",
+        "research_id": "368f111ce5274f7b858d68f7ac285c9c",
+        "job_status": "succeeded",
+        "report_status": "completed",
+        "as_of": "2024-06-07",
+        "inference_path": "direct",
+        "native_backend": "llm",
+        "elapsed_ms": 11972.93,
+        "job_wall_seconds": 12.276,
+        "semantic_queries": 6,
+        "model_calls": 6,
+        "fast_calls": 0,
+        "slow_calls": 6,
+        "all_calls_successful": true,
+        "states": [
+          "active"
+        ]
+      },
+      {
+        "job_id": "7842071ba1b04cad86e656ae9a450be5",
+        "research_id": "a04c347cf11546a7a6c3e3f99173d0d6",
+        "job_status": "succeeded",
+        "report_status": "completed",
+        "as_of": "2024-06-14",
+        "inference_path": "direct",
+        "native_backend": "llm",
+        "elapsed_ms": 5060.52,
+        "job_wall_seconds": 5.264,
+        "semantic_queries": 6,
+        "model_calls": 7,
+        "fast_calls": 0,
+        "slow_calls": 7,
+        "all_calls_successful": true,
+        "states": [
+          "completed"
+        ]
+      }
+    ],
+    "prior_flash_cascade": [
+      {
+        "job_id": "16b61525ab5746cea7dc91e23e60a6c1",
+        "research_id": "8dd12bb6a82f4940b207e18040a686ab",
+        "job_status": "succeeded",
+        "report_status": "completed",
+        "as_of": "2024-06-07",
+        "inference_path": "cascade",
+        "native_backend": "jev",
+        "elapsed_ms": 33461.89,
+        "job_wall_seconds": 37.298,
+        "semantic_queries": 6,
+        "model_calls": 10,
+        "fast_calls": 6,
+        "slow_calls": 4,
+        "all_calls_successful": true,
+        "states": [
+          "active"
+        ]
+      },
+      {
+        "job_id": "9b15fad294fc44b9a50614124e16e154",
+        "research_id": "3814f43fe1c345c5876218178bd2920b",
+        "job_status": "succeeded",
+        "report_status": "completed",
+        "as_of": "2024-06-14",
+        "inference_path": "cascade",
+        "native_backend": "jev",
+        "elapsed_ms": 70490.82,
+        "job_wall_seconds": 83.098,
+        "semantic_queries": 6,
+        "model_calls": 11,
+        "fast_calls": 7,
+        "slow_calls": 4,
+        "all_calls_successful": true,
+        "states": [
+          "completed"
+        ]
+      }
+    ],
+    "parallel_compute": {
+      "job_id": "e333c1fb8d0941d787c330f09a23097c",
+      "backtest_id": "06d5a18acb9142639a41b8241e7e7127",
+      "wall_seconds": 8.72,
+      "new_model_calls": 0,
+      "ran_while_codex_research_active": true
+    },
+    "codex_network_failure": {
+      "job_id": "eb6a46e5e42d4869976cce7ba42468d8",
+      "observed_retry_events": true,
+      "user_cancelled_in_browser": true,
+      "no_remaining_classifier_process_observed": true,
+      "note": "This real run preceded the 45-second continuous reconnect guard. The guard was subsequently verified with a controlled timeout test; the network-failed run is not counted as model acceptance."
+    },
+    "browser": {
+      "desktop_primary": true,
+      "dataset_json_export_import_same_sha256": true,
+      "advanced_settings_apply_cancel": true,
+      "cash_shortcut_and_100k_50k_quantities": [
+        1200,
+        600
+      ],
+      "decision_id_100k": "a8dc64178ba746ad80f6cebaba216b00",
+      "isolated_account_id": "50bdc09086b14df99149ef9a35fd9839",
+      "isolated_account_buy_fill_t1_sell_cancel": true,
+      "order_form_node_and_side_price_preserved": true,
+      "last_session_advance_and_order_disabled": true,
+      "failed_model_result_is_not_a_successful_job": "Regression test with persisted failure result and partial-evidence control",
+      "account_calendar_cross_month_and_overlay": true,
+      "reference_quote_account": "5600559e9e91420188318d8a93ec89a3",
+      "reference_quote_close_lower_upper_cny": [
+        14.32,
+        12.89,
+        15.75
+      ],
+      "history_evidence_modal_and_full_source": true,
+      "messages_restore_saved_results": true,
+      "delayed_old_restore_does_not_override_navigation": true,
+      "strategy_tabs_keyboard": true,
+      "narrow_diff_table_min_width": 920,
+      "english_dark_chart_labels": [
+        "Equity",
+        "Equity (CNY)"
+      ],
+      "viewport_document_main_widths": [
+        [
+          1920,
+          1920,
+          1708
+        ],
+        [
+          1440,
+          1440,
+          1228
+        ],
+        [
+          1024,
+          1024,
+          819
+        ],
+        [
+          768,
+          768,
+          563
+        ],
+        [
+          390,
+          390,
+          390
+        ]
+      ],
+      "native_browser_zoom_not_claimed": true,
+      "independent_reviews": [
+        "current_visual_review",
+        "current_ux_review"
+      ],
+      "review_fixes": "Compact scope summary and import action; human labels; remove storage implementation strip from main UI; preserve readable mobile difference columns. Latest desktop refinements and account refresh were checked by the primary agent."
+    },
+    "screenshots_sha256": {
+      "accounts-en-dark.png": "4c01ee7c24044ec50e4bfeb5b2a3a37073ff68cbf48130d776941e5a61cb9cbf",
+      "accounts.png": "b6a91b332ea3c6b6af79c23edef7300e451c743196799c6d47e0344b1eb9114a",
+      "backtest.png": "450b1347f9f4531be6c372916138369e9494d42dae54599baa65a1b6f65603b1",
+      "cases.png": "51ee2fd5476273325c6d446c206b4970890bb6a32d61963363b81ac9bd55c844",
+      "data.png": "cc9a371959dd842c5a3c92d44de3782066df5818e31df34e60784bdc36a02120",
+      "decisions.png": "b5f35e799dba46926feb248f1a94055c11c1f3e99fff8c87bb259de2735e13cf",
+      "evaluation.png": "c4824cd102f5d458a78380cbb42cc139c3e211426b58473c40c187d26e3080c5",
+      "evidence.png": "12d422f5ee7da81b0486c7469d3946fad95897a5ce5cf941a56c409d3e81751d",
+      "history.png": "679a651a4f2bc8bd030a6e75bca09415a71466133bb42d8ad7e897287507b614",
+      "home.png": "19059872d8d935fe8b5f41f46edf759188a2f90ebf62bee111f9ba45a8fc1eaa",
+      "import.png": "b4226e613f2a981d7bb318eda3ac3922915535bdb8c38c21148343f6bd1fdce7",
+      "messages.png": "4811c74851c2f641037bbd3758b2d3f2614d708f8ae0bd62d6d294fbe86cab77",
+      "research.png": "0c23ebd306ef8253ec72bdab0e1eb2db14d740de4ccab5b11d5172fcd166df6b",
+      "responsive.png": "b98133355f7bf3332462629a269db3fa4a6f9d33cc718fdc349b889006814297"
+    },
+    "scope": "Actual local runs and regression checks. No new-machine installation, broad-market scan, trained return predictor or out-of-sample profitability claim. API keys and runtime ledgers are excluded from Git."
+  },
+  "historical_screenshot_note": "Earlier html_frontend hashes refer to the preceding Git revision; task_and_review_update contains hashes of the current replacement screenshots.",
+  "functional_completion": {
+    "checked_at": "2026-11-25T20:51:54.355914+08:00",
+    "software": {
+      "passed": 167,
+      "seconds": 137.86,
+      "scope": "pytest full suite, including native JEVDB; browser and paid-provider requests recorded separately"
+    },
+    "model_tests": {
+      "deepseek": {
+        "id": "decc421271fc4cea88bcde337983db27",
+        "status": "succeeded",
+        "error": null,
+        "result": {
+          "provider": "deepseek",
+          "passed": true,
+          "model": "deepseek-flash",
+          "elapsed_ms": 972.0777910006291,
+          "mode": "api",
+          "message": "已收到符合格式的真实响应"
+        }
+      },
+      "codex": {
+        "id": "4c52f7e9c390452b920e91aa895d492b",
+        "status": "failed",
+        "error": "ValueError: Codex 连接连续重试超过 12 秒，已终止；请检查网络或使用快速核验",
+        "result": null
+      }
+    },
+    "openai_api": {
+      "mode_available": true,
+      "protocol_tests_passed": true,
+      "real_api_test": "not run: no OpenAI API key configured"
+    },
+    "maotai_collection": {
+      "job_id": "1cc523e346834f428e5e47a7bd99131e",
+      "dataset_key": "6a8e133470ebc635587ddb59341dfe3ba27219bdd0884bb5b294494f8e75b9d3",
+      "request": {
+        "symbols": [
+          "600519"
+        ],
+        "start": "2026-06-08",
+        "end": "2026-08-21",
+        "lookback_days": 60,
+        "warmup_sessions": 21
+      },
+      "announcements": 4,
+      "price_rows": 75,
+      "unreviewed_bars": 75,
+      "eligible_sessions": 0,
+      "source_fallbacks": [
+        {
+          "failed_source": "https://q.stock.sohu.com/hisHq",
+          "error_type": "HTTPStatusError",
+          "status": 500,
+          "replacement": "https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData",
+          "symbol": "sh600519",
+          "start": "2026-04-23",
+          "end": "2026-08-21",
+          "volume_comparison": "Sina shares / 100 rounded half up must equal Tencent whole lots"
+        }
+      ]
+    },
+    "maotai_research": {
+      "research_id": "511175bb67a94e389593cbc3e714c90e",
+      "model_calls": 9,
+      "semantic_queries": 6,
+      "elapsed_ms": 16404.74,
+      "facts_version": "event-facts-v2",
+      "current_events": [
+        {
+          "symbol": "600519",
+          "plan_id": "1224789661",
+          "plan_evidence_ids": [
+            "1224789661",
+            "1224896537"
+          ],
+          "state": "completed",
+          "history_count": 2
+        }
+      ]
+    },
+    "ai_decision": {
+      "id": "b43345a0d1d74ac785b9cc31ad2a34e2",
+      "as_of": "2024-06-12",
+      "calls": 1,
+      "decisions": [
+        {
+          "symbol": "600104",
+          "action": "buy",
+          "quantity": 1200,
+          "limit": "15.61",
+          "ai_review": {
+            "symbol": "600104",
+            "allow_entry": true,
+            "reason": "本轮披露为2024-06-04回购进展公告（update_id saic-progress-20240604），显示该股回购方案仍在执行：2024年5月新增回购24,856,393股，截至2024-05-31累计回购63,924,193股、已支付约9.09亿元，与既定方案一致，未见矛盾。趋势条件亦通过，因此确认入市。此为模拟入市复核，不构成盈利保证。",
+            "evidence_ids": [
+              "saic-progress-20240604"
+            ]
+          }
+        }
+      ]
+    },
+    "ai_backtest": {
+      "id": "a7001d9ffabe4c41ad9d8175ce6da0c0",
+      "research_from": "213085f878de4b48a1010df69db5a205",
+      "new_model_calls": 1,
+      "ai_differences": 0,
+      "groups": [
+        {
+          "group": "ai_events",
+          "pnl_fen": 19693,
+          "filled_orders": 2
+        },
+        {
+          "group": "events",
+          "pnl_fen": 19693,
+          "filled_orders": 2
+        },
+        {
+          "group": "price",
+          "pnl_fen": -11609,
+          "filled_orders": 4
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": -34133,
+          "filled_orders": 1
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0
+        }
+      ]
+    },
+    "final_rule_replay": {
+      "id": "3b716da3f82e42abb4877f8537c68999",
+      "new_model_calls": 0,
+      "same_financial_outputs_as_original_groups": true,
+      "event_differences": 7
+    },
+    "order_handoff": {
+      "account_id": "83f6cc9ae99742f696ef2dd1d73b0229",
+      "day": "2024-06-12",
+      "order_id": "7111f7270f294fc284146f25a299bce3",
+      "quantity": 1200,
+      "limit_fen": 1561,
+      "state": "cancelled",
+      "cash_fen_after_cancel": 10000000,
+      "source": {
+        "as_of": "2024-06-12",
+        "decision_id": "b43345a0d1d74ac785b9cc31ad2a34e2",
+        "plan_id": "saic-plan-20230614",
+        "run_id": "368f111ce5274f7b858d68f7ac285c9c",
+        "snapshot_sha256": "d41535d0bfd0b9a13dd1b3bef26518a76486a93ba1aa10ea39700ad04eae3712",
+        "suggested_action": "buy",
+        "suggested_quantity": 1200
+      }
+    },
+    "browser": {
+      "viewport": [
+        1440,
+        1000
+      ],
+      "checks": [
+        "name autocomplete and resolved selection chips",
+        "date presets and future-date bound",
+        "new company online import and research",
+        "service form blank-save keeps encrypted key, actual probe passed",
+        "Codex API fields without altering CLI login",
+        "suggestion restore and submit/cancel in owned account",
+        "five-group and rule-only replay restore",
+        "view result dismisses card and unread badge, bell history remains",
+        "English and dark theme desktop surfaces"
+      ]
+    },
+    "code_sha256": {
+      "src/jevstock/api.py": "751da6b85803d37d5f4e5aff2f91185258b5025321ee0585bb1a6d97e69196e4",
+      "src/jevstock/application.py": "5514092b8c28965b00077bdaa9379416efad9779aab099dfc33904aec3c56742",
+      "src/jevstock/collection.py": "639d7d6eb36c3476861b62bb4a84e8045bd2c1e4cc91ce0c50c222831fce4c84",
+      "src/jevstock/events.py": "76de273e972acdb520e525a9dae0297654d347675ad45e399ddabfd69fdf7b42",
+      "src/jevstock/repurchase_evidence.py": "624bd470234cfd417922a0c2347e5d1f0aa873cca454dbe2ad5a947db8df6909",
+      "src/jevstock/decision_review.py": "2540b709123bdec9239dc19707d880dbe2ce03b868c2a28de4ee5d24496ee100",
+      "src/jevstock/backtesting.py": "04ec58a9dd48ac7c17a68df834a8f3eb9367ebc290e86d4c65886cb17387bb55",
+      "src/jevstock/provider_settings.py": "ec741d07b5f165d6e4c3a430a3f08c288c40291a372ee8c3dd0179573058701b",
+      "src/jevstock/openai_api.py": "e331d2aed599c46eaf7678714a89dca166c652115bf906159fdbae0dd4d76d94",
+      "src/jevstock/market_data.py": "45d956294bf615eb8d56cc3c058e24bdbb2381a1e0eb606735be0c843c38fa1b",
+      "src/jevstock/securities.py": "3c6088f7c3f6a50c1234353c9450f9a438aee635b0314839a5352952767527d6"
+    }
+  }
+}

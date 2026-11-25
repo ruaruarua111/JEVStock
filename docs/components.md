@@ -34,6 +34,12 @@ AKShare 仍是可选接口，本案例没有执行它；下载该可选依赖时
 
 `requirements.lock.txt` 保存本机实际验证的 Python 依赖版本；官方 Codex 二进制与模型 checkpoint 另记录。模型下载后的文件哈希在 `models/laya-multilingual/jevstock-manifest.json`。运行目录、原始数据、权重和凭据均不进入 Git。
 
+2026-11-25：默认页面改为项目自编 HTML/CSS/JavaScript 和 SVG 图表，由现有 FastAPI/Starlette 静态服务发送，经同源代理调用业务 API。没有新增浏览器运行库、远程字体或 CDN，也不复制第三方图标资产。Streamlit 保留为兼容入口。Codex 项目子进程当前配置为 `gpt-6.1-sol` / `low`，前述 `max` 为历史实测配置。
+
+开发机使用 `oil-ui`、Anthropic `frontend-design`、`ui-ux-pro-max` 和 Web Interface Guidelines 辅助界面设计与审查，存放于开发机技能目录，不是应用运行依赖，不随项目分发。`ui-ux-pro-max` 的检索建议按研究台场景筛选，未直接采用营销站模板。Prettier 3.6.2 仅用于本次源码格式化，未增加 npm 安装或构建要求。
+
 这里使用 Laya 是因为官方 Jev 的公开文档主要提供托管接口，未找到可直接取得的官方自托管权重。Laya 并非论文中的 Jev，不能以名称兼容或协议兼容推断质量相同。Laya 模型卡报告的过度自信和零样本能力限制已体现在默认全量慢核验设计中。
 
 Skill 格式遵循 [Agent Skills specification](https://agentskills.io/specification)。应用使用固定路由执行实际工具，Skill 文件提供给开发/操作代理参考，不假装已经存在一个会自主选择任意工具的交易代理。
+
+本轮增加 [cryptography](https://github.com/pyca/cryptography)（本机 50.0.2，Apache-2.0 OR BSD-3-Clause），仅用 Fernet 加密本地模型配置。密文和解密文件都排除 Git；不上传密钥。OpenAI API 由已有 httpx 调用官方 Responses 接口，独立于 CLI 认证。新增新浪备用日线和腾讯公开报价只下载到本机，保留来源、时间及摘要，不随仓库分发原始数据。

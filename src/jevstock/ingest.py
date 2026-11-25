@@ -13,9 +13,12 @@ from urllib.parse import urlparse
 
 import httpx
 
+from .config import ROOT
 from .data import Announcement, Snapshot, write_snapshot
 
-DOCUMENT_HOSTS = {"www.sse.com.cn", "static.sse.com.cn", "static.cninfo.com.cn", "www.saicmotor.com"}
+DOCUMENT_HOSTS = set(
+    json.loads((ROOT / "config/acquisition.json").read_text(encoding="utf-8"))["document_hosts"]
+)
 
 
 def fetch_announcement(
@@ -63,9 +66,20 @@ def fetch_announcement(
     digest = sha256(raw).hexdigest()
     if expected_pdf_sha256 and digest != expected_pdf_sha256:
         raise ValueError("公告 PDF 与已核验的 SHA256 不符")
+    return extract_pdf(raw, metadata, url, raw_dir)
+
+
+def extract_pdf(raw: bytes, metadata: dict, url: str, raw_dir: Path) -> Announcement:
+    """上传和联网下载共用提取逻辑；来源时间由元数据提供，不从 PDF 落款猜测。"""
+    if len(raw) > 25 * 1024 * 1024 or not raw.startswith(b"%PDF"):
+        raise ValueError("原件不是大小受限的 PDF")
+    if not url.startswith("https://"):
+        raise ValueError("真实公告需附 HTTPS 来源元数据")
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    digest = sha256(raw).hexdigest()
     from pypdf import PdfReader
 
-    if not from_cache:
+    if not (raw_dir / f"{digest}.pdf").exists():
         (raw_dir / f"{digest}.pdf").write_bytes(raw)
     reader = PdfReader(io.BytesIO(raw))
     if len(reader.pages) > 100:
