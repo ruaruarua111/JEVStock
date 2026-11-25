@@ -24,6 +24,7 @@ def run_backtest(
     params: StrategyParams,
     events_at: Callable[[date], list[EventFact]] | None,
     progress: Callable[[str, int, int], None] = lambda *_: None,
+    entry_review: Callable | None = None,
 ) -> dict:
     if start not in snapshot.calendar or end not in snapshot.calendar or start >= end:
         raise ValueError("回测区间需要至少两个资料内交易日")
@@ -48,6 +49,10 @@ def run_backtest(
     groups = ["price", "buy_hold", "cash"]
     if events_at is not None:
         groups.insert(0, "events")
+    if entry_review is not None:
+        if events_at is None:
+            raise ValueError("AI 入场对照需要公告事件")
+        groups.insert(0, "ai_events")
     ledgers, accounts, traces = {}, {}, {}
     folder.mkdir(parents=True, exist_ok=True)
     for group in groups:
@@ -68,12 +73,14 @@ def run_backtest(
                     snapshot,
                     day,
                     symbols,
-                    facts if group == "events" else [],
+                    facts if group in {"events", "ai_events"} else [],
                     state,
                     params,
-                    use_events=group == "events",
+                    use_events=group in {"events", "ai_events"},
                     buy_hold=group == "buy_hold",
                 )
+                if group == "ai_events" and day != end:
+                    rows = entry_review(rows)
             for row in rows:
                 if row["action"] in {"buy", "sell"} and day != end:
                     event = row["event"]
@@ -127,6 +134,7 @@ def run_backtest(
         )
     by_action = {group: {(r["as_of"], r["symbol"]): r for r in traces[group]} for group in groups}
     differences = []
+    ai_differences = []
     if "events" in groups:
         for key, event in by_action["events"].items():
             price = by_action["price"][key]
@@ -143,6 +151,22 @@ def run_backtest(
                         "event": event["event"],
                     }
                 )
+    if "ai_events" in groups:
+        for key, row in by_action["ai_events"].items():
+            rule = by_action["events"][key]
+            if (row["action"], row["quantity"]) != (rule["action"], rule["quantity"]):
+                ai_differences.append(
+                    {
+                        "day": key[0],
+                        "symbol": key[1],
+                        "ai_action": row["action"],
+                        "ai_quantity": row["quantity"],
+                        "rule_action": rule["action"],
+                        "rule_quantity": rule["quantity"],
+                        "review": row.get("ai_review"),
+                        "reasons": row["reasons"],
+                    }
+                )
     progress("completed", len(days), len(days))
     return {
         "id": folder.name if len(folder.name) == 32 else uuid.uuid4().hex,
@@ -155,6 +179,7 @@ def run_backtest(
         "rules": expected_rules,
         "groups": outcomes,
         "differences": differences,
+        "ai_differences": ai_differences,
         "strategy_version": STRATEGY_VERSION,
         "valuation": "期末按收盘价估值，未平仓与未成交逐项保留，没有强制平仓或年化推断",
         "event_research": "historical_experiment" if events_at else "not_requested",

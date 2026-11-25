@@ -160,6 +160,11 @@ def main():
             "--price-only", action="store_true", help="明确不使用公告条件，也不调用研究模型"
         )
         operation.add_argument("--output", type=Path)
+        operation.add_argument(
+            "--ai-review",
+            action="store_true",
+            help="可选 DeepSeek 入场复核；不修改规则数量与风控，回测增加独立 AI 对照组",
+        )
         if name == "decide":
             operation.add_argument("--as-of", type=date.fromisoformat, required=True)
             operation.add_argument("--research-id")
@@ -323,21 +328,34 @@ def main():
                 payload["params"] = payload.get("params") or client.get("/health")["strategy"]
                 payload["params"]["daily_risk_budget"] = args.risk_budget
             if args.command == "decide":
+                if args.ai_review and args.price_only:
+                    parser.error("--ai-review 需要公告，不与 --price-only 同用")
                 payload.update(
                     as_of=str(args.as_of),
                     research_id=args.research_id,
                     account_id=args.account,
                     use_events=not args.price_only,
+                    ai_review="deepseek" if args.ai_review else "none",
                 )
-                result = client.post("/decision-runs", payload)
+                if args.ai_review:
+                    payload["request_key"] = uuid.uuid4().hex
+                    result = client.post("/decision-jobs", payload)
+                    result = client.wait(result["id"], waiting)
+                    if result["status"] == "succeeded":
+                        result = result["result"]
+                else:
+                    result = client.post("/decision-runs", payload)
             else:
                 if args.price_only and args.research_from:
                     parser.error("--price-only 不与 --research-from 同用")
+                if args.ai_review and args.price_only:
+                    parser.error("--ai-review 需要公告，不与 --price-only 同用")
                 payload.update(
                     start=str(args.start),
                     end=str(args.end),
                     with_events=not args.price_only,
                     research_from=args.research_from,
+                    ai_review=args.ai_review,
                     request_key=uuid.uuid4().hex,
                 )
                 result = client.post("/backtests", payload)

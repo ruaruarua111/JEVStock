@@ -15,7 +15,7 @@
 | 显示最新状态及历次披露 | 同公司、同方案按首次可见时间归并；同一时点状态冲突转待核验，历史证据不删除 | `events.py::latest_event_facts/current_event_overview`；展示与策略复用同一个“最新事实”定义 |
 | 提取已执行金额、股数 | 当前仅解析唯一且单位明确的字段，歧义为 null | `events.py` 保守解析器；以后可接有独立验证的结构化抽取模型，当前没有微调模型 |
 | 买入／卖出／持有／跳过及动态数量 | 事件过滤、移动均线、历史日收益率波动、共享风险预算、资金与持仓上限 | `decisions.py::decide`；确定性量化规则，尚未训练股价或收益预测模型 |
-| 四组逐日对照、权益、回撤、费用与动作差异 | 公告＋行情、仅价格、买入持有、现金共用行情与账本；可显式沿用旧实验研究 | `backtesting.py` 复用 `decide` 和 `Ledger`；研究复用有日期／输入校验，策略与撮合重新计算 |
+| 逐日对照、权益、回撤、费用与动作差异 | 默认四组，可选 DeepSeek 入场复核第五组；显式沿用旧研究 | `backtesting.py` 共享规则与账本，AI 组独立记账、原四组不变 |
 | 人工确认、撤单、推进、可卖数量与权益 | SQLite 事务、整数分、冻结、限价、下一开盘、T+1、幂等与状态版本 | `trading.py`、`application.py`；建议不自动下单，旧建议不能绕过账户状态检查 |
 | 案例回放与原五种固定规则 | 外部案例清单；JEVDB SQL＋原文引用规则回放；原 `compare_rules` 固定持有实验 | `cases.py`、`repurchase_replay.py`、`strategies.py`；与新风险策略分开标识 |
 | 公告配对评测 | 键比较、正文引用和顺序检查；人工标签仅用于最后计分 | `evaluation_data.py`、`repurchase_replay.py`；真实返回候选、保留、排除与待核验，不把标签喂给筛选器 |
@@ -72,7 +72,7 @@
 | `POST research-runs` | 资料、证券、截至日、问题、`provider`、`inference`、幂等键 → 202 任务 | 明确触发新研究；原默认 Codex 级联，网页快速使用 DeepSeek direct |
 | `GET research-runs/{id}`、`facts` | 原 SQL／调用／证据，或规范化事实与当前事件概览 | 原文审计与策略输入分开读取 |
 | `POST decision-runs` | 资料、截至日、参数、资金或账户、可选研究编号 → 决策对象 | 解释动作、数量、特征、方案与条件 |
-| `POST backtests` | 区间、资金、参数、事件开关、可选 `research_from` → 202 任务 | 四组或三组对照；沿用来源显式保存 |
+| `POST backtests` | 区间、资金、参数、事件、`research_from`、可选 `ai_review` → 202 任务 | 默认四组／三组，可选独立 AI 第五组，另记调用与差异 |
 | `GET cases`、`POST case-replays`、`case-runs` | 外部案例 ID、观察日；或资金、数量 → 回放／固定规则任务 | 案例独立选择，不改研究资料 |
 | `GET evaluations`、`POST evaluations/{id}/audit` | 评测资料 ID 和登记截止日 → 阶段计数、逐对结果与统计 | 多公司配对在专用入口展示，不当成一只股票的行情 |
 | `GET records`、各类 `GET .../{id}` | 按资料查元数据、按编号读原文件 | 搜索、深链接、刷新恢复 |
@@ -124,7 +124,19 @@
 
 本机上汽快速核验实测：6 月 7 日 11.97 秒、6 个模型调用，实施中；6 月 14 日 5.06 秒、7 个调用，已完成。两个研究均执行 6 条原生语义查询、无 Laya 调用。此前 Flash 级联的研究分别约 33.46／70.49 秒，主要时间在 CPU Laya。运行编号和证据保存于指南的验证记录，不能将两次样本外推为固定 SLA 或已验证模型准确率。
 
-DeepSeek 通过 httpx 流式请求，结构化 JSON 必须符合原答案 schema；空白、截断、工具调用、HTTP 或网络错误均为执行失败，不当作 False。单批总等待 60 秒，支持取消，不自动重试。凭据只从环境或被忽略的 `config/local/providers.toml` 读取，不进入网页、审计输出或 Git。Codex 每批最多 240 秒，连续重连最多 45 秒；取消只终止本批项目子进程。
+DeepSeek 通过 httpx 流式请求，结构化 JSON 必须符合原答案 schema；空白、截断、工具调用、HTTP 或网络错误均为执行失败，不当作 False。单批总等待 60 秒，支持取消，不自动重试。凭据由环境变量或本地加密配置读取，旧 `config/local/providers.toml` 兼容，不进入网页、审计输出或 Git。Codex 每批最多 240 秒，连续重连最多 45 秒；取消只终止本批项目子进程。
+
+### 本轮功能边界与代码入口
+
+默认决策仍是 `decisions.py::decide` 的确定性事件、趋势和风险预算规则。可选 `decision_review.py` 在规则之后把当时的特征、事件和买入候选交给 DeepSeek Flash，只允许确认或推迟买入；不改数量／限价，不阻止卖出，不输入未来收益。必须完整返回证券与原文证据 ID。失败明确终止，不能偷偷退回纯规则。回测增加独立 `ai_events` 账本，原四组不变，另存调用、模型、输入摘要和 `ai_differences`。
+
+方案公告和后续回购报告书必须原文明示相同首次披露日、且唯一对应才归为同轮。`plan_evidence_ids` 保留原件，原 JEVDB SQL 与配对记录不改写；事实版本为 `event-facts-v2`。
+
+`GET securities` 提供公司目录联想；`GET market-quotes` 只读本机公开报价缓存，显式刷新才联网，报价不进入历史输入。`GET/POST model-settings` 管理本地加密配置；`POST model-tests/{provider}` 返回最小真实请求测试任务；`POST decision-jobs` 支持后台 AI 复核。`POST backtests` 的 `ai_review=true` 才增加第五组。旧接口和默认参数保持兼容。
+
+模型凭据由 `provider_settings.py` 用 Fernet 保存在 `config/local/providers.enc`，本机解密文件为 `runtime/credentials.key`；响应只含配置状态，输入留空保留旧值。环境变量优先、旧 TOML 兼容；模型任务未结束时拒绝改配置。Codex 默认 CLI 登录；显式 API 模式使用 `openai_api.py` 调用官方 Responses API，不修改全局 CLI 登录。最小连接测试的时间上限低于深度研究。
+
+`collection.py` 缺方案时有界补查，搜狐网络失败时调用独立新浪日线并与腾讯核对。`market_data.py` 检查价格完全一致、成交量单位及精度；失败与换源保存在采集记录，未核验市场状态仍为 null。`data_status` 区分完整下载与部分保存，不能把日历数量当行情数量。
 
 ## 6. 页面性能、状态隔离和视觉规则
 
@@ -153,6 +165,6 @@ DeepSeek 通过 httpx 流式请求，结构化 JSON 必须符合原答案 schema
 
 `start.sh fixture|live`、`run-wsl.ps1` 和原 CLI 参数保持入口兼容；启动器现在启动默认 HTML 网页、业务 API 和模型适配器。手动只启动网页和业务 API 即可看已有报告／账本；研究新公告才需要模型进程。历史脚本依赖首版 Streamlit 选择器的，须在兼容页面复验，不能直接作为新版网页测试。
 
-软件回归 140 项通过，另核对真实 Flash 两个日期、Codex 网络重连与取消、独立快速回放、报价边界、消息恢复及 390—1920 像素视口。真实案例、策略收益与浏览器操作另以[指南截图](usage-guide.md)和[实测记录](demo/decision-workbench/validation.json)为证。当前仍无 OCR、全市场采集、训练／微调、实盘或多公司样本外收益验证。
+软件回归 167 项通过，另核对真实 Flash 两个日期、Codex 网络重连与取消、独立快速回放、报价边界、消息恢复及 390—1920 像素视口。真实案例、策略收益与浏览器操作另以[指南截图](usage-guide.md)和[实测记录](demo/decision-workbench/validation.json)为证。当前仍无 OCR、全市场采集、训练／微调、实盘或多公司样本外收益验证。
 
 图的可编辑文件为 [software-design.drawio](architecture/software-design.drawio)。保留同学原始演示及历史证据；无引用的过时操作截图不再与新版指南并存。

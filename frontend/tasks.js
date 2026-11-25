@@ -10,6 +10,7 @@ const labels = () => ({
     "查询公告目录与分页",
     "Searching filing index and pages",
   ),
+  plan_backfill: t("向前补查原始回购方案", "Looking back for original plans"),
   download_announcements: t(
     "下载并提取官方 PDF",
     "Downloading and extracting official PDFs",
@@ -25,6 +26,14 @@ const labels = () => ({
   verify_terminated: t("核对是否终止回购", "Checking termination"),
   verify_active: t("核对是否仍在实施", "Checking active execution"),
   saving_research: t("保存研究与证据", "Saving research and evidence"),
+  connection_test: t(
+    "发送最小请求测试模型连接",
+    "Testing a real minimal model request",
+  ),
+  ai_entry_review: t(
+    "DeepSeek 复核规则买入候选",
+    "DeepSeek reviewing rule entry candidates",
+  ),
   daily_backtest: t(
     "逐日计算策略与账本",
     "Computing daily strategy and ledger",
@@ -65,6 +74,8 @@ export function taskCard(job, { name, cancel, open, dismiss }) {
     backtest: t("历史验证", "Historical test"),
     collection: t("资料采集", "Data collection"),
     case_rules: t("案例策略对照", "Case rule comparison"),
+    model_test: t("模型连接测试", "Model connection test"),
+    decision: t("AI 决策复核", "AI action review"),
   };
   top.append(
     symbol,
@@ -74,7 +85,9 @@ export function taskCard(job, { name, cancel, open, dismiss }) {
     top.append(
       badge(
         job.status === "succeeded"
-          ? t("已完成", "Completed")
+          ? job.kind === "collection" && job.result?.data_status === "partial"
+            ? t("部分资料已保存", "Partial data saved")
+            : t("已完成", "Completed")
           : job.status === "cancelled"
             ? t("已取消", "Cancelled")
             : job.status === "interrupted"
@@ -104,7 +117,12 @@ export function taskCard(job, { name, cancel, open, dismiss }) {
         button(
           failed
             ? t("查看诊断 →", "Open diagnostics →")
-            : t("查看结果 →", "Open result →"),
+            : job.kind === "collection" && job.result?.companies
+              ? t(
+                  `查看${job.result.companies.map((c) => c.name).join(" / ")}资料 →`,
+                  `Open ${job.result.companies.map((c) => c.name).join(" / ")} data →`,
+                )
+              : t("查看结果 →", "Open result →"),
           open,
           "compact primary",
         ),

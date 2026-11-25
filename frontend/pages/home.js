@@ -1,4 +1,4 @@
-import { t, node, heading, panel, badge, button, notice } from "../ui.js";
+import { t, node, heading, panel, badge, button, notice, busy } from "../ui.js";
 import { lineChart } from "../charts.js";
 import { appIcon } from "../icons.js";
 import { coverageRing } from "../ui.js";
@@ -96,7 +96,92 @@ export async function render(ctx) {
     card.querySelector(".step-icon").append(appIcon(view, 22));
     steps.append(card);
   }
-  root.append(steps);
+  const board = panel(),
+    boardHeader = node("div", "section-heading"),
+    boardBody = node("div", "market-board"),
+    boardStatus = node("p", "hint");
+  const refreshQuotes = button(
+    t("↻ 刷新公开报价", "↻ Refresh public quotes"),
+    () =>
+      busy(
+        refreshQuotes,
+        async () =>
+          drawBoard(
+            await ctx.api("/market-quotes?refresh=true", { fresh: true }),
+          ),
+        board,
+      ),
+    "compact",
+  );
+  boardHeader.append(
+    node("h2", "", t("关注公司公开报价", "Public quotes · watchlist")),
+    refreshQuotes,
+  );
+  board.append(boardHeader, boardStatus, boardBody);
+  root.append(board, steps);
+  function drawBoard(data) {
+    if (ctx.signal.aborted) return;
+    boardBody.replaceChildren();
+    boardStatus.textContent = data.quotes.length
+      ? t(
+          `腾讯公开报价 · ${data.stale ? "显示上次缓存，点刷新可更新" : "缓存更新于 " + data.retrieved_at.slice(0, 19).replace("T", " ")} · 各卡标注报价时间，不参与历史决策。`,
+          `Tencent public quotes · ${data.stale ? "saved cache; refresh to update" : "cached " + data.retrieved_at.slice(0, 19).replace("T", " ")} · Each card shows its quote time. Isolated from historical decisions.`,
+        )
+      : t(
+          "点击刷新获取公开报价并保存在本机。页面打开只读缓存，不等待外网；下面的历史行情来自已导入资料。",
+          "Refresh to fetch public quotes into the local cache. Opening the page reads only cached data; historical prices below come from imported datasets.",
+        );
+    if (data.error) boardBody.append(notice(data.error, "warning"));
+    for (const quote of data.quotes) {
+      const card = node("article", "market-quote"),
+        head = node("div", "section-heading");
+      head.append(node("strong", "", quote.name), badge(quote.symbol));
+      const price = node("div", "market-price"),
+        color =
+          quote.change_pct > 0 ? "up" : quote.change_pct < 0 ? "down" : "";
+      price.append(
+        node(
+          "strong",
+          color,
+          `¥ ${Number(quote.price).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        ),
+        badge(
+          `${quote.change} · ${quote.change_pct > 0 ? "+" : ""}${quote.change_pct.toFixed(2)}%`,
+          color,
+        ),
+      );
+      card.append(
+        head,
+        price,
+        node(
+          "p",
+          "meta",
+          `${t("报价时间", "Quoted")} ${quote.quoted_at.slice(0, 19).replace("T", " ")}`,
+        ),
+        button(
+          t("准备该公司资料 →", "Prepare company data →"),
+          () =>
+            ctx.go("data", {
+              open_import: true,
+              method: "collect",
+              symbols: quote.symbol,
+              start: new Date(
+                Date.parse(quote.quoted_at.slice(0, 10)) - 30 * 86400000,
+              )
+                .toISOString()
+                .slice(0, 10),
+              end: quote.quoted_at.slice(0, 10),
+            }),
+          "compact quiet",
+        ),
+      );
+      boardBody.append(card);
+    }
+  }
+  ctx
+    .api("/market-quotes", { fresh: true })
+    .then(drawBoard)
+    .catch((error) => (boardStatus.textContent = error.message));
   const quotes = panel(
     t("资料库中的历史行情", "Historical prices in your library"),
   );

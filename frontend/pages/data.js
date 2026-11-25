@@ -18,6 +18,7 @@ import {
   watchForm,
 } from "../ui.js";
 import { lineChart } from "../charts.js";
+import { companyPicker } from "../company-picker.js";
 
 export async function render(ctx) {
   const { root, dataset: d, draft } = ctx;
@@ -29,6 +30,7 @@ export async function render(ctx) {
       "Check announcements, prices and market flags. Imported data drives company and date choices.",
     ),
   );
+  const collection = (await ctx.api("/configuration")).collection;
   const companyName = d.companies.map((c) => c.name).join(" / ");
   const info = panel(
     `${companyName} · ${d.companies.map((c) => c.symbol).join(" / ")}`,
@@ -42,7 +44,7 @@ export async function render(ctx) {
         Object.values(d.bar_counts).reduce((a, b) => a + b, 0),
       ],
       [
-        t("已核验交易日", "Reviewed sessions"),
+        t("可模拟／日历交易日", "Eligible / calendar sessions"),
         `${d.account_days.length}/${d.sessions.length}`,
       ],
     ]),
@@ -76,6 +78,16 @@ export async function render(ctx) {
     capabilities.append(item);
   }
   info.append(capabilities);
+  if (!Object.values(d.bar_counts).some(Boolean))
+    info.append(
+      notice(
+        t(
+          `已保存 ${d.announcement_count} 份公告；历史行情尚未导入。${d.sessions.length} 是交易日历天数，不代表已下载同样多条行情。可先研究公告，回测需补齐行情。`,
+          `${d.announcement_count} filings saved; historical prices are missing. ${d.sessions.length} calendar sessions do not mean that many price rows were downloaded. Research is available; backtests need prices.`,
+        ),
+        "warning",
+      ),
+    );
   if (d.unreviewed_bars)
     info.append(
       notice(
@@ -86,7 +98,20 @@ export async function render(ctx) {
         "warning",
       ),
     );
-  for (const text of d.warnings) info.append(notice(text, "warning"));
+  for (const text of d.warnings) {
+    const status = /(?:Server error|Client error) ['"](\d{3})/.exec(text);
+    info.append(
+      notice(
+        status
+          ? t(
+              `历史行情源返回 HTTP ${status[1]}，该版本的行情未完整导入。可以重新联网获取，或导入已核验的 CSV；原始错误保存在资料 JSON 中。`,
+              `Historical price source returned HTTP ${status[1]}; this version has incomplete prices. Retry collection or import reviewed CSV data. The raw error is retained in the dataset JSON.`,
+            )
+          : text,
+        "warning",
+      ),
+    );
+  }
   info.append(
     button(t("导出资料 JSON", "Export dataset JSON"), (event) =>
       busy(
@@ -151,15 +176,12 @@ export async function render(ctx) {
     target.replaceChildren();
     const form = node("form", "import-form");
     if (method === "collect") {
+      form.classList.add("collection-form");
       form.append(
-        input(
-          t(
-            "上海主板证券代码（逗号分隔）",
-            "Shanghai main-board symbols, comma-separated",
-          ),
-          "symbols",
+        companyPicker(
           draft.symbols || d.companies.map((c) => c.symbol).join(","),
-          { required: true, placeholder: "60xxxx,60xxxx" },
+          d.companies,
+          ctx.api,
         ),
       );
       const row = node("div", "grid");
@@ -168,35 +190,86 @@ export async function render(ctx) {
           t("行情开始日期", "Price start date"),
           "start",
           draft.start || d.sessions[0],
-          { type: "date", required: true },
+          { type: "date", required: true, max: collection.latest_end },
         ),
         input(
           t("行情结束日期", "Price end date"),
           "end",
           draft.end || d.sessions.at(-1),
-          { type: "date", required: true },
+          { type: "date", required: true, max: collection.latest_end },
         ),
       );
+      const presets = node("div", "actions date-presets");
+      const datesHint = node("p", "hint date-range-hint");
+      const updateRange = () => {
+        const start = row.querySelector('[name="start"]').value,
+          end = row.querySelector('[name="end"]').value;
+        const count =
+          Math.round((Date.parse(end) - Date.parse(start)) / 86400000) + 1;
+        datesHint.textContent = t(
+          `观察区间 ${Number.isFinite(count) && count > 0 ? count : "—"} 个自然日；实际交易日由来源日历核对。首次建议近 1 个月。上限 ${collection.latest_end}，不含未来行情。`,
+          `Observation window: ${Number.isFinite(count) && count > 0 ? count : "—"} calendar days; sessions are checked against source calendars. Start with one month. Latest allowed: ${collection.latest_end}.`,
+        );
+      };
+      for (const [days, label] of [
+        [0, t("当前资料区间", "Current dataset")],
+        [30, t("近 1 个月", "Last month")],
+        [90, t("近 3 个月", "Last 3 months")],
+      ])
+        presets.append(
+          button(
+            label,
+            () => {
+              const end = days ? collection.latest_end : d.sessions.at(-1);
+              const start = days
+                ? new Date(Date.parse(end) - days * 86400000)
+                    .toISOString()
+                    .slice(0, 10)
+                : d.sessions[0];
+              for (const [name, value] of [
+                ["start", start],
+                ["end", end],
+              ]) {
+                const field = row.querySelector(`[name=${name}]`);
+                field.value = value;
+                field.dispatchEvent(new Event("change", { bubbles: true }));
+              }
+            },
+            "compact",
+          ),
+        );
+      row.addEventListener("change", updateRange);
+      updateRange();
       form.append(
+        presets,
         row,
+        datesHint,
         input(
           t("向前补查公告天数", "Announcement lookback days"),
           "lookback_days",
-          draft.lookback_days || 60,
+          draft.lookback_days ?? collection.lookback_days,
           { type: "number", min: "0", max: "730" },
         ),
         input(
           t("行情预热交易日数", "Warmup sessions"),
           "warmup_sessions",
-          draft.warmup_sessions || 5,
+          draft.warmup_sessions ?? collection.warmup_sessions,
           { type: "number", min: "2", max: "250" },
         ),
       );
       form.append(
+        node(
+          "p",
+          "hint",
+          t(
+            "向前补查用于找区间开始前的回购方案；预热交易日用于计算均线和波动，不是买卖持有天数。首次可保留默认值。",
+            "Lookback finds plans published before the window. Warmup supplies earlier prices for trend and volatility, not a holding period. Keep defaults for a first run.",
+          ),
+        ),
         notice(
           t(
-            "按证券代码查询公告目录，下载官方 PDF，并交叉核对两家行情。此步骤不调用大模型搜索；不会自动假定市场状态正常。",
-            "Fetches official PDFs and cross-checks two price sources. No model search is used and unknown market flags stay unknown.",
+            "从官方目录下载 PDF，交叉核对两家行情。缺少前序方案时会自动向前补查，最多 730 天；仍缺少会列出待补项。此步骤不调用模型生成数据，未知市场状态仍需核验。",
+            "Downloads official PDFs and cross-checks two price sources. Missing plans trigger a bounded lookback up to 730 days, with remaining gaps reported. Models do not generate data; unknown market flags still need review.",
           ),
         ),
       );
@@ -283,7 +356,19 @@ export async function render(ctx) {
     );
     submit.type = "submit";
     submit.className = "primary";
-    form.append(submit);
+    const actions = node("div", "import-actions");
+    actions.append(
+      node(
+        "span",
+        "hint",
+        t(
+          "先校验来源与字段，再保存新资料版本。",
+          "Sources and fields are validated before a new dataset version is saved.",
+        ),
+      ),
+      submit,
+    );
+    form.append(actions);
     watchForm(form, draft);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -390,6 +475,36 @@ export async function render(ctx) {
     node("p", "hint", t("正在读取当前资料…", "Loading dataset…")),
   );
   const data = await ctx.api(`/datasets/${d.key}`);
+  if (data.collection) {
+    const request = data.collection.request;
+    info.append(
+      node(
+        "p",
+        "hint",
+        t(
+          `本次观察区间：${request.start} — ${request.end}。另含 ${request.warmup_sessions} 个预热交易日；方案先向前查 ${request.lookback_days} 天，必要时继续有界补查。`,
+          `Requested window: ${request.start} — ${request.end}, plus ${request.warmup_sessions} warmup sessions. Plan lookback starts at ${request.lookback_days} days and extends only when needed.`,
+        ),
+      ),
+    );
+    if (data.collection.source_fallbacks?.length)
+      info.append(
+        notice(
+          t(
+            "本次搜狐行情源连接失败，已改用腾讯＋新浪交叉核对后导入。换源与原始来源记录可在“采集校验记录 JSON”中查看；下载行情不等于交易状态已核验。",
+            "Sohu was unavailable. Prices were imported after Tencent + Sina reconciliation. Export the collection audit JSON for fallback and source records; prices still need reviewed market flags.",
+          ),
+        ),
+      );
+    info.append(
+      button(
+        t("下载采集校验记录 JSON", "Export collection audit JSON"),
+        () =>
+          download(`collection-${d.key.slice(0, 10)}.json`, data.collection),
+        "compact quiet",
+      ),
+    );
+  }
   inventory.replaceChildren(
     node("h2", "", t("公告与历史行情", "Announcements and prices")),
   );

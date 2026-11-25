@@ -11,6 +11,7 @@ import {
   input,
   cashInput,
   select,
+  checkbox,
   datePicker,
   button,
   busy,
@@ -29,6 +30,7 @@ import {
 } from "../ui.js";
 
 const names = () => ({
+  ai_events: t("公告＋行情＋AI 复核", "Events + prices + AI review"),
   events: t("公告＋行情", "Events + prices"),
   price: t("仅价格规则", "Price rules"),
   buy_hold: t("买入持有", "Buy and hold"),
@@ -80,6 +82,15 @@ function resultView(ctx, result, target) {
       ]),
     ),
   );
+  if (result.ai_review)
+    target.append(
+      notice(
+        t(
+          `独立 AI 组新增 ${result.ai_review_calls?.length || 0} 次入场复核，与相同参数的公告规则组比较。AI 只能推迟买入，不改风险退出或下单数量。`,
+          `The independent AI group made ${result.ai_review_calls?.length || 0} entry reviews against the same event rules. AI can defer a buy; it cannot change sizing or risk exits.`,
+        ),
+      ),
+    );
   const equity = [],
     drawdowns = [];
   for (const group of result.groups) {
@@ -161,6 +172,32 @@ function resultView(ctx, result, target) {
       true,
     ),
   );
+  if (result.ai_review)
+    target.append(
+      details(
+        t(
+          `AI 复核改变了哪些动作（${result.ai_differences?.length || 0} 条）`,
+          `Actions changed by AI review (${result.ai_differences?.length || 0})`,
+        ),
+        table(
+          [
+            t("日期", "Date"),
+            t("证券", "Symbol"),
+            t("AI 组动作／股数", "AI action / shares"),
+            t("规则组动作／股数", "Rule action / shares"),
+            t("依据", "Reason"),
+          ],
+          (result.ai_differences || []).map((r) => [
+            r.day,
+            r.symbol,
+            `${actionName(r.ai_action)} / ${r.ai_quantity}`,
+            `${actionName(r.rule_action)} / ${r.rule_quantity}`,
+            r.review?.reason || r.reasons.join("；"),
+          ]),
+        ),
+        true,
+      ),
+    );
   const ledgers = node("section", "strategy-ledgers"),
     groupTabs = node("div", "result-tabs"),
     groupPanes = node("div");
@@ -259,6 +296,7 @@ function resultView(ctx, result, target) {
         research_sources: result.research_sources,
         new_model_calls: result.new_model_calls,
         elapsed_ms: result.elapsed_ms,
+        ai_review_calls: result.ai_review_calls,
       }),
     ),
     button(t("导出完整实验 JSON", "Export full experiment JSON"), () =>
@@ -284,7 +322,7 @@ export async function render(ctx) {
     ),
   );
   const form = panel();
-  const controls = node("form");
+  const controls = node("form", "backtest-form");
   root.append(form);
   if (d.account_days.length < 2) {
     form.append(
@@ -317,7 +355,7 @@ export async function render(ctx) {
       )
     ];
   draft.end ||= d.account_days.at(-1);
-  const row = node("div", "grid");
+  const row = node("div", "grid three backtest-basics");
   row.append(
     datePicker(
       t("开始交易日", "Start session"),
@@ -334,14 +372,14 @@ export async function render(ctx) {
       d.disabled_trade_days,
     ),
   );
-  controls.append(
-    row,
+  row.append(
     cashInput(
       t("初始资金（元）", "Initial cash (CNY)"),
       "cash",
       draft.cash || "100000.00",
     ),
   );
+  controls.append(row);
   const mode = select(
     t("验证方式", "Test mode"),
     "mode",
@@ -370,7 +408,8 @@ export async function render(ctx) {
     ],
     draft.mode || (records.length ? "replay" : "price"),
   );
-  controls.append(mode);
+  const researchRow = node("div", "grid backtest-research");
+  researchRow.append(mode);
   const source = select(
     t("沿用哪次实验的公告研究", "Source experiment for verified research"),
     "research_from",
@@ -380,12 +419,27 @@ export async function render(ctx) {
     ]),
     draft.research_from,
   );
-  controls.append(source, parameterFields(health.strategy, draft));
+  researchRow.append(source);
+  const aiReview = checkbox(
+    t(
+      "添加 AI 入场复核对照组（DeepSeek，逐日按需调用）",
+      "Add an AI entry-review group (DeepSeek, calls when needed)",
+    ),
+    "ai_review",
+    Boolean(draft.ai_review),
+  );
+  controls.append(
+    researchRow,
+    aiReview,
+    parameterFields(health.strategy, draft),
+  );
   const explanation = notice("");
   controls.append(explanation);
   const updateMode = () => {
     const value = mode.querySelector("select").value;
     source.hidden = value !== "replay";
+    aiReview.hidden = value === "price";
+    researchRow.classList.toggle("one", value !== "replay");
     explanation.textContent =
       value === "replay"
         ? t(
@@ -477,6 +531,7 @@ export async function render(ctx) {
           end: values.get("end"),
           cash: String(values.get("cash")),
           params: formParams(controls, health.strategy),
+          ai_review: mode !== "price" && values.has("ai_review"),
           with_events: mode !== "price",
           research_from: mode === "replay" ? values.get("research_from") : null,
         });

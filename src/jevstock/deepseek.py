@@ -4,25 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import time
-import tomllib
 
 import httpx
 import jsonschema
 
 from .config import ROOT
 from .models import Decision, ModelError
+from .provider_settings import ProviderSettings
 
 
 def local_options():
-    path = ROOT / "config" / "local" / "providers.toml"
-    values = tomllib.loads(path.read_text(encoding="utf-8")).get("deepseek", {}) if path.exists() else {}
-    return {
-        "api_key": os.environ.get("DEEPSEEK_API_KEY") or values.get("api_key", ""),
-        "model": values.get("model", "deepseek-flash"),
-        "timeout_seconds": int(values.get("timeout_seconds", 60)),
-    }
+    return ProviderSettings(ROOT).options("deepseek")
 
 
 class DeepSeekRunner:

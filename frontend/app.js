@@ -3,6 +3,7 @@ import { createNotifications } from "./notifications.js";
 import { api, post, invalidate, requestKey, timings } from "./api.js";
 import { t, node, notice, button, table, stateName } from "./ui.js";
 import { taskCard, terminal } from "./tasks.js";
+import { renderModelSettings } from "./service-settings.js";
 
 const titles = {
   home: ["工作台", "Overview"],
@@ -67,6 +68,12 @@ async function restoreResult(record) {
               as_of: value.as_of,
               cash: value.cash,
               account_id: value.account_id || "",
+              use_events:
+                value.ai_review === "deepseek"
+                  ? "ai"
+                  : value.use_events
+                    ? "yes"
+                    : "no",
               ...value.params,
             }
           : {
@@ -75,6 +82,7 @@ async function restoreResult(record) {
               cash: (value.groups[0].initial_cash_fen / 100).toFixed(2),
               mode: value.research_ids?.length ? "replay" : "price",
               research_from: value.research_from || value.id,
+              ai_review: Boolean(value.ai_review),
               ...value.params,
             };
   const navigation = go(resultViews[record.kind], values);
@@ -90,6 +98,19 @@ async function restoreResult(record) {
     target.classList.add("result-reveal");
     setTimeout(() => target.classList.remove("result-reveal"), 2000);
   }
+  // 从历史记录或深链接读到同一结果，也视为已经查看；铃铛中的记录不删除。
+  for (const job of jobs.values()) {
+    if (
+      (job.kind === record.kind ||
+        (record.kind === "case" && job.kind === "case_rules")) &&
+      jobResultId(job) === record.id
+    ) {
+      jobs.delete(job.id);
+      notificationCenter?.acknowledge(job.id);
+    }
+  }
+  saveJobs();
+  jobBanner();
 }
 function resultURL(kind, result) {
   if (
@@ -247,6 +268,17 @@ function datasetOptions() {
         "",
         `${text} (${row.sessions[0]} — ${row.sessions.at(-1)})`,
       );
+      if (
+        rows.some(
+          (other) =>
+            other.key !== row.key &&
+            other.companies.map((c) => c.symbol).join(",") ===
+              row.companies.map((c) => c.symbol).join(",") &&
+            other.sessions[0] === row.sessions[0] &&
+            other.sessions.at(-1) === row.sessions.at(-1),
+        )
+      )
+        option.textContent += ` · ${Object.values(row.bar_counts).reduce((a, b) => a + b, 0)} ${t("条行情", "prices")} · ${row.key.slice(0, 6)}`;
       option.value = row.key;
       group.append(option);
     }
@@ -403,13 +435,23 @@ function go(view, values) {
   }
   if (changed) {
     const url = new URL(location.href);
-    if (view !== "account") url.searchParams.delete("account");
+    if (view !== "account")
+      for (const name of ["account", "decision", "decision_symbol"])
+        url.searchParams.delete(name);
     url.searchParams.set("view", view);
     url.searchParams.delete("run");
     url.searchParams.delete("kind");
     history.pushState(null, "", url);
   }
   state.view = view;
+  if (view === "account" && values?.decision_id) {
+    const url = new URL(location.href);
+    url.searchParams.set("decision", values.decision_id);
+    url.searchParams.set("decision_symbol", values.decision_symbol);
+    if (values.account_id) url.searchParams.set("account", values.account_id);
+    else url.searchParams.delete("account");
+    history.replaceState(null, "", url);
+  }
   document.body.classList.remove("menu-open");
   if (changed) {
     window.scrollTo(0, 0);
@@ -496,7 +538,14 @@ async function health() {
           [t("网页（8501）", "Web (8501)"), "HTML / CSS / JavaScript"],
           [t("业务 API（8000）", "Business API (8000)"), state.health.profile],
           [
-            t("模型服务（8765）", "Models (8765)"),
+            button(
+              t("模型服务（8765）· 配置 ↓", "Models (8765) · Settings ↓"),
+              () =>
+                document
+                  .querySelector("#model-settings")
+                  .scrollIntoView({ block: "start", behavior: "smooth" }),
+              "compact quiet",
+            ),
             ready
               ? "Laya + Codex / DeepSeek"
               : loading
@@ -519,7 +568,15 @@ async function health() {
           ],
         ],
       ),
-      button(t("重新检查连接", "Check connection"), health),
+      button(t("刷新服务状态", "Refresh service status"), async () => {
+        await health();
+        toast(
+          t(
+            "服务状态已更新。下方测试按钮会实际向模型发送请求。",
+            "Service status updated. Use the test buttons below to send real model requests.",
+          ),
+        );
+      }),
     );
   } catch (error) {
     document.querySelector(".status-dot").classList.remove("online");
@@ -542,23 +599,129 @@ function saveJobs() {
     ),
   );
 }
+function jobResultId(job) {
+  // 决策中的 research_id 指向公告证据，不能拿它去读决策文件。
+  return job.kind === "research"
+    ? job.result?.research_id
+    : job.kind === "backtest"
+      ? job.result?.backtest_id
+      : job.result?.id;
+}
 async function openJobResult(job) {
   const kind = {
     research: "research",
+    decision: "decision",
     backtest: "backtest",
     case_rules: "case",
   }[job.kind];
+  if (job.kind === "model_test") {
+    document.querySelector("#service-dialog").showModal();
+    await renderModelSettings(document.querySelector("#model-settings"), {
+      api,
+      post,
+      runJob,
+      toast,
+      health,
+    });
+    window.dispatchEvent(new CustomEvent("jev-model-test", { detail: job }));
+    jobs.delete(job.id);
+    notificationCenter?.acknowledge(job.id);
+    saveJobs();
+    jobBanner();
+    return;
+  }
   if (!kind) {
     if (job.result?.key) state.key = job.result.key;
-    return go("data");
+    await go("data");
+  } else {
+    await restoreResult({
+      kind,
+      id: jobResultId(job),
+    });
   }
-  return restoreResult({
-    kind,
-    id: job.result?.research_id || job.result?.backtest_id || job.result?.id,
-  });
+  jobs.delete(job.id);
+  notificationCenter?.acknowledge(job.id);
+  saveJobs();
+  jobBanner();
+}
+async function cancelTask(job) {
+  if (
+    !window.confirm(
+      t(
+        "取消这个任务？已保存的结果会保留。",
+        "Cancel this task? Saved results will remain.",
+      ),
+    )
+  )
+    return;
+  try {
+    jobs.set(job.id, await post(`/jobs/${job.id}/cancel`, {}));
+    jobBanner();
+  } catch (error) {
+    toast(error.message);
+  }
 }
 function jobBanner() {
   const box = document.querySelector("#job-banner");
+  const sidebar = document.querySelector("#side-tasks");
+  const active = [...jobs.values()].filter((j) => !terminal(j));
+  sidebar.hidden = !active.length;
+  sidebar.replaceChildren();
+  for (const job of active.slice(0, 2)) {
+    const mini = node("article", "side-task");
+    mini.append(
+      node(
+        "strong",
+        "",
+        {
+          research: t("公告核验", "Evidence review"),
+          backtest: t("决策回测", "Backtest"),
+          collection: t("资料采集", "Collection"),
+          model_test: t("连接测试", "Connection test"),
+          decision: t("AI 决策复核", "AI action review"),
+        }[job.kind] || t("后台任务", "Background task"),
+      ),
+    );
+    const progress = node("progress");
+    if (job.total) {
+      progress.max = job.total;
+      progress.value = job.processed;
+    }
+    const current = job.model_activity?.current;
+    mini.append(
+      progress,
+      node(
+        "span",
+        "meta",
+        current
+          ? `${current.provider === "deepseek" ? "Flash" : "Codex"} · ${Math.max(0, Math.floor(Date.now() / 1000 - current.started_at))}s`
+          : job.status === "queued"
+            ? t("排队中", "Queued")
+            : t("正在处理", "Processing"),
+      ),
+    );
+    const actions = node("div", "actions");
+    actions.append(
+      button(
+        t("查看进度", "Progress"),
+        () => {
+          box.scrollIntoView({ block: "start", behavior: "smooth" });
+        },
+        "compact quiet",
+      ),
+    );
+    const cancel = button(
+      job.status === "cancelling"
+        ? t("取消中…", "Cancelling…")
+        : t("取消", "Cancel"),
+      () => cancelTask(job),
+      "compact quiet",
+    );
+    cancel.disabled = job.status === "cancelling";
+    actions.append(cancel);
+    mini.append(actions);
+    sidebar.append(mini);
+  }
   const focused = document.activeElement?.closest("#job-banner article");
   const focusId = focused?.dataset.jobId;
   const focusIndex = focused
@@ -573,27 +736,13 @@ function jobBanner() {
     const card = taskCard(job, {
       name:
         dataset?.companies.map((c) => c.name).join(" / ") ||
+        job.result?.companies?.map((c) => c.name).join(" / ") ||
         job.inputs?.symbols?.join(", ") ||
         t("后台任务", "Background task"),
-      cancel: async () => {
-        if (
-          !window.confirm(
-            t(
-              "取消这个任务？已完成的其他结果会保留，不会自动重试。",
-              "Cancel this task? Other saved results remain; no automatic retry.",
-            ),
-          )
-        )
-          return;
-        try {
-          jobs.set(job.id, await post(`/jobs/${job.id}/cancel`, {}));
-          jobBanner();
-        } catch (error) {
-          toast(error.message);
-        }
-      },
+      cancel: () => cancelTask(job),
       dismiss: () => {
         jobs.delete(job.id);
+        notificationCenter?.acknowledge(job.id);
         jobBanner();
         saveJobs();
       },
@@ -643,6 +792,20 @@ async function watchJob(id, restored = false) {
       );
     }
     notificationCenter.record(job);
+    if (job.kind === "model_test") {
+      window.dispatchEvent(new CustomEvent("jev-model-test", { detail: job }));
+      if (!restored || observedActive)
+        toast(
+          job.status === "succeeded"
+            ? t(
+                `${job.inputs.provider} 连接测试通过`,
+                `${job.inputs.provider} connection test passed`,
+              )
+            : job.error || t("连接测试失败", "Connection test failed"),
+          () => openJobResult(job),
+        );
+      return;
+    }
     // 刷新保留完成消息，但不把旧日期结果自动写回用户正在编辑的新表单。
     if (restored && !observedActive) return;
     if (job.status !== "succeeded") {
@@ -656,6 +819,7 @@ async function watchJob(id, restored = false) {
     }
     const kind = {
       research: "research",
+      decision: "decision",
       backtest: "backtest",
       collection: "collection",
       case_rules: "case",
@@ -667,9 +831,10 @@ async function watchJob(id, restored = false) {
       await loadCatalog();
       toast(
         t(
-          "新资料已保存，请选择查看。",
-          "New dataset saved. Select it to inspect.",
+          `${result.companies.map((c) => c.name).join(" / ")}：${result.data_status === "partial" ? "公告或行情有缺项，部分资料已保存" : "资料已保存"}，点击查看。`,
+          `${result.companies.map((c) => c.name).join(" / ")}: ${result.data_status === "partial" ? "partial data saved with gaps" : "data saved"}. Open to inspect.`,
         ),
+        () => openJobResult(job),
       );
     } else {
       const resultKey = kind === "case" ? "__cases" : result.dataset_key;
@@ -684,6 +849,7 @@ async function watchJob(id, restored = false) {
         {
           research: t("公告核验", "Evidence review"),
           backtest: t("决策回测", "Decision backtest"),
+          decision: t("AI 决策复核", "AI action review"),
           case: t("案例策略对照", "Case comparison"),
         }[kind] || t("后台任务", "Background task");
       toast(
@@ -691,11 +857,7 @@ async function watchJob(id, restored = false) {
           `${completedName}完成，结果已保存。`,
           `${completedName} completed; results saved.`,
         ),
-        () =>
-          restoreResult({
-            kind,
-            id: kind === "research" ? result.research_id : result.id,
-          }),
+        () => openJobResult(job),
       );
     }
     return result;
@@ -779,6 +941,13 @@ document
 document.querySelector("#service-button").addEventListener("click", () => {
   document.querySelector("#service-dialog").showModal();
   health();
+  renderModelSettings(document.querySelector("#model-settings"), {
+    api,
+    post,
+    runJob,
+    toast,
+    health,
+  });
 });
 document.querySelector("#language-button").addEventListener("click", () => {
   localStorage.setItem("jev-lang", t("en", "zh"));

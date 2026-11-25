@@ -114,6 +114,16 @@ function facts(ctx, result, target) {
   const overview =
     result.current_events ||
     result.facts.map((f) => ({ ...f, evidence_ids: [f.update_id] }));
+  if (overview.some((f) => f.state === "review"))
+    target.append(
+      notice(
+        t(
+          "“待核验”表示公告尚未可靠归属到具体回购轮次，或证据存在冲突；它不会触发买卖。先看下方未匹配公告与原文，缺原始方案时到资料库补查。模型调用失败会另外显示错误。",
+          "Needs review means a filing has no reliable round assignment or has conflicting evidence. It triggers no trade. Check unmatched filings and originals below; collect the original plan if missing. Model failures appear separately.",
+        ),
+        "warning",
+      ),
+    );
   target.append(
     table(
       [
@@ -127,7 +137,15 @@ function facts(ctx, result, target) {
       ],
       overview.map((f) => [
         `${ctx.dataset.companies.find((c) => c.symbol === f.symbol)?.name || ""} ${f.symbol}`,
-        result.document_titles?.[f.plan_id] || f.plan_id,
+        (result.document_titles?.[f.plan_id] ||
+          f.plan_id ||
+          t("归属待定", "Round unassigned")) +
+          (f.plan_evidence_ids?.length > 1
+            ? t(
+                `（同轮 ${f.plan_evidence_ids.length} 份方案文件）`,
+                ` (${f.plan_evidence_ids.length} plan documents, same round)`,
+              )
+            : ""),
         badge(stateName(f.state), f.state === "review" ? "warn" : "good"),
         f.available_at.slice(0, 10),
         f.amount_fen === null ? null : money(f.amount_fen),
@@ -205,7 +223,25 @@ function facts(ctx, result, target) {
   target.append(history);
   if (result.pending.length)
     target.append(
-      details(t("待核验项", "Pending review"), jsonView(result.pending)),
+      details(
+        t("待核验原因", "Why review is needed"),
+        table(
+          [
+            t("公告或检查", "Filing / check"),
+            t("原因", "Reason"),
+            t("数量", "Count"),
+          ],
+          result.pending.map((item) => [
+            result.document_titles?.[item.id] ||
+              result.document_titles?.[item.update_id] ||
+              item.id ||
+              t("配对检查", "Pair check"),
+            item.reason,
+            item.count ?? "—",
+          ]),
+        ),
+        true,
+      ),
     );
   target.append(
     details(t("完整结果", "Full result"), jsonView(result)),
@@ -257,6 +293,16 @@ function facts(ctx, result, target) {
   target.append(audit);
 }
 function decisions(ctx, result, target) {
+  function handoff(row) {
+    ctx.go("account", {
+      on: result.as_of,
+      cash: result.cash,
+      account_id: result.account_id || "",
+      prepare_new: !result.account_id,
+      decision_id: result.id,
+      decision_symbol: row.symbol,
+    });
+  }
   target.replaceChildren(
     node("h2", "", t("本次建议", "Generated actions")),
     node(
@@ -297,12 +343,21 @@ function decisions(ctx, result, target) {
     method.append(step);
   }
   target.append(method);
+  if (result.ai_review === "deepseek")
+    target.append(
+      notice(
+        t(
+          `已启用 DeepSeek 入场复核：本次 ${result.ai_review_calls?.length || 0} 次调用。只确认或推迟规则买单，股数和限价仍由策略计算；卖出不受 AI 阻断。`,
+          `DeepSeek entry review enabled: ${result.ai_review_calls?.length || 0} calls. It can confirm or defer rule-approved buys; sizing, limits and risk exits remain deterministic.`,
+        ),
+      ),
+    );
   if (result.research_id)
     target.append(
       node(
         "p",
         "meta",
-        `${t("公告研究来源（已有报告，无新增模型调用）", "Evidence source (saved report, no new model calls)")}: ${result.research_id.slice(0, 12)}`,
+        `${t("公告来源（沿用已核验报告）", "Evidence (saved verified report)")}: ${result.research_id.slice(0, 12)}`,
       ),
       button(
         t("查看这次使用的公告研究", "Open the evidence used here"),
@@ -318,6 +373,7 @@ function decisions(ctx, result, target) {
         t("股数", "Shares"),
         t("委托限价（元）", "Limit (CNY)"),
         t("触发或未通过条件", "Reasons"),
+        t("操作", "Next action"),
       ],
       result.decisions.map((r) => [
         `${ctx.dataset.companies.find((c) => c.symbol === r.symbol)?.name || ""} ${r.symbol}`,
@@ -328,6 +384,13 @@ function decisions(ctx, result, target) {
         r.quantity,
         r.limit,
         r.reasons.join("；"),
+        ["buy", "sell"].includes(r.action)
+          ? button(
+              t("核对委托 →", "Review order →"),
+              () => handoff(r),
+              "compact",
+            )
+          : t("无需下单", "No order"),
       ]),
     ),
   );
@@ -379,6 +442,15 @@ function decisions(ctx, result, target) {
           row.event ? "good" : "warn",
         ),
       );
+    if (row.ai_review)
+      checks.append(
+        badge(
+          row.ai_review.allow_entry
+            ? t("AI 确认规则买入", "AI confirmed rule entry")
+            : t("AI 推迟买入", "AI deferred entry"),
+          row.ai_review.allow_entry ? "good" : "warn",
+        ),
+      );
     content.append(
       checks,
       details(
@@ -389,6 +461,8 @@ function decisions(ctx, result, target) {
           reserved_fen: row.reserved_fen,
           event: row.event,
           reasons: row.reasons,
+          ai_review: row.ai_review,
+          rule_candidate: row.rule_candidate,
         }),
       ),
     );
@@ -397,13 +471,19 @@ function decisions(ctx, result, target) {
   target.append(
     button(
       t("到模拟账户核对并提交", "Review and submit in paper account"),
-      () =>
-        ctx.go("account", {
-          on: result.as_of,
-          cash: result.cash,
-          account_id: result.account_id || "",
-          prepare_new: !result.account_id,
-        }),
+      () => {
+        const row = result.decisions.find((r) =>
+          ["buy", "sell"].includes(r.action),
+        );
+        if (row) handoff(row);
+        else
+          ctx.toast(
+            t(
+              "当前建议均为持有或跳过，没有可带入的委托。",
+              "All actions are hold or skip; there is no order to prefill.",
+            ),
+          );
+      },
       "primary",
     ),
     button(t("导出建议 JSON", "Export decisions JSON"), () =>
@@ -619,15 +699,15 @@ export async function render(ctx) {
               ),
             );
           if (!health.models.providers?.[provider]?.available) {
-            document.querySelector("#service-dialog").showModal();
+            document.querySelector("#service-button").click();
             document
               .querySelector("#service-details")
               .append(
                 notice(
                   provider === "deepseek"
                     ? t(
-                        "快速通道尚未配置。在项目的 config/local/providers.toml 中填写 api_key，保存后再次核验即可。若修改模型或超时参数，请重启 8765 模型服务。密钥文件已排除出 Git。",
-                        "Quick review is not configured. Fill api_key in config/local/providers.toml, save, then try again. Restart model service 8765 if you change model or timeout settings. The key file is excluded from Git.",
+                        "请在下方 DeepSeek 配置中填写密钥并保存，再发送请求测试连接。配置立即生效，密钥只保存在本机。",
+                        "Save your key in the DeepSeek form below, then test the connection. Settings take effect immediately; the key stays on this computer.",
                       )
                     : t(
                         "深度核验不可用。请检查 Codex CLI 是否在 PATH 中、是否已登录，以及 jevstock.toml 的模型配置。",
@@ -703,6 +783,13 @@ export async function render(ctx) {
             ),
           ],
           ["no", t("仅行情规则（不需要模型）", "Price rules only (no models)")],
+          [
+            "ai",
+            t(
+              "公告＋行情规则＋DeepSeek 入场复核",
+              "Event + price rules + DeepSeek entry review",
+            ),
+          ],
         ],
         draft.use_events || "yes",
       ),
@@ -770,7 +857,7 @@ export async function render(ctx) {
         run,
         async () => {
           const values = new FormData(controls);
-          const useEvents = values.get("use_events") === "yes";
+          const useEvents = values.get("use_events") !== "no";
           const symbols =
             values.get("symbols") === "all"
               ? d.companies.map((c) => c.symbol)
@@ -791,7 +878,7 @@ export async function render(ctx) {
                 ),
               );
           }
-          const result = await ctx.post("/decision-runs", {
+          const payload = {
             dataset_key: d.key,
             symbols,
             as_of: values.get("as_of"),
@@ -800,8 +887,12 @@ export async function render(ctx) {
             research_id: researchId,
             account_id: values.get("account_id") || null,
             use_events: useEvents,
-          });
-          ctx.notify("decision", result);
+            ai_review: values.get("use_events") === "ai" ? "deepseek" : "none",
+          };
+          if (payload.ai_review === "deepseek")
+            await ctx.runJob("/decision-jobs", payload);
+          else
+            ctx.notify("decision", await ctx.post("/decision-runs", payload));
         },
         form,
       );

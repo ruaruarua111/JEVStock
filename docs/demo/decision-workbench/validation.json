@@ -1021,5 +1021,195 @@
     },
     "scope": "Actual local runs and regression checks. No new-machine installation, broad-market scan, trained return predictor or out-of-sample profitability claim. API keys and runtime ledgers are excluded from Git."
   },
-  "historical_screenshot_note": "Earlier html_frontend hashes refer to the preceding Git revision; task_and_review_update contains hashes of the current replacement screenshots."
+  "historical_screenshot_note": "Earlier html_frontend hashes refer to the preceding Git revision; task_and_review_update contains hashes of the current replacement screenshots.",
+  "functional_completion": {
+    "checked_at": "2026-11-25T20:51:54.355914+08:00",
+    "software": {
+      "passed": 167,
+      "seconds": 137.86,
+      "scope": "pytest full suite, including native JEVDB; browser and paid-provider requests recorded separately"
+    },
+    "model_tests": {
+      "deepseek": {
+        "id": "decc421271fc4cea88bcde337983db27",
+        "status": "succeeded",
+        "error": null,
+        "result": {
+          "provider": "deepseek",
+          "passed": true,
+          "model": "deepseek-flash",
+          "elapsed_ms": 972.0777910006291,
+          "mode": "api",
+          "message": "已收到符合格式的真实响应"
+        }
+      },
+      "codex": {
+        "id": "4c52f7e9c390452b920e91aa895d492b",
+        "status": "failed",
+        "error": "ValueError: Codex 连接连续重试超过 12 秒，已终止；请检查网络或使用快速核验",
+        "result": null
+      }
+    },
+    "openai_api": {
+      "mode_available": true,
+      "protocol_tests_passed": true,
+      "real_api_test": "not run: no OpenAI API key configured"
+    },
+    "maotai_collection": {
+      "job_id": "1cc523e346834f428e5e47a7bd99131e",
+      "dataset_key": "6a8e133470ebc635587ddb59341dfe3ba27219bdd0884bb5b294494f8e75b9d3",
+      "request": {
+        "symbols": [
+          "600519"
+        ],
+        "start": "2026-06-08",
+        "end": "2026-08-21",
+        "lookback_days": 60,
+        "warmup_sessions": 21
+      },
+      "announcements": 4,
+      "price_rows": 75,
+      "unreviewed_bars": 75,
+      "eligible_sessions": 0,
+      "source_fallbacks": [
+        {
+          "failed_source": "https://q.stock.sohu.com/hisHq",
+          "error_type": "HTTPStatusError",
+          "status": 500,
+          "replacement": "https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData",
+          "symbol": "sh600519",
+          "start": "2026-04-23",
+          "end": "2026-08-21",
+          "volume_comparison": "Sina shares / 100 rounded half up must equal Tencent whole lots"
+        }
+      ]
+    },
+    "maotai_research": {
+      "research_id": "511175bb67a94e389593cbc3e714c90e",
+      "model_calls": 9,
+      "semantic_queries": 6,
+      "elapsed_ms": 16404.74,
+      "facts_version": "event-facts-v2",
+      "current_events": [
+        {
+          "symbol": "600519",
+          "plan_id": "1224789661",
+          "plan_evidence_ids": [
+            "1224789661",
+            "1224896537"
+          ],
+          "state": "completed",
+          "history_count": 2
+        }
+      ]
+    },
+    "ai_decision": {
+      "id": "b43345a0d1d74ac785b9cc31ad2a34e2",
+      "as_of": "2024-06-12",
+      "calls": 1,
+      "decisions": [
+        {
+          "symbol": "600104",
+          "action": "buy",
+          "quantity": 1200,
+          "limit": "15.61",
+          "ai_review": {
+            "symbol": "600104",
+            "allow_entry": true,
+            "reason": "本轮披露为2024-06-04回购进展公告（update_id saic-progress-20240604），显示该股回购方案仍在执行：2024年5月新增回购24,856,393股，截至2024-05-31累计回购63,924,193股、已支付约9.09亿元，与既定方案一致，未见矛盾。趋势条件亦通过，因此确认入市。此为模拟入市复核，不构成盈利保证。",
+            "evidence_ids": [
+              "saic-progress-20240604"
+            ]
+          }
+        }
+      ]
+    },
+    "ai_backtest": {
+      "id": "a7001d9ffabe4c41ad9d8175ce6da0c0",
+      "research_from": "213085f878de4b48a1010df69db5a205",
+      "new_model_calls": 1,
+      "ai_differences": 0,
+      "groups": [
+        {
+          "group": "ai_events",
+          "pnl_fen": 19693,
+          "filled_orders": 2
+        },
+        {
+          "group": "events",
+          "pnl_fen": 19693,
+          "filled_orders": 2
+        },
+        {
+          "group": "price",
+          "pnl_fen": -11609,
+          "filled_orders": 4
+        },
+        {
+          "group": "buy_hold",
+          "pnl_fen": -34133,
+          "filled_orders": 1
+        },
+        {
+          "group": "cash",
+          "pnl_fen": 0,
+          "filled_orders": 0
+        }
+      ]
+    },
+    "final_rule_replay": {
+      "id": "3b716da3f82e42abb4877f8537c68999",
+      "new_model_calls": 0,
+      "same_financial_outputs_as_original_groups": true,
+      "event_differences": 7
+    },
+    "order_handoff": {
+      "account_id": "83f6cc9ae99742f696ef2dd1d73b0229",
+      "day": "2024-06-12",
+      "order_id": "7111f7270f294fc284146f25a299bce3",
+      "quantity": 1200,
+      "limit_fen": 1561,
+      "state": "cancelled",
+      "cash_fen_after_cancel": 10000000,
+      "source": {
+        "as_of": "2024-06-12",
+        "decision_id": "b43345a0d1d74ac785b9cc31ad2a34e2",
+        "plan_id": "saic-plan-20230614",
+        "run_id": "368f111ce5274f7b858d68f7ac285c9c",
+        "snapshot_sha256": "d41535d0bfd0b9a13dd1b3bef26518a76486a93ba1aa10ea39700ad04eae3712",
+        "suggested_action": "buy",
+        "suggested_quantity": 1200
+      }
+    },
+    "browser": {
+      "viewport": [
+        1440,
+        1000
+      ],
+      "checks": [
+        "name autocomplete and resolved selection chips",
+        "date presets and future-date bound",
+        "new company online import and research",
+        "service form blank-save keeps encrypted key, actual probe passed",
+        "Codex API fields without altering CLI login",
+        "suggestion restore and submit/cancel in owned account",
+        "five-group and rule-only replay restore",
+        "view result dismisses card and unread badge, bell history remains",
+        "English and dark theme desktop surfaces"
+      ]
+    },
+    "code_sha256": {
+      "src/jevstock/api.py": "751da6b85803d37d5f4e5aff2f91185258b5025321ee0585bb1a6d97e69196e4",
+      "src/jevstock/application.py": "5514092b8c28965b00077bdaa9379416efad9779aab099dfc33904aec3c56742",
+      "src/jevstock/collection.py": "639d7d6eb36c3476861b62bb4a84e8045bd2c1e4cc91ce0c50c222831fce4c84",
+      "src/jevstock/events.py": "76de273e972acdb520e525a9dae0297654d347675ad45e399ddabfd69fdf7b42",
+      "src/jevstock/repurchase_evidence.py": "624bd470234cfd417922a0c2347e5d1f0aa873cca454dbe2ad5a947db8df6909",
+      "src/jevstock/decision_review.py": "2540b709123bdec9239dc19707d880dbe2ce03b868c2a28de4ee5d24496ee100",
+      "src/jevstock/backtesting.py": "04ec58a9dd48ac7c17a68df834a8f3eb9367ebc290e86d4c65886cb17387bb55",
+      "src/jevstock/provider_settings.py": "ec741d07b5f165d6e4c3a430a3f08c288c40291a372ee8c3dd0179573058701b",
+      "src/jevstock/openai_api.py": "e331d2aed599c46eaf7678714a89dca166c652115bf906159fdbae0dd4d76d94",
+      "src/jevstock/market_data.py": "45d956294bf615eb8d56cc3c058e24bdbb2381a1e0eb606735be0c843c38fa1b",
+      "src/jevstock/securities.py": "3c6088f7c3f6a50c1234353c9450f9a438aee635b0314839a5352952767527d6"
+    }
+  }
 }

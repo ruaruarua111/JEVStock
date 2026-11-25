@@ -27,8 +27,16 @@ import {
 
 export async function render(ctx) {
   const { root, dataset: d, draft } = ctx;
-  draft.account_id ||=
-    new URLSearchParams(location.search).get("account") || "";
+  const query = new URLSearchParams(location.search);
+  if (!draft.decision_id && query.get("decision")) {
+    draft.decision_id = query.get("decision");
+    draft.decision_symbol = query.get("decision_symbol");
+    draft.prepare_new = !query.get("account");
+  }
+  if (draft.prepare_new) draft.account_id = "";
+  else
+    draft.account_id ||=
+      new URLSearchParams(location.search).get("account") || "";
   heading(
     root,
     t("模拟账户与订单", "Paper accounts and orders"),
@@ -37,6 +45,55 @@ export async function render(ctx) {
       "Simulate your own stock trades. Orders are attempted at the next session's open after you advance the account.",
     ),
   );
+  const suggestion = draft.decision_id
+    ? await ctx.api(`/decision-runs/${draft.decision_id}`)
+    : ctx.results.decision;
+  if (draft.prepare_new && suggestion?.dataset_key === d.key) {
+    draft.on ||= suggestion.as_of;
+    draft.cash ||= suggestion.cash;
+  }
+  if (suggestion && suggestion.dataset_key === d.key) {
+    const pending = panel(t("待执行建议", "Action to review"));
+    const rows = suggestion.decisions.filter(
+      (r) =>
+        ["buy", "sell"].includes(r.action) &&
+        (!draft.decision_symbol || draft.decision_symbol === r.symbol),
+    );
+    pending.append(
+      node(
+        "p",
+        "meta",
+        `${suggestion.as_of} · ${t("原建议", "Source")}: ${suggestion.id.slice(0, 10)}`,
+      ),
+    );
+    pending.append(
+      table(
+        [
+          t("证券", "Stock"),
+          t("方向", "Side"),
+          t("股数", "Shares"),
+          t("限价（元）", "Limit (CNY)"),
+        ],
+        rows.map((r) => [
+          `${d.companies.find((c) => c.symbol === r.symbol)?.name || ""} ${r.symbol}`,
+          badge(actionName(r.action), r.action === "buy" ? "buy" : "sell"),
+          r.quantity,
+          r.limit,
+        ]),
+      ),
+    );
+    pending.append(
+      node(
+        "p",
+        "hint",
+        t(
+          "先创建同日账户或选择匹配的账户；下方委托会带入建议，人工确认后才提交。",
+          "Create a same-date account or select a matching one. Review the prefilled order before submitting.",
+        ),
+      ),
+    );
+    root.append(pending);
+  }
   const target = node("div");
   root.append(target);
   let refreshVersion = 0;
@@ -47,7 +104,7 @@ export async function render(ctx) {
     ).accounts;
     if (version !== refreshVersion || ctx.signal.aborted) return;
     target.replaceChildren();
-    if (!accounts.some((a) => a.id === draft.account_id))
+    if (!draft.prepare_new && !accounts.some((a) => a.id === draft.account_id))
       draft.account_id = accounts[0]?.id || "";
     const toolbar = panel();
     toolbar.classList.add("account-toolbar");
@@ -56,10 +113,24 @@ export async function render(ctx) {
         select(
           t("当前模拟账户", "Current paper account"),
           "account_id",
-          accounts.map((a) => [a.id, `${a.name} · ${a.day}`]),
+          [
+            ...(draft.prepare_new
+              ? [
+                  [
+                    "",
+                    t(
+                      "新建同日账户（下方填写）",
+                      "Create a same-date account below",
+                    ),
+                  ],
+                ]
+              : []),
+            ...accounts.map((a) => [a.id, `${a.name} · ${a.day}`]),
+          ],
           draft.account_id,
           (value) => {
             draft.account_id = value;
+            draft.prepare_new = !value;
             refresh();
           },
         ),
@@ -254,14 +325,17 @@ export async function render(ctx) {
     const orderPanel = panel(t("提交限价委托", "Place a limit order"));
     const order = node("form");
     order.className = "order-grid";
-    const suggestion = ctx.results.decision;
     const valid =
       suggestion?.as_of === state.day &&
       (!suggestion.account_id || suggestion.account_id === state.id) &&
       (!suggestion.account_version ||
         suggestion.account_version === state.version);
     const rowSuggestion = valid
-      ? suggestion.decisions.find((r) => ["buy", "sell"].includes(r.action))
+      ? suggestion.decisions.find(
+          (r) =>
+            ["buy", "sell"].includes(r.action) &&
+            (!draft.decision_symbol || r.symbol === draft.decision_symbol),
+        )
       : null;
     if (rowSuggestion)
       orderPanel.append(
@@ -445,6 +519,7 @@ export async function render(ctx) {
             limit: String(values.get("limit")),
             decision_id:
               rowSuggestion &&
+              values.get("symbol") === rowSuggestion.symbol &&
               suggestion.as_of === state.day &&
               (!suggestion.account_version ||
                 suggestion.account_version === state.version)

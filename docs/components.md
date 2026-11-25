@@ -41,3 +41,5 @@ AKShare 仍是可选接口，本案例没有执行它；下载该可选依赖时
 这里使用 Laya 是因为官方 Jev 的公开文档主要提供托管接口，未找到可直接取得的官方自托管权重。Laya 并非论文中的 Jev，不能以名称兼容或协议兼容推断质量相同。Laya 模型卡报告的过度自信和零样本能力限制已体现在默认全量慢核验设计中。
 
 Skill 格式遵循 [Agent Skills specification](https://agentskills.io/specification)。应用使用固定路由执行实际工具，Skill 文件提供给开发/操作代理参考，不假装已经存在一个会自主选择任意工具的交易代理。
+
+本轮增加 [cryptography](https://github.com/pyca/cryptography)（本机 50.0.2，Apache-2.0 OR BSD-3-Clause），仅用 Fernet 加密本地模型配置。密文和解密文件都排除 Git；不上传密钥。OpenAI API 由已有 httpx 调用官方 Responses 接口，独立于 CLI 认证。新增新浪备用日线和腾讯公开报价只下载到本机，保留来源、时间及摘要，不随仓库分发原始数据。

@@ -178,3 +178,40 @@ def inspect_announcements(
         if doc.role == "update"
     }
     return headers, updates
+
+
+def canonical_plan_ids(visible: list[Announcement]) -> dict[str, str]:
+    """Collapse an original scheme and its report only with a shared explicit disclosure anchor."""
+    plans = [doc for doc in visible if doc.role == "plan" and not REVISION.search(doc.title)]
+    anchors = {}
+    for doc in plans:
+        values = {tuple(map(int, match.groups())) for match in FIRST_DISCLOSURE.finditer(_compact(doc.text))}
+        if len(values) == 1:
+            try:
+                anchors[doc.id] = date(*next(iter(values)))
+            except ValueError:
+                pass
+    mapping = {doc.id: doc.id for doc in plans}
+    for report in plans:
+        if "报告书" not in report.title or report.id not in anchors:
+            continue
+        candidates = [
+            doc
+            for doc in plans
+            if doc.symbol == report.symbol
+            and "方案" in doc.title
+            and "报告书" not in doc.title
+            and doc.disclosure_day() == anchors[report.id]
+            and anchors.get(doc.id) == anchors[report.id]
+            and doc.disclosure_day() < report.disclosure_day()
+        ]
+        if len(candidates) == 1:
+            original = candidates[0]
+            if (
+                original.plan_keys
+                and report.plan_keys
+                and set(original.plan_keys).isdisjoint(report.plan_keys)
+            ):
+                continue
+            mapping[report.id] = original.id
+    return mapping

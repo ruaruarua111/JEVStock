@@ -17,7 +17,7 @@ from .backtesting import run_backtest
 from .collection import CollectionRequest, PublicCollector
 from .config import MODEL_REVISION, Settings, codex_options
 from .decisions import STRATEGY_VERSION, StrategyParams, decide, empty_account
-from .events import current_event_overview, facts_from_report
+from .events import FACTS_VERSION, current_event_overview, facts_from_report
 from .ingest import extract_pdf
 from .jobs import Jobs
 from .repository import Repository
@@ -120,6 +120,7 @@ class Application:
             "status": report["status"],
             "facts": [f.model_dump(mode="json") for f in facts],
             "current_events": current_event_overview(facts),
+            "event_facts_version": FACTS_VERSION,
             "pending": report.get("pending", []),
             "warnings": report.get("warnings", []),
             "elapsed_ms": report.get("elapsed_ms"),
@@ -162,6 +163,8 @@ class Application:
         research_id=None,
         account_id=None,
         use_events=True,
+        ai_review="none",
+        progress=lambda *_, **__: None,
     ):
         snapshot = self.repo.get(key)
         if use_events and not research_id:
@@ -169,6 +172,15 @@ class Application:
         facts = self.facts_at(snapshot, symbols, day, research_id) if use_events else []
         state = self.ledger(key).state(account_id) if account_id else empty_account(cash)
         rows = decide(snapshot, day, symbols, facts, state, params, use_events=use_events)
+        if ai_review not in {"none", "deepseek"} or ai_review == "deepseek" and not use_events:
+            raise ValueError("AI 入场复核需要已核验公告；纯行情方式不调用公告复核器")
+        review_calls = []
+        if ai_review == "deepseek":
+            from .decision_review import EntryReviewer
+
+            reviewer = EntryReviewer(self.config, progress)
+            rows = reviewer(rows)
+            review_calls = reviewer.calls
         return self.repo.save_run(
             "decisions",
             {
@@ -184,10 +196,25 @@ class Application:
                 "use_events": use_events,
                 "decisions": rows,
                 "strategy_version": STRATEGY_VERSION,
+                "event_facts_version": FACTS_VERSION,
+                "ai_review": ai_review,
+                "ai_review_calls": review_calls,
             },
         )
 
-    def backtest(self, key, symbols, start, end, cash, params, with_events, progress, research_from=None):
+    def backtest(
+        self,
+        key,
+        symbols,
+        start,
+        end,
+        cash,
+        params,
+        with_events,
+        progress,
+        research_from=None,
+        ai_review=False,
+    ):
         started = time.perf_counter()
         snapshot = self.repo.get(key)
         key = uuid.uuid4().hex
@@ -207,6 +234,7 @@ class Application:
             ):
                 raise ValueError("原研究有失败或资料版本不一致")
         contract = {
+            "event_facts_version": FACTS_VERSION,
             "dataset_key": snapshot.digest,
             "profile": self.config.profile,
             "fast_url": self.config.fast_url,
@@ -281,6 +309,11 @@ class Application:
             reuse.append({"day": str(day), "research_id": cache[scope]["research_id"], "reused": reused})
             return cache[scope]["facts"]
 
+        if ai_review and not with_events:
+            raise ValueError("AI 对照需要公告事件，不能与仅行情方式一起使用")
+        from .decision_review import EntryReviewer
+
+        reviewer = EntryReviewer(self.config, progress) if ai_review else None
         result = run_backtest(
             snapshot,
             self.config.runtime / "backtests" / key,
@@ -291,6 +324,7 @@ class Application:
             params,
             events_at if with_events else None,
             progress,
+            entry_review=reviewer,
         )
         result["research_ids"] = research_ids
         result["research_reuse"] = reuse
@@ -307,6 +341,10 @@ class Application:
                 "source_experiment": research_from,
                 "model_versions": "recorded in research_sources; current defaults are not used",
             }
+        result["ai_review"] = bool(reviewer)
+        result["event_facts_version"] = FACTS_VERSION
+        result["ai_review_calls"] = reviewer.calls if reviewer else []
+        result["new_model_calls"] += len(result["ai_review_calls"])
         return self.repo.save_run("backtest-runs", result)
 
     def collect(self, request: CollectionRequest, progress):

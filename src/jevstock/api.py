@@ -4,22 +4,27 @@ from __future__ import annotations
 
 import hmac
 import json
+import uuid
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, datetime, timedelta
 from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import Field
 
 from .application import Application
 from .collection import CollectionRequest
 from .config import Settings
-from .data import StrictModel
+from .data import SHANGHAI, StrictModel
 from .decisions import StrategyParams, default_params
 from .jobs import process_start
+from .market_data import QuoteBoard
+from .provider_settings import ProviderSettings, ProviderUpdate
 from .repository import dataset_summary
+from .securities import SecurityDirectory
 from .trading import TradingError
 
 
@@ -43,6 +48,11 @@ class DecisionInput(StrictModel):
     research_id: str | None = None
     account_id: str | None = None
     use_events: bool = True
+    ai_review: Literal["none", "deepseek"] = "none"
+
+
+class DecisionJobInput(DecisionInput):
+    request_key: str = Field(min_length=1, max_length=150)
 
 
 class BacktestInput(StrictModel):
@@ -54,6 +64,7 @@ class BacktestInput(StrictModel):
     cash: str = "100000.00"
     with_events: bool = True
     research_from: str | None = None
+    ai_review: bool = False
     request_key: str = Field(min_length=1, max_length=150)
 
 
@@ -100,6 +111,9 @@ class OrderInput(AccountOperation):
 
 def create_business_app(config: Settings, token: str, application: Application | None = None) -> FastAPI:
     service = application or Application(config)
+    directory = SecurityDirectory(config.root)
+    preferences = ProviderSettings(config.root)
+    quotes = QuoteBoard(config.root)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -113,6 +127,59 @@ def create_business_app(config: Settings, token: str, application: Application |
     app = FastAPI(title="JEVStock business API", lifespan=lifespan)
     router = APIRouter(dependencies=[Depends(authorize)])
     app.state.service = service
+
+    @router.get("/api/v1/securities")
+    def search_securities(q: str):
+        return directory.search(q)
+
+    @router.get("/api/v1/market-quotes")
+    def market_quotes(refresh: bool = False):
+        return quotes.get(refresh)
+
+    @router.get("/api/v1/model-settings")
+    def model_settings():
+        return preferences.public()
+
+    @router.post("/api/v1/model-settings/{provider}")
+    def save_model_settings(provider: str, body: ProviderUpdate):
+        if any(
+            row.get("lane") == "model" and row["status"] in {"queued", "running", "cancelling"}
+            for row in service.jobs.list()
+        ):
+            raise ValueError("模型任务尚未结束，请完成或取消后保存配置，避免同一报告中途切换模型")
+        return preferences.save(provider, body)
+
+    @router.post("/api/v1/model-tests/{provider}", status_code=202)
+    def test_model(provider: str, body: dict):
+        if provider not in {"deepseek", "codex"}:
+            raise ValueError("未知模型服务")
+
+        def operation(progress):
+            run_id = "probe-" + uuid.uuid4().hex
+            progress("connection_test", 0, 1, model_run_id=run_id)
+            try:
+                response = httpx.post(
+                    config.slow_url.removesuffix("v1/") + f"providers/{provider}/probe",
+                    headers={"Authorization": f"Bearer {token}"},
+                    json={"run_id": run_id},
+                    timeout=40,
+                    trust_env=False,
+                )
+                if response.is_error:
+                    raise ValueError(response.json().get("detail", "模型连接测试失败"))
+                result = response.json()
+                progress("connection_test", 1, 1)
+                return result
+            except httpx.HTTPError as exc:
+                raise ValueError("模型服务连接测试超时或断开，请检查 8765 启动终端") from exc
+
+        return service.jobs.submit(
+            "model_test",
+            {"provider": provider, "settings_revision": preferences.options(provider)["revision"]},
+            operation,
+            body.get("request_key") or uuid.uuid4().hex,
+            lane="model",
+        )
 
     @app.middleware("http")
     async def bounded_body(request: Request, call_next):
@@ -135,6 +202,12 @@ def create_business_app(config: Settings, token: str, application: Application |
             },
             status_code=409 if isinstance(exc, TradingError) else 400,
         )
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_request, exc):
+        # Pydantic 的默认错误含原输入；凭据表单不能把密钥原样回显。
+        message = "；".join(f"{'.'.join(map(str, error['loc']))}: {error['msg']}" for error in exc.errors())
+        return JSONResponse({"error": {"code": "invalid_input", "message": message[:1800]}}, status_code=422)
 
     @app.exception_handler(FileNotFoundError)
     async def missing(_request, _exc):
@@ -174,17 +247,29 @@ def create_business_app(config: Settings, token: str, application: Application |
     @router.get("/api/v1/configuration")
     def configuration():
         # 表单元数据不等待模型健康探测；推理状态由独立 health 请求更新。
+        now = datetime.now(SHANGHAI)
+        acquisition = quotes.spec
         return {
             "profile": config.profile,
             "strategy": default_params().model_dump(),
             "strategy_schema": StrategyParams.model_json_schema(),
+            "collection": {
+                "latest_end": str(now.date() if now.hour >= 16 else now.date() - timedelta(days=1)),
+                "max_days": 365,
+                "lookback_days": acquisition["default_lookback_days"],
+                "warmup_sessions": acquisition["default_warmup_sessions"],
+            },
         }
 
     @router.get("/api/v1/datasets/{key}")
     def dataset(key: str):
         snap = service.repo.get(key)
+        collection_path = config.runtime / "collections" / f"{snap.digest}.json"
         return {
             "summary": dataset_summary(snap),
+            "collection": json.loads(collection_path.read_text(encoding="utf-8"))
+            if collection_path.exists()
+            else None,
             "prices": [b.model_dump(mode="json") for b in snap.bars],
             "announcements": [
                 {
@@ -439,6 +524,29 @@ def create_business_app(config: Settings, token: str, application: Application |
             body.research_id,
             body.account_id,
             body.use_events,
+            body.ai_review,
+        )
+
+    @router.post("/api/v1/decision-jobs", status_code=202)
+    def decision_job(body: DecisionJobInput):
+        inputs = body.model_dump(mode="json", exclude={"request_key"})
+        return service.jobs.submit(
+            "decision",
+            inputs,
+            lambda p: service.decision(
+                body.dataset_key,
+                body.symbols,
+                body.as_of,
+                body.params,
+                body.cash,
+                body.research_id,
+                body.account_id,
+                body.use_events,
+                body.ai_review,
+                p,
+            ),
+            body.request_key,
+            lane="model" if body.ai_review == "deepseek" else "compute",
         )
 
     @router.get("/api/v1/decision-runs/{key}")
@@ -458,6 +566,7 @@ def create_business_app(config: Settings, token: str, application: Application |
                 body.with_events,
                 progress,
                 body.research_from,
+                body.ai_review,
             )
             return {"backtest_id": result["id"], "dataset_key": result["dataset_key"]}
 
@@ -466,7 +575,7 @@ def create_business_app(config: Settings, token: str, application: Application |
             body.model_dump(mode="json", exclude={"request_key"}),
             operation,
             body.request_key,
-            lane="model" if body.with_events and not body.research_from else "compute",
+            lane="model" if body.ai_review or body.with_events and not body.research_from else "compute",
         )
 
     @router.get("/api/v1/backtests/{key}")
@@ -479,7 +588,12 @@ def create_business_app(config: Settings, token: str, application: Application |
             "jobs": [
                 {k: v for k, v in row.items() if k not in {"result", "inputs"}}
                 | {
-                    "dataset_key": row.get("inputs", {}).get("dataset_key"),
+                    "dataset_key": row.get("inputs", {}).get("dataset_key")
+                    or (row.get("result") or {}).get("dataset_key")
+                    or (row.get("result") or {}).get("key"),
+                    "provider": row.get("inputs", {}).get("provider"),
+                    "settings_revision": row.get("inputs", {}).get("settings_revision"),
+                    "result_partial": (row.get("result") or {}).get("data_status") == "partial",
                     "result_available": row["status"] == "succeeded"
                     or bool(
                         row["status"] == "failed"
@@ -494,9 +608,10 @@ def create_business_app(config: Settings, token: str, application: Application |
     @router.get("/api/v1/jobs/{key}")
     def job(key: str):
         row = service.jobs.view(key)
-        if row.get("research_id") and row["status"] in {"running", "cancelling"}:
+        model_run = row.get("model_run_id") or row.get("research_id")
+        if model_run and row["status"] in {"running", "cancelling"}:
             try:
-                endpoint = config.fast_url.removesuffix("v1/") + f"runs/{row['research_id']}/status"
+                endpoint = config.fast_url.removesuffix("v1/") + f"runs/{model_run}/status"
                 row["model_activity"] = (
                     httpx.get(
                         endpoint, headers={"Authorization": f"Bearer {token}"}, timeout=1, trust_env=False
@@ -511,9 +626,10 @@ def create_business_app(config: Settings, token: str, application: Application |
     @router.post("/api/v1/jobs/{key}/cancel")
     def cancel_job(key: str):
         row = service.jobs.cancel(key)
-        if row.get("research_id") and row["status"] == "cancelling":
+        model_run = row.get("model_run_id") or row.get("research_id")
+        if model_run and row["status"] == "cancelling":
             try:
-                endpoint = config.fast_url.removesuffix("v1/") + f"runs/{row['research_id']}/cancel"
+                endpoint = config.fast_url.removesuffix("v1/") + f"runs/{model_run}/cancel"
                 httpx.post(
                     endpoint,
                     headers={"Authorization": f"Bearer {token}"},

@@ -13,9 +13,12 @@ from pathlib import Path
 from fastapi import FastAPI, Header, HTTPException, Request
 
 from .config import MODEL_REVISION, ROOT
+from .decision_review import ENTRY_SCHEMA, entry_messages
 from .deepseek import DeepSeekRunner
 from .jobs import process_start
 from .models import CodexRunner, FixtureRunner, LayaRunner, ModelError, checked_answers
+from .openai_api import OpenAIAPIRunner
+from .provider_settings import ProviderSettings
 from .repository import atomic_json
 
 
@@ -23,6 +26,7 @@ def create_app(profile="fixture", token="", fast=None, slow=None, audit_path: Pa
     if profile not in {"fixture", "live"} or not token:
         raise ValueError("需要明确的服务模式及本地令牌")
     monitor_boot = fast is None and profile == "live"
+    custom_slow = slow is not None
     boot = {"pid": os.getpid(), "process_start": process_start(os.getpid()), "started_at": time.time()}
 
     def startup(stage):
@@ -43,6 +47,25 @@ def create_app(profile="fixture", token="", fast=None, slow=None, audit_path: Pa
         deep.effort = "high"
     quick = DeepSeekRunner() if profile == "live" else None
     runners = {"codex": slow, "codex_deep": deep, "deepseek": quick}
+    preferences = ProviderSettings(ROOT) if profile == "live" else None
+
+    def configured_runner(provider):
+        if provider not in runners:
+            return None
+        if profile != "live" or custom_slow:
+            return runners[provider]
+        values = preferences.options("deepseek" if provider == "deepseek" else "codex")
+        if provider == "deepseek":
+            return DeepSeekRunner(values)
+        if values["mode"] == "api":
+            return OpenAIAPIRunner(
+                {**values, "reasoning_effort": "high" if provider == "codex_deep" else "low"}
+            )
+        runner = copy(runners[provider])
+        runner.model, runner.timeout = values["model"], values["timeout_seconds"]
+        runner.retry_timeout = min(runner.retry_timeout, runner.timeout)
+        return runner
+
     audit_path = audit_path or ROOT / "runtime" / "model-calls.jsonl"
     audit_path.parent.mkdir(parents=True, exist_ok=True)
     audit_lock = threading.Lock()
@@ -140,6 +163,8 @@ def create_app(profile="fixture", token="", fast=None, slow=None, audit_path: Pa
     def health():
         if monitor_boot and boot.get("stage") != "ready":
             startup("ready")
+        current_quick = configured_runner("deepseek")
+        current_deep = configured_runner("codex_deep")
         return {
             "status": "ok",
             "profile": profile,
@@ -154,16 +179,22 @@ def create_app(profile="fixture", token="", fast=None, slow=None, audit_path: Pa
             "slow_timeout_seconds": getattr(slow, "timeout", None),
             "providers": {
                 "deepseek": {
-                    "available": bool(quick and quick.available),
-                    "model": getattr(quick, "model", "deepseek-flash"),
+                    "available": bool(current_quick and current_quick.available),
+                    "model": getattr(current_quick, "model", "deepseek-flash"),
                     "thinking": "disabled",
-                    "timeout_seconds": getattr(quick, "timeout", 60),
+                    "timeout_seconds": getattr(current_quick, "timeout", 60),
                 },
                 "codex_deep": {
-                    "available": profile == "fixture" or bool(getattr(deep, "executable", None)),
-                    "model": getattr(deep, "model", "fixture-oracle"),
-                    "thinking": getattr(deep, "effort", "fixture"),
-                    "timeout_seconds": getattr(deep, "timeout", None),
+                    "available": profile == "fixture"
+                    or bool(
+                        getattr(current_deep, "available", False)
+                        if isinstance(current_deep, OpenAIAPIRunner)
+                        else getattr(current_deep, "executable", None)
+                    ),
+                    "model": getattr(current_deep, "model", "fixture-oracle"),
+                    "thinking": getattr(current_deep, "effort", "fixture"),
+                    "timeout_seconds": getattr(current_deep, "timeout", None),
+                    "mode": "api" if isinstance(current_deep, OpenAIAPIRunner) else "login",
                 },
             },
         }
@@ -250,8 +281,8 @@ def create_app(profile="fixture", token="", fast=None, slow=None, audit_path: Pa
         provider: str = "codex",
     ):
         auth(authorization)
-        runner = runners.get(provider)
-        if runner is None or (isinstance(runner, DeepSeekRunner) and not runner.available):
+        runner = configured_runner(provider)
+        if runner is None or (isinstance(runner, (DeepSeekRunner, OpenAIAPIRunner)) and not runner.available):
             raise HTTPException(
                 422, "核验服务未配置；DeepSeek 请填写 config/local/providers.toml 后重启模型服务"
             )
@@ -275,7 +306,7 @@ def create_app(profile="fixture", token="", fast=None, slow=None, audit_path: Pa
                 runner.decide(
                     messages, schema, progress=lambda phase: update(run_id, phase), cancelled=cancel.is_set
                 )
-                if isinstance(runner, (CodexRunner, DeepSeekRunner))
+                if isinstance(runner, (CodexRunner, DeepSeekRunner, OpenAIAPIRunner))
                 else runner.decide(messages, schema)
             )
             checked_answers(decision.value, schema, count)
@@ -315,6 +346,108 @@ def create_app(profile="fixture", token="", fast=None, slow=None, audit_path: Pa
                 422, str(exc) if isinstance(exc, ModelError) else "invalid decision response or request"
             ) from exc
         finally:
+            finish(run_id, "slow", started, success)
+            slow_gate.release()
+
+    @app.post("/providers/{provider}/probe")
+    def probe(provider: str, body: dict, authorization: str | None = Header(default=None)):
+        auth(authorization)
+        if provider not in {"deepseek", "codex"}:
+            raise HTTPException(422, "未知模型服务")
+        runner = configured_runner(provider)
+        if runner is None or hasattr(runner, "available") and not runner.available:
+            raise HTTPException(422, "该服务尚未配置密钥")
+        if not slow_gate.acquire(blocking=False):
+            raise HTTPException(429, "模型正在处理其他请求，请稍后测试")
+        run_id = body.get("run_id", "connection-test")
+        schema = {
+            "type": "object",
+            "properties": {
+                "answers": {"type": "array", "items": {"type": "boolean"}, "minItems": 1, "maxItems": 1}
+            },
+            "required": ["answers"],
+            "additionalProperties": False,
+        }
+        messages = [
+            {
+                "role": "user",
+                "content": json.dumps(
+                    {
+                        "condition": "Connection check: reply with one boolean answer.",
+                        "items": [{"text": "Return true."}],
+                    }
+                ),
+            }
+        ]
+        started, success = time.perf_counter(), False
+        # 连接测试与深度研究使用不同预算，不能为了测连通性再等待四分钟。
+        runner = copy(runner)
+        if hasattr(runner, "timeout"):
+            runner.timeout = min(runner.timeout, 30)
+        if isinstance(runner, CodexRunner):
+            runner.effort, runner.retry_timeout = "low", min(12, runner.timeout)
+        try:
+            cancel = begin(run_id, "slow", 1, runner, provider)
+            decision = (
+                runner.decide(
+                    messages, schema, progress=lambda phase: update(run_id, phase), cancelled=cancel.is_set
+                )
+                if isinstance(runner, (CodexRunner, DeepSeekRunner, OpenAIAPIRunner))
+                else runner.decide(messages, schema)
+            )
+            checked_answers(decision.value, schema, 1)
+            success = True
+            return {
+                "provider": provider,
+                "passed": True,
+                "model": decision.model,
+                "elapsed_ms": decision.elapsed_ms,
+                "mode": "api" if isinstance(runner, (DeepSeekRunner, OpenAIAPIRunner)) else "login",
+                "message": "已收到符合格式的真实响应",
+            }
+        except ModelError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        finally:
+            audit("probe", started, run_id=run_id, success=success, provider=provider)
+            finish(run_id, "slow", started, success)
+            slow_gate.release()
+
+    @app.post("/reviews/entries")
+    def review_entries(body: dict, authorization: str | None = Header(default=None)):
+        auth(authorization)
+        items, run_id = body.get("items"), body.get("run_id")
+        if (
+            not isinstance(items, list)
+            or not 1 <= len(items) <= 8
+            or not isinstance(run_id, str)
+            or len(run_id) > 80
+        ):
+            raise HTTPException(422, "需要 1 至 8 个入场候选和运行编号")
+        runner = configured_runner("deepseek")
+        if runner is None or not getattr(runner, "available", False):
+            raise HTTPException(422, "请先配置并测试 DeepSeek")
+        if not slow_gate.acquire(blocking=False):
+            raise HTTPException(429, "模型正在处理另一请求，请稍后重试")
+        started, success = time.perf_counter(), False
+        try:
+            cancel = begin(run_id, "slow", len(items), runner, "deepseek")
+            decision = runner.decide(
+                entry_messages(items),
+                ENTRY_SCHEMA,
+                progress=lambda phase: update(run_id, phase),
+                cancelled=cancel.is_set,
+            )
+            success = True
+            return {
+                "value": decision.value,
+                "model": decision.model,
+                "elapsed_ms": decision.elapsed_ms,
+                "usage": decision.usage,
+            }
+        except ModelError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        finally:
+            audit("entry_review", started, run_id=run_id, success=success, items=len(items))
             finish(run_id, "slow", started, success)
             slow_gate.release()
 

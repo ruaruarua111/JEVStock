@@ -59,6 +59,8 @@ export function createNotifications({ api, open, history, datasets }) {
             backtest: t("决策回测", "Decision backtest"),
             collection: t("资料采集", "Data collection"),
             case_rules: t("案例策略对照", "Case rule comparison"),
+            model_test: t("模型连接测试", "Model connection test"),
+            decision: t("AI 决策复核", "AI action review"),
           }[job.kind] || job.kind;
         const source = datasets().find((d) => d.key === job.dataset_key);
         const row = node("article", "notification-row"),
@@ -74,10 +76,12 @@ export function createNotifications({ api, open, history, datasets }) {
               ? t("已取消", "Cancelled")
               : job.status === "cancelling"
                 ? t("正在取消", "Cancelling")
-                : stateName(job.status),
+                : job.result_partial
+                  ? t("部分资料已保存", "Partial data saved")
+                  : stateName(job.status),
             job.status === "failed"
               ? "bad"
-              : job.status === "succeeded"
+              : job.status === "succeeded" && !job.result_partial
                 ? "good"
                 : "",
           ),
@@ -102,6 +106,7 @@ export function createNotifications({ api, open, history, datasets }) {
                   modal.close();
                   await open(full);
                 } catch (error) {
+                  if (!modal.open) modal.showModal();
                   list.prepend(notice(error.message, "error"));
                 }
               },
@@ -132,5 +137,12 @@ export function createNotifications({ api, open, history, datasets }) {
     }
   });
   update();
-  return { record, update };
+  return {
+    record,
+    update,
+    acknowledge(id) {
+      unread.delete(id);
+      update();
+    },
+  };
 }

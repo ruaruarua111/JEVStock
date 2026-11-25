@@ -95,3 +95,62 @@ def test_quote_failure_preserves_disclosures_as_explicit_partial_data(tmp_path, 
     assert "two source close conflict" in summary["warnings"][0]
     record = json.loads((tmp_path / "runtime/collections" / f"{snapshot.digest}.json").read_text())
     assert record["data_issues"] == snapshot.data_issues
+
+
+def test_prior_plan_backfill_is_bounded_and_does_not_import_old_monthly_updates(tmp_path, monkeypatch):
+    collector = PublicCollector(tmp_path)
+    queried = []
+
+    def notice(key, title, stamp):
+        return {"announcementId": key, "announcementTitle": title, "announcementTime": stamp}
+
+    progress = notice("progress", "关于股份回购的进展公告", 3)
+    plan = notice("plan", "关于回购公司股份方案的公告", 1)
+    old_monthly = notice("old", "关于回购公司股份的进展公告", 2)
+
+    def source(symbol, org, start, end):
+        queried.append((symbol, start, end))
+        return [progress] if len(queried) == 1 else [plan, old_monthly]
+
+    monkeypatch.setattr(collector, "notices", source)
+    try:
+        rows = collector.with_prior_plans(
+            "600880", "org", date(2024, 3, 28), date(2024, 5, 27), lambda *_: None
+        )
+        assert [r["announcementId"] for r in rows] == ["plan", "progress"]
+        assert len(queried) == 2 and queried[1][2] < queried[0][1]
+        assert collector.plan_searches[0]["recovered_plan_ids"] == ["plan"]
+    finally:
+        collector.close()
+
+
+def test_company_search_uses_official_cached_directory_and_marks_unsupported_market(tmp_path):
+    from jevstock.securities import SecurityDirectory
+
+    requests = []
+
+    def source(request):
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "stockList": [
+                    {"code": "600880", "zwjc": "测试主板", "pinyin": "cszb"},
+                    {"code": "300001", "zwjc": "测试创业", "pinyin": "cscy"},
+                ]
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(source)) as client:
+        directory = SecurityDirectory(tmp_path, client)
+        result = directory.search("测试")
+        assert result["items"][0]["supported"] is True and result["items"][1]["supported"] is False
+        assert directory.search("cszb")["items"][0]["symbol"] == "600880"
+        assert directory.search("600880")["items"][0]["name"] == "测试主板"
+        assert len(requests) == 1
+        saved = json.loads(directory.path.read_text())
+        saved["retrieved_at"] = "2020-01-01T00:00:00+08:00"
+        directory.path.write_text(json.dumps(saved))
+        directory.client = httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(503)))
+        assert directory.search("测试")["stale"] is True
+        directory.client.close()

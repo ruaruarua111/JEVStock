@@ -10,8 +10,10 @@ from typing import Literal
 from pydantic import Field
 
 from .data import SHANGHAI, Snapshot, StrictModel
+from .repurchase_evidence import canonical_plan_ids
 
 STATES = {"进行中": "active", "已完成": "completed", "已终止": "terminated", "待核验": "review"}
+FACTS_VERSION = "event-facts-v2"
 
 
 class EventFact(StrictModel):
@@ -30,6 +32,7 @@ class EventFact(StrictModel):
     shares: int | None = None
     amount_quote: str | None = None
     changes: list[str] = Field(default_factory=list)
+    plan_evidence_ids: list[str] = Field(default_factory=list)
 
 
 def latest_event_facts(facts: list[EventFact]) -> list[EventFact]:
@@ -69,6 +72,7 @@ def current_event_overview(facts: list[EventFact]) -> list[dict]:
             {
                 "symbol": head.symbol,
                 "plan_id": head.plan_id,
+                "plan_evidence_ids": head.plan_evidence_ids,
                 "state": head.state if len(states) == 1 else "review",
                 "available_at": latest,
                 "evidence_ids": [f.update_id for f in evidence],
@@ -122,6 +126,7 @@ def facts_from_report(snapshot: Snapshot, report: dict) -> list[EventFact]:
         raise ValueError("研究尚未成功，不能用空结果代替模型失败")
     as_of = date.fromisoformat(report["task"]["as_of"])
     docs = {a.id: a for a in snapshot.visible_documents(as_of, report["task"]["symbols"])}
+    aliases = canonical_plan_ids(list(docs.values()))
     origin = "live_models" if report["profile"] == "live" else "fixture_models"
     verified = origin == "fixture_models" or (
         report.get("model_audit_available")
@@ -141,7 +146,10 @@ def facts_from_report(snapshot: Snapshot, report: dict) -> list[EventFact]:
         result.append(
             EventFact(
                 symbol=update.symbol,
-                plan_id=plan.id,
+                plan_id=aliases.get(plan.id, plan.id),
+                plan_evidence_ids=sorted(
+                    key for key, target in aliases.items() if target == aliases.get(plan.id, plan.id)
+                ),
                 update_id=update.id,
                 state=STATES.get(row["status"], "review") if verified else "review",
                 available_at=available,
@@ -172,7 +180,14 @@ def facts_from_report(snapshot: Snapshot, report: dict) -> list[EventFact]:
                     evidence_quote=doc.text,
                 )
             )
-    ordered = sorted(result, key=lambda f: (f.available_at, f.disclosed_on, f.update_id))
+    grouped = {}
+    for fact in result:
+        key = (fact.symbol, fact.plan_id, fact.update_id)
+        prior = grouped.get(key)
+        if prior is not None and prior.state != fact.state:
+            fact = fact.model_copy(update={"state": "review"})
+        grouped[key] = fact
+    ordered = sorted(grouped.values(), key=lambda f: (f.available_at, f.disclosed_on, f.update_id))
     previous = {}
     for fact in ordered:
         if fact.plan_id is None:
@@ -186,6 +201,8 @@ def facts_from_report(snapshot: Snapshot, report: dict) -> list[EventFact]:
             fact.changes = [f"状态由 {prior.state} 变为 {fact.state}"]
         else:
             fact.changes = ["状态未变，更新披露证据"]
+        if len(fact.plan_evidence_ids) > 1:
+            fact.changes.append("方案公告与报告书的首次披露日一致，归为同一轮；各原件编号均保留")
         if (
             prior
             and fact.amount_fen is not None

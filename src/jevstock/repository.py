@@ -81,6 +81,7 @@ def dataset_summary(snapshot: Snapshot) -> dict:
         "companies": [c.model_dump() for c in snapshot.companies],
         "sessions": [d.isoformat() for d in snapshot.calendar],
         "announcement_count": len(snapshot.announcements),
+        "data_status": "partial" if snapshot.data_issues or not snapshot.bars else "complete",
         "bar_counts": counts,
         "research_available": bool(snapshot.announcements),
         "market_available": all(counts.values()),

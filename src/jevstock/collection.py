@@ -16,6 +16,7 @@ from .config import ROOT
 from .data import SHANGHAI, Company, Snapshot, StrictModel
 from .historical import reconcile_quotes
 from .ingest import fetch_announcement
+from .market_data import reconcile_sina
 from .repository import Repository, atomic_json
 
 
@@ -51,14 +52,64 @@ class PublicCollector:
         )
         self.owned_client = client is None
         self.sources = []
+        self.plan_searches = []
+        self.source_failures = []
+        self.fallbacks = []
 
     def close(self):
         if self.owned_client:
             self.client.close()
 
+    def is_plan(self, row):
+        title = re.sub(r"<[^>]+>", "", row["announcementTitle"])
+        return (
+            bool(re.search(r"回购报告书|回购.*方案", title))
+            and not re.search(r"进展|结果|完成|终止|调整|变更", title)
+            and not any(re.search(p, title) for p in self.spec["excluded_title_patterns"])
+        )
+
+    def with_prior_plans(self, symbol, org, start, end, progress):
+        rows = self.notices(symbol, org, start, end)
+        cursor = start
+        # 用户要的区间保留全部公告；向前只补方案，不导入整年的月度进展冒充所选范围。
+        for days in (180, 400, 730):
+            if any(self.is_plan(r) for r in rows):
+                break
+            earlier = end - timedelta(days=days)
+            if earlier >= cursor:
+                continue
+            progress("plan_backfill", 0, None)
+            old = self.notices(symbol, org, earlier, cursor - timedelta(days=1))
+            recovered = [r for r in old if self.is_plan(r)]
+            self.plan_searches.append(
+                {
+                    "symbol": symbol,
+                    "start": str(earlier),
+                    "end": str(cursor - timedelta(days=1)),
+                    "recovered_plan_ids": [r["announcementId"] for r in recovered],
+                }
+            )
+            rows.extend(recovered)
+            cursor = earlier
+        unique = {r["announcementId"]: r for r in rows}
+        if len(unique) > self.spec["max_documents"]:
+            raise ValueError("本次公告与补查方案超过下载上限，请缩小范围")
+        return sorted(unique.values(), key=lambda r: (r["announcementTime"], r["announcementId"]))
+
     def request(self, method: str, url: str, **kwargs):
-        response = self.client.request(method, url, **kwargs)
-        response.raise_for_status()
+        try:
+            response = self.client.request(method, url, **kwargs)
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            self.source_failures.append(
+                {
+                    "url": url,
+                    "query": kwargs.get("data") or kwargs.get("params"),
+                    "error_type": type(exc).__name__,
+                    "status": exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None,
+                }
+            )
+            raise
         if response.status_code != 200 or len(response.content) > 25 * 1024 * 1024:
             raise ValueError("来源没有返回完整的大小受限内容")
         digest = sha256(response.content).hexdigest()
@@ -149,22 +200,58 @@ class PublicCollector:
         while cursor <= end:
             until = min(end, cursor + timedelta(days=700))
             a = self.tencent(self.spec["calendar_symbols"]["tencent"], cursor, until)
-            b = self.sohu(self.spec["calendar_symbols"]["sohu"], cursor, until)
+            try:
+                b = self.sohu(self.spec["calendar_symbols"]["sohu"], cursor, until)
+                right = {date.fromisoformat(row[0]) for row in b if str(cursor) <= row[0] <= str(until)}
+            except httpx.HTTPError as exc:
+                b = self.sina_fallback(self.spec["calendar_symbols"]["tencent"], cursor, until, exc)
+                right = {date.fromisoformat(row["day"]) for row in b}
             left = {date.fromisoformat(row[0]) for row in a if str(cursor) <= row[0] <= str(until)}
-            right = {date.fromisoformat(row[0]) for row in b if str(cursor) <= row[0] <= str(until)}
             if not left or left != right:
                 raise ValueError("两家市场指数的交易日期不一致，不能生成研究日历")
             result.update(left)
             cursor = until + timedelta(days=1)
         return sorted(result)
 
+    def sina_fallback(self, symbol, start, end, error):
+        self.fallbacks.append(
+            {
+                "failed_source": self.spec["sohu"],
+                "error_type": type(error).__name__,
+                "status": error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None,
+                "replacement": self.spec["sina"],
+                "symbol": symbol,
+                "start": str(start),
+                "end": str(end),
+                "volume_comparison": "Sina shares / 100 rounded half up must equal Tencent whole lots",
+            }
+        )
+        raw = self.request(
+            "GET", self.spec["sina"], params={"symbol": symbol, "scale": 240, "ma": "no", "datalen": 1023}
+        )
+        if (
+            not isinstance(raw, list)
+            or not raw
+            or any(
+                not isinstance(r, dict) or not {"day", "open", "high", "low", "close", "volume"} <= r.keys()
+                for r in raw
+            )
+        ):
+            raise ValueError("备用新浪日线返回格式错误，未采用单源行情")
+        return [r for r in raw if str(start) <= r["day"] <= str(end)]
+
     def quotes(self, symbol, sessions, full_calendar, known):
         result = []
         raw_start = sessions[0] - timedelta(days=15)
         left = self.tencent(f"sh{symbol}", raw_start, sessions[-1])
-        right = self.sohu(f"cn_{symbol}", raw_start, sessions[-1])
+        alternate = False
+        try:
+            right = self.sohu(f"cn_{symbol}", raw_start, sessions[-1])
+        except httpx.HTTPError as exc:
+            right = self.sina_fallback(f"sh{symbol}", raw_start, sessions[-1], exc)
+            alternate = True
         a_rows = {r[0]: r for r in left}
-        b_rows = {r[0]: r for r in right}
+        b_rows = {r["day"] if alternate else r[0]: r for r in right}
         if len(a_rows) != len(left) or len(b_rows) != len(right):
             raise ValueError("来源行情有重复交易日")
         prior = max(d for d in full_calendar if d < sessions[0])
@@ -172,14 +259,23 @@ class PublicCollector:
         if any(str(d) not in a_rows or str(d) not in b_rows for d in expected):
             raise ValueError("所选行情或前收盘日缺失，不能猜测缺失日的市场状态")
         # 只校验实际消费的区间和前收盘日。额外下载的缓冲行不进入指标或账本。
-        reconciled, _ = reconcile_quotes(
-            {"code": 0, "data": {f"sh{symbol}": {"day": [a_rows[str(d)] for d in expected]}}},
-            [{"status": 0, "code": f"cn_{symbol}", "hq": [b_rows[str(d)] for d in expected]}],
-            symbol=symbol,
-            sessions=sessions,
-            previous_day=prior,
-            sources=(self.spec["tencent"], self.spec["sohu"]),
-        )
+        if alternate:
+            reconciled = reconcile_sina(
+                [a_rows[str(d)] for d in expected],
+                [b_rows[str(d)] for d in expected],
+                symbol,
+                sessions,
+                prior,
+            )
+        else:
+            reconciled, _ = reconcile_quotes(
+                {"code": 0, "data": {f"sh{symbol}": {"day": [a_rows[str(d)] for d in expected]}}},
+                [{"status": 0, "code": f"cn_{symbol}", "hq": [b_rows[str(d)] for d in expected]}],
+                symbol=symbol,
+                sessions=sessions,
+                previous_day=prior,
+                sources=(self.spec["tencent"], self.spec["sohu"]),
+            )
         for record in reconciled:
             day = date.fromisoformat(record["date"])
             audited = known.get((symbol, day))
@@ -203,7 +299,9 @@ class PublicCollector:
         notices = []
         for index, symbol in enumerate(task.symbols):
             progress("announcement_index", index, len(task.symbols))
-            notices.extend(self.notices(symbol, securities[symbol]["orgId"], history_start, task.end))
+            notices.extend(
+                self.with_prior_plans(symbol, securities[symbol]["orgId"], history_start, task.end, progress)
+            )
         if not notices:
             raise ValueError("查询范围内没有回购公告，请调整范围或上传已有资料")
         first_disclosure = min(
@@ -236,9 +334,7 @@ class PublicCollector:
                 # 原始目录仍完整落盘，排除清单也随采集记录保存。
                 excluded.append({"id": row["announcementId"], "title": title, "matched_pattern": reason})
                 continue
-            plan = bool(re.search(r"回购报告书|回购.*方案", title)) and not re.search(
-                r"进展|结果|完成|终止|调整|变更", title
-            )
+            plan = self.is_plan(row)
             role = "plan" if plan else "update"
             # 目录中的零点时间常只有日期精度，采用下一交易日可见的保守规则。
             published = datetime.fromtimestamp(row["announcementTime"] / 1000, SHANGHAI).date()
@@ -256,25 +352,36 @@ class PublicCollector:
                 self.root / "data/local/raw",
             )
             documents.append(doc)
-        if not any(d.role == "plan" for d in documents):
-            raise ValueError("查到进展但没有前序方案，请扩大方案回溯范围或补充原件")
+        issues = [
+            f"{symbol} 未找到前序回购方案（已在有界范围内补查）；现有公告保留，归属仍待核验"
+            for symbol in task.symbols
+            if not any(d.role == "plan" and d.symbol == symbol for d in documents)
+        ]
         known = {}
         for _, existing in Repository(self.root).datasets():
             if existing.kind == "source":
                 known.update({(b.symbol, b.date): b for b in existing.bars})
-        bars, issues = [], []
+        bars = []
         for index, symbol in enumerate(task.symbols):
             progress("reconcile_quotes", index, len(task.symbols))
             try:
                 bars.extend(self.quotes(symbol, sessions, full_calendar, known))
             except (ValueError, httpx.HTTPError) as exc:
                 # 公告仍可研究，但冲突行情不进入资料。界面必须显示部分完成与具体缺项。
-                issues.append(f"{symbol} 行情未导入：{exc}")
+                reason = (
+                    f"行情服务 HTTP {exc.response.status_code}"
+                    if isinstance(exc, httpx.HTTPStatusError)
+                    else "行情服务连接超时，请稍后重试或导入 CSV"
+                    if isinstance(exc, httpx.HTTPError)
+                    else str(exc)
+                )
+                issues.append(f"{symbol} 行情未导入：{reason}；已保存公告，不可进行决策回测")
+        progress("reconcile_quotes", len(task.symbols), len(task.symbols))
         snapshot = Snapshot(
             id="collected-" + sha256(f"{task.model_dump_json()}".encode()).hexdigest()[:16],
             kind="source",
             description="按选定证券与历史日期定向采集的回购资料",
-            source_note="来源目录和原件已保存。日历由两家市场指数日期核对，日线由两家来源核对。"
+            source_note="来源目录和原件已保存。日历和日线用腾讯＋搜狐核对；搜狐连接失败时尝试腾讯＋新浪，换源与单位校验记录另存。"
             "未核验的历史状态为 null，只可研究，不可交易。\n\n"
             + json.dumps(self.sources, ensure_ascii=False),
             calendar=sessions,
@@ -290,6 +397,9 @@ class PublicCollector:
                 "request": task.model_dump(mode="json"),
                 "sources": self.sources,
                 "excluded_documents": excluded,
+                "plan_backfill": self.plan_searches,
+                "source_failures": self.source_failures,
+                "source_fallbacks": self.fallbacks,
                 "data_issues": issues,
                 "dataset_key": snapshot.digest,
                 "unreviewed_bars": sum(b.special_treatment is None for b in snapshot.bars),
