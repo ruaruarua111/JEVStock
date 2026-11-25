@@ -36,9 +36,11 @@ export async function api(path, { method = "GET", body, fresh = false } = {}) {
             .map((d) => `${d.loc.slice(1).join(".")}: ${d.msg}`)
             .join("; ")
         : data.detail;
-      throw new Error(
+      const error = new Error(
         data.error?.message || details || `HTTP ${response.status}`,
       );
+      error.status = response.status;
+      throw error;
     }
     if (method !== "GET") invalidate();
     return data;

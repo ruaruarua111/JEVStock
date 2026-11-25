@@ -12,6 +12,21 @@ def make_ledger(tmp_path, snapshot, cash="100000.00"):
     return ledger, ledger.create_account("test", date(2026, 10, 14), cash)
 
 
+def test_reference_quote_is_read_only_and_matches_order_validation(tmp_path, snapshot):
+    ledger, account = make_ledger(tmp_path, snapshot)
+    before = ledger.state(account)
+    quote = ledger.quote(account, "600100")
+    assert quote["close_fen"] == 1026 and quote["lower_fen"] == 923 and quote["upper_fen"] == 1129
+    assert ledger.state(account) == before
+    with pytest.raises(TradingError, match="9.23 至 11.29"):
+        ledger.submit(account, "600100", "buy", 100, "11.30", "out-of-band")
+    ledger.submit(account, "600100", "buy", 100, "11.29", "upper-bound")
+    last = ledger.create_account("last", snapshot.calendar[-1], "100000.00")
+    blocked = ledger.quote(last, "600100")
+    assert not blocked["can_submit"] and blocked["lower_fen"] is None
+    assert "下一交易日" in blocked["reason"]
+
+
 @pytest.mark.parametrize(
     "qty,price,side",
     [

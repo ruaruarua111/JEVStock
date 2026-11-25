@@ -30,6 +30,8 @@ export async function render(ctx) {
     ),
   );
   const studies = (await ctx.api("/evaluations")).studies;
+  const studyName = (s) =>
+    `${t(s.display_name || s.id, s.display_name_en || s.id)} · ${s.companies.length > 1 ? t("跨公司对照", "Cross-company control") : t("跨轮次对照", "Cross-round control")}`;
   if (!studies.length) {
     root.append(
       notice(
@@ -43,13 +45,20 @@ export async function render(ctx) {
   const study = select(
     t("公告评测组", "Pairing study"),
     "study",
-    studies.map((s) => [
-      s.id,
-      t(s.display_name || s.id, s.display_name_en || s.id),
-    ]),
+    studies.map((s) => [s.id, studyName(s)]),
     draft.study || studies[0].id,
   );
   form.append(study, target);
+  form.append(
+    node(
+      "p",
+      "hint",
+      t(
+        `这里列的是 ${studies.length} 组带人工标签的配对评测，并非可交易公司的清单。跨公司组用于检查不同公司的公告会被排除；跨轮次组检查同公司不同回购方案。`,
+        `These are ${studies.length} labeled pairing studies, not a list of tradable stocks. Cross-company controls test issuer exclusion; cross-round controls test separate plans within one company.`,
+      ),
+    ),
+  );
   root.append(form);
   const output = panel();
   root.append(output);
@@ -96,11 +105,23 @@ export async function render(ctx) {
           if (study.querySelector("select").value !== selected.id) return;
           output.replaceChildren(
             node("h2", "", t("实际筛选结果", "Measured screening results")),
-            node(
-              "p",
-              "meta",
-              `${t(selected.display_name || selected.id, selected.display_name_en || selected.id)} · ${result.as_of}`,
-            ),
+            node("p", "meta", `${studyName(selected)} · ${result.as_of}`),
+          );
+          output.append(
+            metrics([
+              [
+                t("最初候选对", "Initial pairs"),
+                result.screening[0]["保留候选"],
+              ],
+              [
+                t("筛选后待核验", "Retained for review"),
+                result.screening.at(-1)["保留候选"],
+              ],
+              [
+                t("误删正确配对", "Correct pairs removed"),
+                result.screening.at(-1)["漏筛真配对"],
+              ],
+            ]),
           );
           const max = Math.max(
             ...result.screening.map((r) => r["保留候选"]),

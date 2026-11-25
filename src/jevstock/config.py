@@ -16,6 +16,8 @@ class Settings:
     slow_url: str = "http://127.0.0.1:8765/v1/"
     business_url: str = "http://127.0.0.1:8000/api/v1"
     profile: str = "fixture"
+    slow_provider: str = "codex"
+    inference_path: str = "cascade"
     # Uncalibrated Laya is overconfident. Default live cascade defers ALL booleans.
     # The high bound > 1 is supported by JEVDB and includes p == 1 in the slow band.
     cascade_low: float = 0.0
@@ -66,4 +68,12 @@ def codex_options() -> dict:
     timeout = int(configured.get("timeout_seconds", 240))
     if not 10 <= timeout <= 270:
         raise ValueError("Codex 超时必须在 10..270 秒之间，短于 JEVDB HTTP 超时")
-    return {"model": model, "reasoning_effort": effort, "timeout_seconds": timeout}
+    retry_timeout = int(configured.get("retry_timeout_seconds", 45))
+    if not 10 <= retry_timeout <= timeout:
+        raise ValueError("Codex 连续重连上限必须至少 10 秒且不大于单批上限")
+    return {
+        "model": model,
+        "reasoning_effort": effort,
+        "timeout_seconds": timeout,
+        "retry_timeout_seconds": retry_timeout,
+    }

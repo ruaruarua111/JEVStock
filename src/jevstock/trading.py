@@ -76,6 +76,20 @@ def supported(bar):
         raise TradingError("该交易日涉及 ST、涨跌幅例外或公司行动，超出当前模拟规则")
 
 
+def order_prices(snapshot: Snapshot, symbol: str, on: date):
+    """委托前只读当前收盘；界面参考价与真正下单共用同一价格范围。"""
+    if on == snapshot.calendar[-1]:
+        raise TradingError("快照内已无下一交易日")
+    bar = snapshot.bar(symbol, on)
+    if not bar:
+        raise TradingError("当前日无行情，无法检查委托")
+    supported(bar)
+    if bar.suspended or not bar.volume:
+        raise TradingError("停牌日不接受委托")
+    rules = rules_for_day(on)
+    return rules, price_band(fen(bar.close), rules)
+
+
 class Ledger:
     def __init__(self, path: str | Path, snapshot: Snapshot):
         self.path = Path(path)
@@ -259,19 +273,11 @@ class Ledger:
                 raise TradingError("方向或数量无效")
             if symbol not in {c.symbol for c in self.snapshot.companies}:
                 raise TradingError("证券不在该快照中")
-            if date.fromisoformat(a["day"]) == self.snapshot.calendar[-1]:
-                raise TradingError("快照内已无下一交易日")
-            bar = self.snapshot.bar(symbol, date.fromisoformat(a["day"]))
-            if not bar:
-                raise TradingError("当前日无行情，无法检查委托")
-            supported(bar)
-            if bar.suspended or not bar.volume:
-                raise TradingError("停牌日不接受委托")
-            reference = fen(bar.close)
-            rules = rules_for_day(date.fromisoformat(a["day"]))
-            lower, upper = price_band(reference, rules)
+            rules, (lower, upper) = order_prices(self.snapshot, symbol, date.fromisoformat(a["day"]))
             if not lower <= limit_price <= upper:
-                raise TradingError("委托价超出按当前收盘价计算的次日 ±10% 范围")
+                raise TradingError(
+                    f"委托价超出范围：请填 {Decimal(lower) / 100:.2f} 至 {Decimal(upper) / 100:.2f} 元（参考当前收盘价）"
+                )
             frozen = 0
             if side == "buy":
                 if qty % rules["lot"]:
@@ -310,6 +316,33 @@ class Ledger:
                 ],
             )
             return dict(conn.execute("SELECT * FROM orders WHERE id=?", [oid]).fetchone())
+
+    def quote(self, account: str, symbol: str) -> dict:
+        state = self.state(account)
+        on = date.fromisoformat(state["day"])
+        company = next((c for c in self.snapshot.companies if c.symbol == symbol), None)
+        if company is None:
+            raise TradingError("证券不在该快照中")
+        bar = self.snapshot.bar(symbol, on)
+        result = {
+            "symbol": symbol,
+            "name": company.name,
+            "day": state["day"],
+            "account_version": state["version"],
+            "close_fen": fen(bar.close) if bar else None,
+            "next_session": next((str(d) for d in self.snapshot.calendar if d > on), None),
+            "available_cash_fen": state["available_cash"],
+            "sellable_shares": next((p["available"] for p in state["positions"] if p["symbol"] == symbol), 0),
+            "lower_fen": None,
+            "upper_fen": None,
+            "can_submit": False,
+        }
+        try:
+            rules, (lower, upper) = order_prices(self.snapshot, symbol, on)
+            result.update(lower_fen=lower, upper_fen=upper, lot=rules["lot"], can_submit=True)
+        except TradingError as exc:
+            result["reason"] = str(exc)
+        return result
 
     def cancel(self, account: str, order_id: str, *, expected_day=None, expected_version=None):
         with self.connection() as conn:

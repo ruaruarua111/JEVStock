@@ -13,61 +13,71 @@
   <body>
     <a class="skip" href="#content">跳到工作区 / Skip to content</a>
     <aside class="sidebar" aria-label="主导航">
-      <a class="brand" href="/?view=research"
+      <a class="brand" href="/?view=home" data-view="home"
         ><img src="/assets/mark.svg" alt="" width="34" height="34" />JEVStock</a
       >
-      <div
-        class="side-label"
-        data-zh="研究与模拟"
-        data-en="Research & simulation"
-      >
-        研究与模拟
+      <div class="side-links">
+        <div
+          class="side-label"
+          data-zh="研究与模拟"
+          data-en="Research & simulation"
+        >
+          研究与模拟
+        </div>
+        <nav id="side-nav">
+          <a href="?view=home" data-view="home"
+            ><span class="nav-icon"></span
+            ><span data-zh="工作台" data-en="Overview">工作台</span></a
+          >
+          <a href="?view=data" data-view="data"
+            ><span class="nav-icon">▤</span
+            ><span data-zh="资料库" data-en="Data library">资料库</span></a
+          >
+          <a href="?view=research" data-view="research"
+            ><span class="nav-icon">⌕</span
+            ><span data-zh="公告研究" data-en="Announcement research"
+              >公告研究</span
+            ></a
+          >
+          <a href="?view=decisions" data-view="decisions"
+            ><span class="nav-icon">◇</span
+            ><span data-zh="决策建议" data-en="Decision rules"
+              >决策建议</span
+            ></a
+          >
+          <a href="?view=backtest" data-view="backtest"
+            ><span class="nav-icon">↗</span
+            ><span data-zh="决策回测" data-en="Decision backtests"
+              >决策回测</span
+            ></a
+          >
+          <a href="?view=account" data-view="account"
+            ><span class="nav-icon">▥</span
+            ><span data-zh="模拟账户" data-en="Paper accounts"
+              >模拟账户</span
+            ></a
+          >
+        </nav>
+        <div class="side-label" data-zh="核验与记录" data-en="Audit & history">
+          核验与记录
+        </div>
+        <nav>
+          <a href="?view=cases" data-view="cases"
+            ><span class="nav-icon"></span
+            ><span data-zh="案例演示" data-en="Guided cases">案例演示</span></a
+          >
+          <a href="?view=evaluation" data-view="evaluation"
+            ><span class="nav-icon">▦</span
+            ><span data-zh="公告配对评测" data-en="Pairing evaluation"
+              >公告配对评测</span
+            ></a
+          >
+          <a href="?view=history" data-view="history"
+            ><span class="nav-icon">◷</span
+            ><span data-zh="运行记录" data-en="Run history">运行记录</span></a
+          >
+        </nav>
       </div>
-      <nav id="side-nav">
-        <a href="?view=data" data-view="data"
-          ><span class="nav-icon">▤</span
-          ><span data-zh="资料库" data-en="Data library">资料库</span></a
-        >
-        <a href="?view=research" data-view="research"
-          ><span class="nav-icon">⌕</span
-          ><span data-zh="公告研究" data-en="Announcement research"
-            >公告研究</span
-          ></a
-        >
-        <a href="?view=decisions" data-view="decisions"
-          ><span class="nav-icon">◇</span
-          ><span data-zh="决策建议" data-en="Decision rules">决策建议</span></a
-        >
-        <a href="?view=backtest" data-view="backtest"
-          ><span class="nav-icon">↗</span
-          ><span data-zh="历史验证" data-en="Historical tests"
-            >历史验证</span
-          ></a
-        >
-        <a href="?view=account" data-view="account"
-          ><span class="nav-icon">▥</span
-          ><span data-zh="模拟账户" data-en="Paper accounts">模拟账户</span></a
-        >
-      </nav>
-      <div class="side-label" data-zh="核验与记录" data-en="Audit & history">
-        核验与记录
-      </div>
-      <nav>
-        <a href="?view=cases" data-view="cases"
-          ><span class="nav-icon"></span
-          ><span data-zh="案例演示" data-en="Guided cases">案例演示</span></a
-        >
-        <a href="?view=evaluation" data-view="evaluation"
-          ><span class="nav-icon">▦</span
-          ><span data-zh="公告配对评测" data-en="Pairing evaluation"
-            >公告配对评测</span
-          ></a
-        >
-        <a href="?view=history" data-view="history"
-          ><span class="nav-icon">◷</span
-          ><span data-zh="运行记录" data-en="Run history">运行记录</span></a
-        >
-      </nav>
       <div class="side-footer">
         <button
           id="service-button"
@@ -95,7 +105,19 @@
           ☰
         </button>
         <span id="breadcrumb">回购研究台</span>
+        <span class="top-tag"
+          >JEVDB
+          <span data-zh="语义研究" data-en="semantic research"
+            >语义研究</span
+          ></span
+        >
         <div class="top-actions">
+          <button
+            id="notifications-button"
+            class="icon-button compact"
+            aria-label="任务消息"
+            aria-haspopup="dialog"
+          ></button>
           <button id="language-button" class="compact">EN</button>
           <button id="theme-button" class="compact">◐ 跟随系统</button>
         </div>
@@ -125,31 +147,12 @@
           正在读取已保存的资料，导航可以先使用。
         </div>
       </div>
-      <nav class="flow-nav" aria-label="研究流程">
-        <a href="?view=data" data-view="data"
-          ><span>1</span
-          ><span data-zh="准备资料" data-en="Prepare data">准备资料</span></a
-        >
-        <a href="?view=research" data-view="research"
-          ><span>2</span
-          ><span data-zh="核对公告" data-en="Review evidence">核对公告</span></a
-        >
-        <a href="?view=decisions" data-view="decisions"
-          ><span>3</span
-          ><span data-zh="生成建议" data-en="Generate actions"
-            >生成建议</span
-          ></a
-        >
-        <a href="?view=backtest" data-view="backtest"
-          ><span>4</span
-          ><span data-zh="验证规则" data-en="Test rules">验证规则</span></a
-        >
-        <a href="?view=account" data-view="account"
-          ><span>5</span
-          ><span data-zh="模拟买卖" data-en="Paper orders">模拟买卖</span></a
-        >
-      </nav>
-      <div id="job-banner" class="job-banner" hidden aria-live="polite"></div>
+      <section
+        id="job-banner"
+        class="job-banner"
+        hidden
+        aria-label="后台任务 / Background tasks"
+      ></section>
       <main id="content" tabindex="-1">
         <div class="skeleton"></div>
         <div class="skeleton short"></div>
@@ -162,6 +165,15 @@
         JEVStock · 历史公告与日频模拟 · 上海时区
       </footer>
     </div>
+    <dialog id="notifications-dialog" aria-label="任务消息 / Task messages">
+      <div class="dialog-heading">
+        <h2 data-zh="任务消息" data-en="Task messages">任务消息</h2>
+        <button class="icon-button" data-close aria-label="关闭 / Close">
+          ×
+        </button>
+      </div>
+      <div id="notification-list" class="notification-list"></div>
+    </dialog>
     <dialog id="service-dialog">
       <div class="dialog-heading">
         <h2>服务连接 / Services</h2>

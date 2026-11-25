@@ -7,6 +7,7 @@ import platform
 import secrets
 import subprocess
 import sys
+from dataclasses import replace
 from datetime import date
 from hashlib import sha256
 from pathlib import Path
@@ -137,6 +138,7 @@ def main():
     jobs = sub.add_parser("job", help="读取或等待后台任务")
     jobs.add_argument("id")
     jobs.add_argument("--wait", action="store_true")
+    jobs.add_argument("--cancel", action="store_true", help="取消排队或正在运行的任务")
     collect = sub.add_parser("collect", help="按证券池与日期定向联网获取资料")
     collect.add_argument("--symbols", required=True)
     collect.add_argument("--start", type=date.fromisoformat, required=True)
@@ -182,7 +184,19 @@ def main():
     research.add_argument("--symbols", help="省略时使用所选快照中的公司")
     research.add_argument("--request", default="整理所选公司的回购计划及其最新进展，并列出证据")
     research.add_argument("--mode", choices=["fast", "slow", "cascade", "full"], default="full")
+    research.add_argument(
+        "--provider",
+        choices=["codex", "codex_deep", "deepseek"],
+        default="codex",
+        help="codex 保留原配置；codex_deep 使用 high；deepseek 使用 Flash 关闭长思考",
+    )
     research.add_argument("--wait", action="store_true", help="等待 API 后台任务完成")
+    research.add_argument(
+        "--inference",
+        choices=["cascade", "direct"],
+        default="cascade",
+        help="direct 由 JEVDB 直接调用核验器，仍保留 full 键筛选",
+    )
     research.add_argument("--output", type=Path, help="保存 API 研究结果")
     benchmark = sub.add_parser("benchmark")
     benchmark.add_argument("--snapshot", type=Path, required=True)
@@ -222,8 +236,12 @@ def main():
             parser.error("业务 API 的模式与 --profile 不同，请先重启为同一模式")
 
         def waiting(row):
+            current = row.get("model_activity", {}).get("current") or {}
             print(
-                json.dumps({k: row[k] for k in ("id", "status", "stage", "processed", "total")}),
+                json.dumps(
+                    {k: row[k] for k in ("id", "status", "stage", "processed", "total")}
+                    | {k: current[k] for k in ("provider", "phase", "items", "retry_count") if k in current}
+                ),
                 file=sys.stderr,
             )
 
@@ -246,7 +264,15 @@ def main():
                     for row in result["datasets"]
                 ]
         elif args.command == "job":
-            result = client.wait(args.id, waiting) if args.wait else client.get(f"/jobs/{args.id}")
+            if args.wait and args.cancel:
+                parser.error("--wait 不与 --cancel 同用")
+            result = (
+                client.post(f"/jobs/{args.id}/cancel", {})
+                if args.cancel
+                else client.wait(args.id, waiting)
+                if args.wait
+                else client.get(f"/jobs/{args.id}")
+            )
         elif args.command == "collect":
             result = client.post(
                 "/collections",
@@ -272,6 +298,8 @@ def main():
                     else [c["symbol"] for c in info["companies"]],
                     "as_of": str(args.as_of),
                     "mode": args.mode,
+                    "provider": args.provider,
+                    "inference": args.inference,
                     "request": args.request,
                     "request_key": uuid.uuid4().hex,
                 },
@@ -323,7 +351,7 @@ def main():
             args.output.write_text(output, encoding="utf-8")
             printed = {
                 "output": str(args.output),
-                "id": result.get("id"),
+                "id": result.get("id") or result.get("research_id"),
                 "status": result.get("status", "completed"),
             }
             if result.get("research_id"):
@@ -338,7 +366,7 @@ def main():
             print(json.dumps(printed, ensure_ascii=False, indent=2))
         else:
             print(output)
-        if result.get("status") in {"failed", "interrupted"}:
+        if result.get("status") in {"failed", "interrupted", "cancelled"}:
             raise SystemExit(1)
     elif args.command == "doctor":
         doctor()
@@ -423,7 +451,9 @@ def main():
             args.symbols.split(",") if args.symbols else [company.symbol for company in snapshot.companies]
         )
         task = compile_task(args.request, symbols, args.as_of, snapshot)
-        result = ResearchEngine(settings()).run(snapshot, task, args.mode)
+        result = ResearchEngine(
+            replace(settings(), slow_provider=args.provider, inference_path=args.inference)
+        ).run(snapshot, task, args.mode)
         print(
             json.dumps(
                 {

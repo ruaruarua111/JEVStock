@@ -66,7 +66,13 @@ export function lineChart(series, title, unit = t("元", "CNY"), bounds = {}) {
         "text",
         { x: 55, y: y(value) + 4, "text-anchor": "end" },
         value.toLocaleString("en-US", {
-          maximumFractionDigits: unit === "%" ? 3 : 0,
+          maximumFractionDigits:
+            unit === "%"
+              ? 3
+              : Math.min(
+                  4,
+                  Math.max(0, Math.ceil(-Math.log10((high - low) / 4)) + 1),
+                ),
         }),
       );
     }

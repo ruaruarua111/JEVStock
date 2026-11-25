@@ -49,7 +49,7 @@ export function executionTable(orders) {
       o.submitted_on,
       o.filled_on,
       o.symbol,
-      actionName(o.side),
+      badge(actionName(o.side), o.side === "buy" ? "buy" : "sell"),
       o.qty,
       money(o.limit_price),
       o.fill_price == null ? null : money(o.fill_price),
@@ -109,6 +109,34 @@ export function input(label, name, value = "", options = {}) {
   });
   return field(label, control);
 }
+export function cashInput(label, name, value = "100000.00") {
+  const wrapper = input(label, name, value, {
+    type: "number",
+    min: "0.01",
+    step: "0.01",
+    required: true,
+  });
+  const control = wrapper.querySelector("input"),
+    shortcuts = node("div", "cash-shortcuts");
+  for (const [amount, label] of [
+    [10000, t("1 万", "10k")],
+    [100000, t("10 万", "100k")],
+    [1000000, t("100 万", "1m")],
+  ]) {
+    const pick = button(
+      `¥ ${label}`,
+      () => {
+        if (control.disabled) return;
+        control.value = amount.toFixed(2);
+        control.dispatchEvent(new Event("change", { bubbles: true }));
+      },
+      "compact",
+    );
+    shortcuts.append(pick);
+  }
+  wrapper.append(shortcuts);
+  return wrapper;
+}
 export function select(label, name, rows, value, onChange) {
   const control = node("select");
   control.name = name;
@@ -148,7 +176,7 @@ export function table(headers, rows) {
   for (const values of rows) {
     const tr = node("tr");
     for (const value of values) {
-      const cell = node("td");
+      const cell = node("td", typeof value === "number" ? "numeric" : "");
       if (value instanceof Node) cell.append(value);
       else
         cell.textContent = value === null || value === undefined ? "—" : value;
@@ -172,6 +200,45 @@ export function metrics(values) {
     wrapper.append(item);
   }
   return wrapper;
+}
+export function coverageRing(value, total) {
+  const box = node("div", "coverage-ring");
+  const ratio = total ? Math.min(1, Math.max(0, value / total)) : 0;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 80 80");
+  svg.setAttribute("aria-hidden", "true");
+  for (const [color, dash] of [
+    ["var(--line)", null],
+    ["var(--accent)", `${ratio * 201.062} 201.062`],
+  ]) {
+    const circle = document.createElementNS(svg.namespaceURI, "circle");
+    for (const [key, val] of Object.entries({
+      cx: 40,
+      cy: 40,
+      r: 32,
+      fill: "none",
+      stroke: color,
+      "stroke-width": 4,
+      transform: "rotate(-90 40 40)",
+    }))
+      circle.setAttribute(key, val);
+    if (dash) circle.setAttribute("stroke-dasharray", dash);
+    svg.append(circle);
+  }
+  const center = node("div", "coverage-value");
+  center.append(
+    node("strong", "", `${Math.round(ratio * 100)}%`),
+    node("small", "", t("已核验", "Reviewed")),
+  );
+  box.append(svg, center);
+  box.setAttribute(
+    "aria-label",
+    t(
+      `可模拟交易日 ${value}/${total}`,
+      `Eligible trading sessions ${value}/${total}`,
+    ),
+  );
+  return box;
 }
 export function details(title, content, open = false) {
   const element = node("details");
@@ -199,7 +266,7 @@ export function empty(root, title, description, action) {
   if (action) box.append(action);
   root.append(box);
 }
-export async function busy(control, operation, target) {
+export async function busy(control, operation, target, available = () => true) {
   control.disabled = true;
   const original = control.textContent;
   control.replaceChildren(
@@ -213,7 +280,7 @@ export async function busy(control, operation, target) {
     target.prepend(notice(error.message, "error"));
   } finally {
     control.textContent = original;
-    control.disabled = false;
+    control.disabled = !available();
   }
 }
 
@@ -240,6 +307,8 @@ export function datePicker(label, name, dates, value, reasons = {}) {
   calendar.setAttribute("role", "dialog");
   calendar.setAttribute("aria-label", label);
   calendar.hidden = true;
+  const floating = typeof calendar.showPopover === "function";
+  if (floating) calendar.setAttribute("popover", "manual");
   let month = hidden.value.slice(0, 7);
   function render() {
     calendar.replaceChildren();
@@ -305,17 +374,40 @@ export function datePicker(label, name, dates, value, reasons = {}) {
         ),
       ),
     );
+    if (!calendar.hidden)
+      calendar
+        .querySelector(".selected, button:not(:disabled)")
+        ?.focus({ preventScroll: true });
   }
   function close() {
+    if (floating && calendar.matches(":popover-open")) calendar.hidePopover();
     calendar.hidden = true;
     trigger.setAttribute("aria-expanded", "false");
+    window.removeEventListener("resize", positionCalendar);
+    window.removeEventListener("scroll", scrollOutside, true);
+  }
+  function scrollOutside(event) {
+    if (!calendar.contains(event.target)) positionCalendar();
+  }
+  function positionCalendar() {
+    if (!floating || calendar.hidden) return;
+    const anchor = trigger.getBoundingClientRect(),
+      size = calendar.getBoundingClientRect();
+    calendar.style.left = `${Math.max(12, Math.min(anchor.left, innerWidth - size.width - 12))}px`;
+    calendar.style.top = `${Math.max(12, anchor.bottom + size.height + 8 < innerHeight ? anchor.bottom + 6 : anchor.top - size.height - 6)}px`;
   }
   trigger.addEventListener("click", () => {
     if (!calendar.hidden) return close();
     render();
     calendar.hidden = false;
+    if (floating) {
+      calendar.showPopover();
+      positionCalendar();
+    }
     trigger.setAttribute("aria-expanded", "true");
-    calendar.querySelector(".selected")?.focus();
+    calendar.querySelector(".selected")?.focus({ preventScroll: true });
+    window.addEventListener("resize", positionCalendar);
+    window.addEventListener("scroll", scrollOutside, true);
   });
   wrapper.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
@@ -324,14 +416,61 @@ export function datePicker(label, name, dates, value, reasons = {}) {
     }
   });
   wrapper.addEventListener("focusout", (event) => {
-    if (!wrapper.contains(event.relatedTarget)) close();
+    // 月份切换会重建日期按钮；等新焦点落下后再判断，不能当成点击到了外部。
+    if (wrapper.contains(event.relatedTarget)) return;
+    requestAnimationFrame(() => {
+      if (!wrapper.contains(document.activeElement)) close();
+    });
   });
   wrapper.append(labelNode, hidden, trigger, calendar);
   return wrapper;
 }
 
+// PDF 的换行多是版面折行；仅整理阅读排版，原始正文仍由资料接口保留。
+export function documentView(text) {
+  const article = node("article", "document document-prose");
+  let paragraph = "";
+  function flush() {
+    if (paragraph) article.append(node("p", "", paragraph));
+    paragraph = "";
+  }
+  for (const raw of String(text || "").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) {
+      flush();
+      continue;
+    }
+    if (
+      /^(证券代码|证券简称|公告编号|[一二三四五六七八九十]+[、．.]|[（(][一二三四五六七八九十0-9]+[）)]|特此公告)/.test(
+        line,
+      )
+    ) {
+      flush();
+      article.append(
+        node(
+          "p",
+          line.startsWith("证券") || line.startsWith("公告编号")
+            ? "document-reference"
+            : "document-section",
+          line,
+        ),
+      );
+    } else {
+      paragraph +=
+        (/[A-Za-z0-9]$/.test(paragraph) && /^[A-Za-z0-9]/.test(line)
+          ? " "
+          : "") + line;
+    }
+  }
+  flush();
+  return article;
+}
+
 export function parameterFields(defaults, draft = {}) {
-  const box = node("div", "grid");
+  const box = node("section", "parameters");
+  const top = node("div", "section-heading");
+  top.append(node("h3", "", t("仓位与风险", "Position and risk")));
+  const basic = node("div", "grid three");
   const names = {
     trend_window: ["均线交易日数", "Moving average sessions"],
     volatility_window: ["波动估计日数", "Volatility returns"],
@@ -344,18 +483,142 @@ export function parameterFields(defaults, draft = {}) {
     max_exposure: ["总仓位上限（比例）", "Total exposure cap (ratio)"],
     stop_loss: ["止损比例", "Stop loss fraction"],
   };
+  const visible = new Set(["daily_risk_budget", "max_position", "stop_loss"]);
+  const percents = new Set([
+    "daily_risk_budget",
+    "max_position",
+    "max_exposure",
+    "stop_loss",
+  ]);
+  const controls = new Map();
+  const percentageNames = {
+    daily_risk_budget: t("日波动预算（%）", "Daily volatility budget (%)"),
+    max_position: t("单证券仓位上限（%）", "Per-symbol cap (%)"),
+    max_exposure: t("总仓位上限（%）", "Total exposure cap (%)"),
+    stop_loss: t("止损幅度（%）", "Stop loss (%)"),
+  };
+  function editField(key, value, onChange) {
+    const percent = percents.has(key);
+    const wrapper = input(
+      percent ? percentageNames[key] : t(...names[key]),
+      "",
+      percent ? +(value * 100).toFixed(4) : value,
+      {
+        type: "number",
+        required: true,
+        step: percent ? "0.05" : "1",
+        min: percent ? "0.05" : key === "max_event_age" ? "1" : "2",
+        max: percent
+          ? key === "daily_risk_budget"
+            ? "10"
+            : key === "stop_loss"
+              ? "99.95"
+              : "100"
+          : key === "max_event_age"
+            ? "500"
+            : "250",
+      },
+    );
+    wrapper
+      .querySelector("input")
+      .addEventListener("change", (e) =>
+        onChange(Number(e.target.value) / (percent ? 100 : 1)),
+      );
+    wrapper.append(
+      node(
+        "span",
+        "hint parameter-default",
+        t(
+          `默认 ${percent ? +(defaults[key] * 100).toFixed(4) + "%" : defaults[key] + " 日"}`,
+          `Default ${percent ? +(defaults[key] * 100).toFixed(4) + "%" : defaults[key] + " sessions"}`,
+        ),
+      ),
+    );
+    return wrapper;
+  }
   for (const [key, value] of Object.entries(defaults)) {
     if (!(key in names)) continue;
-    box.append(
-      input(t(...names[key]), key, draft[key] ?? value, {
-        type: "number",
-        step: Number.isInteger(value) ? "1" : "0.0005",
-        min: "0",
-        required: true,
-      }),
+    const hidden = node("input");
+    Object.assign(hidden, {
+      type: "hidden",
+      name: key,
+      value: draft[key] ?? value,
+    });
+    controls.set(key, hidden);
+    box.append(hidden);
+    if (visible.has(key))
+      basic.append(
+        editField(key, Number(hidden.value), (next) => {
+          hidden.value = next;
+          hidden.dispatchEvent(new Event("change", { bubbles: true }));
+        }),
+      );
+  }
+  const modal = node("dialog", "parameter-dialog");
+  const header = node("div", "dialog-heading");
+  header.append(
+    node("h2", "", t("高级策略参数", "Advanced strategy settings")),
+    button("×", () => modal.close(), "icon-button"),
+  );
+  const editors = node("div", "grid"),
+    footer = node("div", "actions");
+  modal.addEventListener("close", () => editors.replaceChildren());
+  let pending = {};
+  footer.append(
+    button(t("取消", "Cancel"), () => modal.close()),
+    button(
+      t("应用设置", "Apply settings"),
+      () => {
+        if (
+          ![...editors.querySelectorAll("input")].every((c) =>
+            c.reportValidity(),
+          )
+        )
+          return;
+        for (const [key, value] of Object.entries(pending)) {
+          controls.get(key).value = value;
+          controls
+            .get(key)
+            .dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        updateSummary();
+        modal.close();
+      },
+      "primary",
+    ),
+  );
+  modal.append(header, editors, footer);
+  top.append(
+    button(
+      t("⚙ 高级设置", "⚙ Advanced"),
+      () => {
+        pending = {};
+        editors.replaceChildren();
+        for (const [key, control] of controls)
+          if (!visible.has(key)) {
+            pending[key] = Number(control.value);
+            editors.append(
+              editField(key, pending[key], (next) => {
+                pending[key] = next;
+              }),
+            );
+          }
+        modal.showModal();
+      },
+      "compact",
+    ),
+  );
+  const summary = node("p", "hint");
+  function updateSummary() {
+    summary.textContent = t(
+      `均线 ${controls.get("trend_window").value} 日 · 波动 ${controls.get("volatility_window").value} 日 · 事件有效 ${controls.get("max_event_age").value} 日 · 总仓位 ≤ ${+(Number(controls.get("max_exposure").value) * 100).toFixed(2)}%`,
+      `MA ${controls.get("trend_window").value} sessions · Volatility ${controls.get("volatility_window").value} returns · Event age ${controls.get("max_event_age").value} sessions · Total exposure ≤ ${+(Number(controls.get("max_exposure").value) * 100).toFixed(2)}%`,
     );
   }
-  return details(t("策略与风险参数", "Strategy and risk parameters"), box);
+  updateSummary();
+  box.prepend(top, basic);
+  box.append(summary, modal);
+  return box;
 }
 export function formParams(form, defaults) {
   const data = new FormData(form);

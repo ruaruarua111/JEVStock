@@ -8,6 +8,8 @@ import {
   badge,
   metrics,
   input,
+  field,
+  cashInput,
   select,
   datePicker,
   button,
@@ -22,6 +24,8 @@ import {
   stateName,
   empty,
   money,
+  pct,
+  documentView,
 } from "../ui.js";
 
 async function openDocument(ctx, id) {
@@ -36,12 +40,14 @@ async function openDocument(ctx, id) {
       `/datasets/${ctx.dataset.key}/documents/${encodeURIComponent(id)}`,
     );
     documentTitle(doc.title);
-    const meta = node(
-      "p",
-      "meta",
-      `${doc.symbol} · ${t("首次可见", "Available")} ${doc.available_at}`,
+    const meta = node("div", "evidence-meta");
+    meta.append(
+      badge(
+        `${ctx.dataset.companies.find((c) => c.symbol === doc.symbol)?.name || ""} ${doc.symbol}`,
+      ),
+      badge(`${t("首次可见", "Available")} ${doc.available_at.slice(0, 10)}`),
     );
-    const text = node("article", "document", doc.text);
+    const text = documentView(doc.text);
     body.replaceChildren(meta, text);
     if (doc.source_url?.startsWith("https://")) {
       const link = node("a", "button", t("打开官方 PDF", "Open official PDF"));
@@ -77,6 +83,23 @@ function facts(ctx, result, target) {
         ),
       ),
     );
+  target.append(
+    metrics([
+      [
+        t("JEVDB 语义查询", "JEVDB semantic queries"),
+        result.semantic_query_count ?? "—",
+      ],
+      [t("实际模型调用", "Actual model calls"), result.model_call_count ?? "—"],
+      [
+        t("原研究耗时（秒）", "Original research time (s)"),
+        result.elapsed_ms == null ? "—" : (result.elapsed_ms / 1000).toFixed(1),
+      ],
+      [
+        t("核验服务", "Review service"),
+        result.model_provider === "deepseek" ? "DeepSeek Flash" : "Codex",
+      ],
+    ]),
+  );
   if (result.error) target.append(notice(result.error, "error"));
   if (!result.facts.length)
     target.append(
@@ -103,8 +126,8 @@ function facts(ctx, result, target) {
         t("依据", "Evidence"),
       ],
       overview.map((f) => [
-        f.symbol,
-        f.plan_id,
+        `${ctx.dataset.companies.find((c) => c.symbol === f.symbol)?.name || ""} ${f.symbol}`,
+        result.document_titles?.[f.plan_id] || f.plan_id,
         badge(stateName(f.state), f.state === "review" ? "warn" : "good"),
         f.available_at.slice(0, 10),
         f.amount_fen === null ? null : money(f.amount_fen),
@@ -135,13 +158,51 @@ function facts(ctx, result, target) {
         ),
       ),
     );
-  for (const f of result.facts)
-    target.append(
-      details(
-        `${f.available_at.slice(0, 10)} · ${f.symbol} · ${stateName(f.state)} · ${t("证据摘录", "Evidence excerpt")}`,
-        node("article", "document", f.evidence_quote),
-      ),
+  const history = node("div", "evidence-cards");
+  for (const f of result.facts) {
+    const company =
+      ctx.dataset.companies.find((c) => c.symbol === f.symbol)?.name ||
+      f.symbol;
+    const entry = button(
+      "",
+      () => {
+        const modal = document.querySelector("#evidence-dialog");
+        documentTitle(
+          result.document_titles?.[f.update_id] ||
+            t("公告证据摘录", "Evidence excerpt"),
+        );
+        const meta = node("div", "evidence-meta");
+        meta.append(
+          badge(`${company} ${f.symbol}`),
+          badge(stateName(f.state), f.state === "review" ? "warn" : "good"),
+          node(
+            "span",
+            "meta",
+            `${t("首次可见", "Available")} ${f.available_at.slice(0, 10)}`,
+          ),
+        );
+        document.querySelector("#evidence-body").replaceChildren(
+          meta,
+          documentView(f.evidence_quote),
+          button(
+            t("查看完整原文与来源", "Read full filing and source"),
+            () => openDocument(ctx, f.update_id),
+            "primary",
+          ),
+        );
+        modal.showModal();
+      },
+      "evidence-card",
     );
+    entry.append(
+      node("span", "meta", f.available_at.slice(0, 10)),
+      node("strong", "", `${company} · ${f.symbol}`),
+      badge(stateName(f.state), f.state === "review" ? "warn" : "good"),
+      node("span", "evidence-open", t("查看摘录 →", "Read excerpt →")),
+    );
+    history.append(entry);
+  }
+  target.append(history);
   if (result.pending.length)
     target.append(
       details(t("待核验项", "Pending review"), jsonView(result.pending)),
@@ -204,6 +265,38 @@ function decisions(ctx, result, target) {
       `${result.as_of} · ${result.id.slice(0, 10)} · ${result.strategy_version}`,
     ),
   );
+  target.append(
+    node(
+      "p",
+      "decision-method",
+      result.use_events
+        ? t(
+            "方法：已核验公告 → 均线趋势 → 波动风险预算 → 现金／仓位约束。以下是这次输入产生的规则建议。",
+            "Method: verified events → moving-average trend → volatility risk budget → cash / position limits. These are rule-based actions for the current inputs.",
+          )
+        : t(
+            "方法：历史行情 → 均线趋势 → 波动风险预算 → 现金／仓位约束。此次未使用公告条件。",
+            "Method: prices → moving-average trend → volatility budget → cash / position limits. Event conditions are disabled.",
+          ),
+    ),
+  );
+  const method = node("div", "method-flow");
+  for (const [index, label] of [
+    result.use_events
+      ? t("已核验公告", "Verified events")
+      : t("历史行情", "Price history"),
+    t("均线趋势", "Trend filter"),
+    t("波动与资金约束", "Volatility and budget"),
+    t("动作与整手数量", "Actions and round lots"),
+  ].entries()) {
+    const step = node("div");
+    step.append(
+      node("span", "step-number", index + 1),
+      node("strong", "", label),
+    );
+    method.append(step);
+  }
+  target.append(method);
   if (result.research_id)
     target.append(
       node(
@@ -227,7 +320,7 @@ function decisions(ctx, result, target) {
         t("触发或未通过条件", "Reasons"),
       ],
       result.decisions.map((r) => [
-        r.symbol,
+        `${ctx.dataset.companies.find((c) => c.symbol === r.symbol)?.name || ""} ${r.symbol}`,
         badge(
           actionName(r.action),
           ["buy", "sell"].includes(r.action) ? "good" : "warn",
@@ -239,22 +332,67 @@ function decisions(ctx, result, target) {
     ),
   );
   for (const row of result.decisions) {
-    const content = node("div");
+    const content = node("section", "decision-evidence");
     content.append(
-      jsonView({
-        features: row.features,
-        target_budget_fen: row.target_budget_fen,
-        reserved_fen: row.reserved_fen,
-        event: row.event,
-        reasons: row.reasons,
-      }),
-    );
-    target.append(
-      details(
-        `${row.symbol} · ${t("行情、波动、预算与证据", "Prices, volatility, budget and evidence")}`,
-        content,
+      node(
+        "h3",
+        "",
+        `${row.symbol} · ${t("这条建议的依据", "Why this action")}`,
       ),
     );
+    const f = row.features;
+    content.append(
+      metrics([
+        [t("行情截至", "Price cutoff"), f.last_input_day || result.as_of],
+        [t("收盘价（元）", "Close (CNY)"), f.close || "—"],
+        [t("均线（元）", "Moving average (CNY)"), f.mean?.toFixed(3) || "—"],
+        [
+          t("历史日波动", "Historical daily volatility"),
+          f.volatility == null ? "—" : pct(f.volatility),
+        ],
+      ]),
+    );
+    const checks = node("div", "decision-checks");
+    checks.append(
+      badge(
+        f.ready
+          ? t("行情足够", "Enough price history")
+          : t("行情条件未满足", "Price history not ready"),
+        f.ready ? "good" : "warn",
+      ),
+    );
+    if (f.ready)
+      checks.append(
+        badge(
+          f.trend_pass
+            ? t("趋势通过", "Trend passed")
+            : t("趋势未通过", "Trend failed"),
+          f.trend_pass ? "good" : "warn",
+        ),
+      );
+    if (result.use_events)
+      checks.append(
+        badge(
+          row.event
+            ? `${t("回购状态", "Event")}: ${stateName(row.event.state)}`
+            : t("无实施中的可信事件", "No verified active event"),
+          row.event ? "good" : "warn",
+        ),
+      );
+    content.append(
+      checks,
+      details(
+        t("计算字段与原始依据", "Calculation fields and evidence"),
+        jsonView({
+          features: row.features,
+          target_budget_fen: row.target_budget_fen,
+          reserved_fen: row.reserved_fen,
+          event: row.event,
+          reasons: row.reasons,
+        }),
+      ),
+    );
+    target.append(content);
   }
   target.append(
     button(
@@ -315,10 +453,13 @@ export async function render(ctx) {
       t("证券范围", "Company scope"),
       "symbols",
       [
-        ["all", t("资料中的全部公司", "All companies in this dataset")],
+        ...(d.companies.length > 1
+          ? [["all", t("资料中的全部公司", "All companies in this dataset")]]
+          : []),
         ...d.companies.map((c) => [c.symbol, `${c.name} (${c.symbol})`]),
       ],
-      draft.symbols || "all",
+      draft.symbols ||
+        (d.companies.length === 1 ? d.companies[0].symbol : "all"),
     ),
     datePicker(
       t("历史截至日（收盘后）", "Historical cutoff (after close)"),
@@ -339,6 +480,7 @@ export async function render(ctx) {
     ),
   );
   const output = panel();
+  output.dataset.resultKind = isResearch ? "research" : "decision";
   if (isResearch) {
     const question = node("textarea");
     question.name = "request";
@@ -348,69 +490,121 @@ export async function render(ctx) {
         "整理所选公司的回购计划、实际进展和结果，列出公告证据",
         "整理所选公司的回购计划、实际进展和结果，列出公告证据",
       );
-    controls.append(details(t("研究问题", "Research question"), question));
-    const actions = node("div", "actions");
-    const saved = button(t("打开已核验报告", "Open verified research"), () =>
-      busy(
-        saved,
-        async () => {
-          const values = new FormData(controls);
-          const codes =
-            values.get("symbols") === "all"
-              ? d.companies.map((c) => c.symbol)
-              : [values.get("symbols")];
-          const coverage = await ctx.api(
-            `/research-coverage?dataset_key=${d.key}&as_of=${values.get("as_of")}&symbols=${codes.join(",")}`,
-            { fresh: true },
-          );
-          if (!coverage.records.length) {
-            output.replaceChildren(
-              notice(
-                t(
-                  "没有覆盖该时点可见公告的已核验报告。请运行一次实时模型研究，或调整截至日。",
-                  "No verified report covers the visible evidence at this date. Run live research or change the cutoff.",
-                ),
-                "warning",
-              ),
-            );
-            return;
-          }
-          const result = await ctx.api(
-            `/research-runs/${coverage.records[0].id}/facts`,
-          );
-          ctx.notify("research", {
-            ...result,
-            coverage_as_of: values.get("as_of"),
-          });
-        },
-        form,
+    question.placeholder = t(
+      "例如：整理所选公司的回购进展，列出完成或终止的证据",
+      "Example: summarize repurchase progress with completion or termination evidence",
+    );
+    const composer = field(
+      t("✎ 输入回购研究问题", "✎ Enter a repurchase research question"),
+      question,
+    );
+    composer.classList.add("research-composer");
+    composer.append(
+      node(
+        "p",
+        "hint",
+        t(
+          "可编辑的问题输入区 · 支持回购方案、进展、完成与终止研究；结果附公告证据。",
+          "Editable question · Research plans, progress, completion and termination with filing evidence.",
+        ),
       ),
     );
-    const run = button(t("运行实时模型研究", "Run live model research"));
+    controls.append(composer);
+    const actions = node("div", "actions");
+    const saved = button(
+      t("📂 打开已核验报告", "📂 Open verified research"),
+      () =>
+        busy(
+          saved,
+          async () => {
+            const values = new FormData(controls);
+            const codes =
+              values.get("symbols") === "all"
+                ? d.companies.map((c) => c.symbol)
+                : [values.get("symbols")];
+            const coverage = await ctx.api(
+              `/research-coverage?dataset_key=${d.key}&as_of=${values.get("as_of")}&symbols=${codes.join(",")}`,
+              { fresh: true },
+            );
+            if (!coverage.records.length) {
+              output.replaceChildren(
+                notice(
+                  t(
+                    "没有覆盖该时点可见公告的已核验报告。请运行一次实时模型研究，或调整截至日。",
+                    "No verified report covers the visible evidence at this date. Run live research or change the cutoff.",
+                  ),
+                  "warning",
+                ),
+              );
+              return;
+            }
+            const result = await ctx.api(
+              `/research-runs/${coverage.records[0].id}/facts`,
+            );
+            ctx.notify("research", {
+              ...result,
+              coverage_as_of: values.get("as_of"),
+            });
+          },
+          form,
+        ),
+    );
+    const quick = button(
+      t("⚡ 快速核验 · DeepSeek Flash", "⚡ Quick review · DeepSeek Flash"),
+    );
+    quick.type = "submit";
+    quick.value = "deepseek";
+    quick.className = "primary";
+    const run = button(t("🔎 深度核验 · Codex", "🔎 Deep review · Codex"));
     run.type = "submit";
-    run.className = "primary";
-    actions.append(saved, run);
+    run.value = "codex_deep";
+    actions.append(quick, run, saved);
     controls.append(actions);
     controls.append(
-      details(
+      node(
+        "p",
+        "hint",
         t(
-          "点击实时研究后，具体在做什么？",
-          "What happens during live research?",
-        ),
-        node(
-          "p",
-          "hint",
-          t(
-            "读取已经提取的公告正文 → 按截至日限制可见范围 → JEVDB 筛选并配对 → Laya 初判、Codex 逐项核验 → 保存事件和原文证据。单次 Codex 实测约 110 秒，整份研究可能数分钟；切页不会重新运行，也不会阻塞界面。",
-            "Reads extracted text → applies the cutoff → JEVDB screening and pairing → Laya and Codex checks → saves facts and evidence. A Codex check currently takes about 110 seconds. Navigation remains available during the background task.",
-          ),
+          "快速核验：JEVDB 直接调用 Flash，关闭长思考。深度核验：Laya 初判＋Codex high 核验，单批最多 240 秒。打开已有报告不调用模型。",
+          "Quick: JEVDB calls Flash directly with thinking disabled. Deep: Laya + Codex high reasoning, up to 240s per batch. Saved reports do not call models.",
         ),
       ),
     );
+    const process = node("div", "research-pipeline");
+    for (const [label, text] of [
+      [
+        t("① 限定资料", "① Scope inputs"),
+        t(
+          "读取已提取正文，按公司与日期限制可见公告",
+          "Read extracted text within company and cutoff",
+        ),
+      ],
+      [
+        "② JEVDB",
+        t(
+          "SQL 键筛选、语义配对与状态核对",
+          "SQL key screening, semantic joins and states",
+        ),
+      ],
+      [
+        t("③ 模型判断", "③ Model judgment"),
+        t(
+          "快速：Flash 直接核验；深度：Laya＋Codex，保留调用记录",
+          "Quick: direct Flash review. Deep: Laya + Codex. Calls are audited",
+        ),
+      ],
+    ]) {
+      const step = node("div");
+      step.append(node("strong", "", label), node("span", "", text));
+      process.append(step);
+    }
+    controls.append(process);
     controls.addEventListener("submit", (event) => {
       event.preventDefault();
+      const trigger = event.submitter || quick;
+      const provider = trigger.value || "deepseek";
       busy(
-        run,
+        trigger,
         async () => {
           const health = await ctx.api("/health", { fresh: true });
           if (
@@ -424,6 +618,26 @@ export async function render(ctx) {
                 "Source research needs connected live models. You can open a verified report first.",
               ),
             );
+          if (!health.models.providers?.[provider]?.available) {
+            document.querySelector("#service-dialog").showModal();
+            document
+              .querySelector("#service-details")
+              .append(
+                notice(
+                  provider === "deepseek"
+                    ? t(
+                        "快速通道尚未配置。在项目的 config/local/providers.toml 中填写 api_key，保存后再次核验即可。若修改模型或超时参数，请重启 8765 模型服务。密钥文件已排除出 Git。",
+                        "Quick review is not configured. Fill api_key in config/local/providers.toml, save, then try again. Restart model service 8765 if you change model or timeout settings. The key file is excluded from Git.",
+                      )
+                    : t(
+                        "深度核验不可用。请检查 Codex CLI 是否在 PATH 中、是否已登录，以及 jevstock.toml 的模型配置。",
+                        "Deep review is unavailable. Check Codex CLI, login and the model settings in jevstock.toml.",
+                      ),
+                  "warning",
+                ),
+              );
+            return;
+          }
           const values = new FormData(controls);
           await ctx.runJob("/research-runs", {
             dataset_key: d.key,
@@ -434,6 +648,8 @@ export async function render(ctx) {
             as_of: values.get("as_of"),
             request: values.get("request"),
             mode: "full",
+            provider,
+            inference: provider === "deepseek" ? "direct" : "cascade",
           });
         },
         form,
@@ -462,19 +678,19 @@ export async function render(ctx) {
       ],
       draft.account_id || "",
     );
-    const cashField = input(
+    const cashField = cashInput(
       t(
         "模拟资金／账户可用现金（元）",
         "Virtual cash / account available cash (CNY)",
       ),
       "cash",
       draft.cash || "100000.00",
-      { type: "number", min: "0.01", step: "0.01" },
     );
     const cashControl = cashField.querySelector("input");
+    const funding = node("div", "grid");
+    funding.append(accountChoice, cashField);
     controls.append(
-      accountChoice,
-      cashField,
+      funding,
       select(
         t("决策方式", "Decision method"),
         "use_events",
@@ -531,6 +747,9 @@ export async function render(ctx) {
         picker.querySelector("button").disabled = Boolean(account);
         row.querySelector(".date-field").replaceWith(picker);
         cashControl.disabled = Boolean(account);
+        cashField
+          .querySelectorAll(".cash-shortcuts button")
+          .forEach((b) => (b.disabled = Boolean(account)));
         cashControl.value = account
           ? (account.available_cash / 100).toFixed(2)
           : draft.cash || "100000.00";

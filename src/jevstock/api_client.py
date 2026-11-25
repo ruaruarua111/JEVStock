@@ -58,10 +58,19 @@ class APIClient:
         previous = None
         while True:
             row = self.get(f"/jobs/{key}")
-            signature = (row["status"], row["stage"], row["processed"], row["total"])
+            current = row.get("model_activity", {}).get("current") or {}
+            signature = (
+                row["status"],
+                row["stage"],
+                row["processed"],
+                row["total"],
+                current.get("phase"),
+                current.get("retry_count"),
+                int(time.monotonic() // 10),
+            )
             if signature != previous:
                 progress(row)
                 previous = signature
-            if row["status"] in {"succeeded", "failed", "interrupted"}:
+            if row["status"] in {"succeeded", "failed", "interrupted", "cancelled"}:
                 return row
             time.sleep(1)

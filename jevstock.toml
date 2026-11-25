@@ -3,6 +3,7 @@
 model = "gpt-6.1-sol"
 reasoning_effort = "low"
 timeout_seconds = 240
+retry_timeout_seconds = 45
 
 [jevdb]
 # Keep all Boolean decisions in the slow band until real, held-out calibration is reviewed.

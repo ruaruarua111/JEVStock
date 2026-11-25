@@ -53,6 +53,12 @@ def test_api_import_decision_account_conflict_and_job_recovery(tmp_path):
         state = client.post(
             "/api/v1/accounts", json={"dataset_key": key, "name": "API test", "on": on}
         ).json()
+        quote = client.get(
+            f"/api/v1/accounts/{state['id']}/quote", params={"dataset_key": key, "symbol": "600880"}
+        ).json()
+        assert quote["can_submit"] and quote["day"] == on and quote["account_version"] == state["version"]
+        assert quote["lower_fen"] <= quote["close_fen"] <= quote["upper_fen"]
+        assert "open" not in quote  # 下一交易日的开盘价不属于委托时已知信息。
         linked = client.post(
             "/api/v1/decision-runs",
             json={
@@ -147,6 +153,16 @@ def test_native_jevdb_research_restores_through_business_api(server_factory, sna
         )
         # 恢复只读同一份结果，不会建立新的研究或后台任务。
         assert len(client.get("/api/v1/jobs").json()["jobs"]) == 1
+        direct_job = client.post(
+            "/api/v1/research-runs", json=request | {"request_key": "direct-research", "inference": "direct"}
+        ).json()
+        direct = finished(client, direct_job["id"])
+        assert direct["status"] == "succeeded", direct
+        report = client.get(f"/api/v1/research-runs/{direct['result']['research_id']}").json()
+        assert report["configuration"]["jevdb_backend"] == "llm"
+        assert "jev_keys_overlap" in report["queries"][0]["sql"]
+        assert report["model_calls"] and all(c["stage"] == "slow" for c in report["model_calls"])
+        assert {f["state"] for f in direct["result"]["facts"]} == {f["state"] for f in result["facts"]}
 
 
 def test_unknown_real_flags_fail_experiment_instead_of_producing_cash_curve(tmp_path):

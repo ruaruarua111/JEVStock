@@ -110,6 +110,7 @@ export async function render(ctx) {
   const controls = node("div");
   const output = panel();
   const rules = panel();
+  rules.dataset.resultKind = "case";
   box.append(picker, controls);
   root.append(box, output, rules);
   function inputs() {

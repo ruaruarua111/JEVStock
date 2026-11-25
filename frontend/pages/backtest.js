@@ -6,8 +6,10 @@ import {
   heading,
   notice,
   table,
+  badge,
   metrics,
   input,
+  cashInput,
   select,
   datePicker,
   button,
@@ -127,13 +129,28 @@ function resultView(ctx, result, target) {
     result.differences.map((r) => [
       r.day,
       r.symbol,
-      actionName(r.event_action),
-      actionName(r.price_action),
+      badge(
+        actionName(r.event_action),
+        r.event_action === "buy"
+          ? "buy"
+          : r.event_action === "sell"
+            ? "sell"
+            : "",
+      ),
+      badge(
+        actionName(r.price_action),
+        r.price_action === "buy"
+          ? "buy"
+          : r.price_action === "sell"
+            ? "sell"
+            : "",
+      ),
       r.event_quantity,
       r.price_quantity,
       r.reasons.join("；"),
     ]),
   );
+  diff.classList.add("differences-table");
   target.append(
     details(
       t(
@@ -144,8 +161,40 @@ function resultView(ctx, result, target) {
       true,
     ),
   );
-  for (const g of result.groups) {
+  const ledgers = node("section", "strategy-ledgers"),
+    groupTabs = node("div", "result-tabs"),
+    groupPanes = node("div");
+  groupTabs.setAttribute("role", "tablist");
+  groupTabs.setAttribute(
+    "aria-label",
+    t(
+      "选择策略查看逐日决定和成交",
+      "Choose a strategy to inspect decisions and fills",
+    ),
+  );
+  ledgers.append(
+    node("h3", "", t("逐日决定与成交", "Daily decisions and fills")),
+    groupTabs,
+    groupPanes,
+  );
+  target.append(ledgers);
+  for (const [index, g] of result.groups.entries()) {
     const content = node("div");
+    content.id = `strategy-${result.id}-${g.group}`;
+    content.setAttribute("role", "tabpanel");
+    content.hidden = index !== 0;
+    const tab = button(names()[g.group], () => {
+      groupTabs
+        .querySelectorAll("button")
+        .forEach((b) => b.setAttribute("aria-selected", String(b === tab)));
+      [...groupPanes.children].forEach((p) => (p.hidden = p !== content));
+    });
+    tab.id = `tab-${content.id}`;
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-controls", content.id);
+    tab.setAttribute("aria-selected", String(index === 0));
+    content.setAttribute("aria-labelledby", tab.id);
+    groupTabs.append(tab);
     content.append(
       table(
         [
@@ -158,7 +207,10 @@ function resultView(ctx, result, target) {
         g.decisions.map((r) => [
           r.as_of,
           r.symbol,
-          actionName(r.action),
+          badge(
+            actionName(r.action),
+            r.action === "buy" ? "buy" : r.action === "sell" ? "sell" : "",
+          ),
           r.quantity,
           r.reasons.join("；"),
         ]),
@@ -183,14 +235,21 @@ function resultView(ctx, result, target) {
       node("h3", "", t("订单与费用", "Orders and fees")),
       executionTable(g.orders),
     );
-    target.append(
-      details(
-        names()[g.group] +
-          t("：逐日决定和成交", " — Daily decisions and fills"),
-        content,
-      ),
-    );
+    groupPanes.append(content);
   }
+  groupTabs.addEventListener("keydown", (event) => {
+    const buttons = [...groupTabs.querySelectorAll("button")],
+      index = buttons.indexOf(document.activeElement);
+    if (index < 0 || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    const next =
+      buttons[
+        (index + (event.key === "ArrowRight" ? 1 : buttons.length - 1)) %
+          buttons.length
+      ];
+    next.click();
+    next.focus();
+  });
   target.append(
     details(
       t("本次参数与研究来源", "Saved parameters and research provenance"),
@@ -218,10 +277,7 @@ export async function render(ctx) {
   const { root, dataset: d, draft } = ctx;
   heading(
     root,
-    t(
-      "比较同一条件下的交易规则",
-      "Compare trading rules under the same conditions",
-    ),
+    t("比较决策的历史表现", "Compare historical decision outcomes"),
     t(
       "看加入公告后，动作、数量、成本和权益发生了哪些变化。先做快速回放，再决定是否研究新的公告。",
       "Inspect how evidence changes actions, quantities, costs and equity. Replay verified evidence before running new model checks.",
@@ -280,11 +336,10 @@ export async function render(ctx) {
   );
   controls.append(
     row,
-    input(
+    cashInput(
       t("初始资金（元）", "Initial cash (CNY)"),
       "cash",
       draft.cash || "100000.00",
-      { type: "number", min: "0.01", step: "0.01", required: true },
     ),
   );
   const mode = select(
@@ -354,13 +409,9 @@ export async function render(ctx) {
   run.className = "primary";
   controls.append(run);
   watchForm(controls, draft);
-  const settings = details(
-    t("实验条件（展开修改）", "Experiment settings (expand to edit)"),
-    controls,
-    !ctx.results.backtest,
-  );
-  form.append(settings);
+  form.append(node("h2", "", t("实验条件", "Experiment settings")), controls);
   const output = panel();
+  output.dataset.resultKind = "backtest";
   root.append(output);
   if (ctx.results.backtest) resultView(ctx, ctx.results.backtest, output);
   else
@@ -374,7 +425,6 @@ export async function render(ctx) {
     );
   ctx.subscribe("backtest", (result) => {
     resultView(ctx, result, output);
-    settings.open = false;
     const picker = source.querySelector("select");
     if (
       result.research_ids?.length &&

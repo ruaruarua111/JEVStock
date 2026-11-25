@@ -53,6 +53,7 @@ class CodexRunner:
         options = codex_options()
         self.model, self.effort = options["model"], options["reasoning_effort"]
         self.timeout = timeout or options["timeout_seconds"]
+        self.retry_timeout = min(self.timeout, options["retry_timeout_seconds"])
         self.work_root = work_root or ROOT / "runtime" / "codex-jobs"
         self.lock = threading.Lock()
         # 分类子进程只读传入的公告。开发用 AGENTS 和宿主技能目录不属于公告证据。
@@ -80,7 +81,7 @@ class CodexRunner:
             if "skip_host_skill_discovery" in names:
                 self.context_flags.extend(["--enable", "skip_host_skill_discovery"])
 
-    def decide(self, messages: list[dict], schema: dict) -> Decision:
+    def decide(self, messages: list[dict], schema: dict, progress=None, cancelled=None) -> Decision:
         if not self.executable:
             raise ModelError("未找到 Codex CLI；安装官方 CLI 并登录后再使用慢系统")
         self.work_root.mkdir(parents=True, exist_ok=True)
@@ -126,15 +127,85 @@ class CodexRunner:
                 cwd=folder,
                 start_new_session=(os.name != "nt"),
             )
-            try:
-                stdout, stderr = proc.communicate(prompt, timeout=self.timeout)
-            except subprocess.TimeoutExpired as exc:
-                if os.name != "nt":
-                    os.killpg(proc.pid, signal.SIGKILL)
-                else:
-                    proc.kill()
+
+            def stop():
+                if proc.poll() is None:
+                    try:
+                        if os.name != "nt":
+                            os.killpg(proc.pid, signal.SIGKILL)
+                        else:
+                            proc.kill()
+                    except ProcessLookupError:
+                        pass
                 proc.communicate()
-                raise ModelError("Codex 慢系统超时；本次查询未完成，可检查登录、额度或连接") from exc
+
+            # communicate 可在超时后继续读取同一进程；只发送一次输入，不重发模型请求。
+            # 仅暴露事件种类和时间，不把模型思考内容或原始 stderr 送到页面。
+            deadline = time.monotonic() + self.timeout
+            consumed_out = consumed_err = 0
+            retry_started = None
+            first = True
+            while True:
+                if cancelled and cancelled():
+                    stop()
+                    raise ModelError("用户取消了本批 Codex 核验")
+                remaining = deadline - time.monotonic()
+                if retry_started is not None and time.monotonic() - retry_started >= self.retry_timeout:
+                    stop()
+                    raise ModelError(
+                        f"Codex 连接连续重试超过 {self.retry_timeout} 秒，已终止；请检查网络或使用快速核验"
+                    )
+                if remaining <= 0:
+                    stop()
+                    raise ModelError(
+                        f"Codex 本批等待超过 {self.timeout} 秒，已终止；可检查网络、登录或切换核验服务"
+                    )
+                try:
+                    stdout, stderr = proc.communicate(prompt if first else None, timeout=min(1, remaining))
+                    break
+                except subprocess.TimeoutExpired as exc:
+                    first = False
+                    out = exc.output or b""
+                    err = exc.stderr or b""
+                    out = out.decode("utf-8", "replace") if isinstance(out, bytes) else out
+                    err = err.decode("utf-8", "replace") if isinstance(err, bytes) else err
+                    # TimeoutExpired 的输出是累计快照。只消费完整行，避免半个 JSON 丢失。
+                    lines = out[: out.rfind("\n") + 1].splitlines()
+                    errors = err[: err.rfind("\n") + 1].splitlines()
+                    for line in lines[consumed_out:]:
+                        try:
+                            event = json.loads(line)
+                        except json.JSONDecodeError:
+                            continue
+                        network_event = event.get("type") in {"error", "turn.failed"} and re.search(
+                            r"reconnect|retry|disconnect|connection|timed? out", line, re.IGNORECASE
+                        )
+                        if network_event and retry_started is None:
+                            retry_started = time.monotonic()
+                        elif event.get("type", "").startswith("item."):
+                            retry_started = None
+                        if progress:
+                            progress(
+                                "retrying_connection"
+                                if network_event
+                                else "model_response"
+                                if event.get("type", "").startswith("item.")
+                                else "waiting_model"
+                            )
+                    for line in errors[consumed_err:]:
+                        if re.search(
+                            r"reconnect|retry|stream.*disconnect|connection.*(fail|closed)|timed? out",
+                            line,
+                            re.IGNORECASE,
+                        ):
+                            if retry_started is None:
+                                retry_started = time.monotonic()
+                            if progress:
+                                progress("retrying_connection")
+                    consumed_out, consumed_err = len(lines), len(errors)
+                except BaseException:
+                    stop()
+                    raise
             if proc.returncode or not output_path.exists():
                 # Do not surface raw CLI stderr, which may quote environment or provider credentials.
                 raise ModelError(
@@ -171,8 +242,9 @@ class CodexRunner:
 
 
 class LayaRunner:
-    def __init__(self, model_dir: Path | None = None):
+    def __init__(self, model_dir: Path | None = None, progress=lambda _: None):
         started = time.perf_counter()
+        progress("checking_weights")
         self.model_dir = model_dir or ROOT / "models" / "laya-multilingual"
         self.lock = threading.Lock()
         if not (self.model_dir / "model.safetensors").exists():
@@ -187,10 +259,12 @@ class LayaRunner:
         if manifest.get("sha256", {}).get("model.safetensors") != digest.hexdigest():
             raise ModelError("Laya 权重 SHA256 与下载记录不同")
         os.environ.setdefault("HF_HOME", str(ROOT / ".cache" / "huggingface"))
+        progress("importing_runtime")
         import laya
         import torch
 
         torch.set_num_threads(min(8, os.cpu_count() or 4))
+        progress("loading_checkpoint")
         self.agent = laya.load(str(self.model_dir), device="cpu")
         self.load_ms = round((time.perf_counter() - started) * 1000, 2)
 

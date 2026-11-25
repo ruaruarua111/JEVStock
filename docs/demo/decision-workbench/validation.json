@@ -831,5 +831,195 @@
       "decisions.py",
       "application.py"
     ]
-  }
+  },
+  "task_and_review_update": {
+    "checked_on": "2026-11-25",
+    "base_revision": "8f32bff",
+    "source_sha256": "e31a303f964d0886c3795c9bb481942ad6c35c645740647db092f4ddaa2af682",
+    "hash_convention": "Sorted frontend files plus src/jevstock/*.py and tests/*.py; relative path then bytes with LF newlines.",
+    "software": {
+      "pytest_passed": 140,
+      "pytest_seconds": 119.77,
+      "ruff": "passed",
+      "javascript_parse": "passed",
+      "pip_check": "passed",
+      "bash_syntax": "passed"
+    },
+    "direct_flash": [
+      {
+        "job_id": "1b2a35e2acdd4c5b9a5492905234ebdd",
+        "research_id": "368f111ce5274f7b858d68f7ac285c9c",
+        "job_status": "succeeded",
+        "report_status": "completed",
+        "as_of": "2024-06-07",
+        "inference_path": "direct",
+        "native_backend": "llm",
+        "elapsed_ms": 11972.93,
+        "job_wall_seconds": 12.276,
+        "semantic_queries": 6,
+        "model_calls": 6,
+        "fast_calls": 0,
+        "slow_calls": 6,
+        "all_calls_successful": true,
+        "states": [
+          "active"
+        ]
+      },
+      {
+        "job_id": "7842071ba1b04cad86e656ae9a450be5",
+        "research_id": "a04c347cf11546a7a6c3e3f99173d0d6",
+        "job_status": "succeeded",
+        "report_status": "completed",
+        "as_of": "2024-06-14",
+        "inference_path": "direct",
+        "native_backend": "llm",
+        "elapsed_ms": 5060.52,
+        "job_wall_seconds": 5.264,
+        "semantic_queries": 6,
+        "model_calls": 7,
+        "fast_calls": 0,
+        "slow_calls": 7,
+        "all_calls_successful": true,
+        "states": [
+          "completed"
+        ]
+      }
+    ],
+    "prior_flash_cascade": [
+      {
+        "job_id": "16b61525ab5746cea7dc91e23e60a6c1",
+        "research_id": "8dd12bb6a82f4940b207e18040a686ab",
+        "job_status": "succeeded",
+        "report_status": "completed",
+        "as_of": "2024-06-07",
+        "inference_path": "cascade",
+        "native_backend": "jev",
+        "elapsed_ms": 33461.89,
+        "job_wall_seconds": 37.298,
+        "semantic_queries": 6,
+        "model_calls": 10,
+        "fast_calls": 6,
+        "slow_calls": 4,
+        "all_calls_successful": true,
+        "states": [
+          "active"
+        ]
+      },
+      {
+        "job_id": "9b15fad294fc44b9a50614124e16e154",
+        "research_id": "3814f43fe1c345c5876218178bd2920b",
+        "job_status": "succeeded",
+        "report_status": "completed",
+        "as_of": "2024-06-14",
+        "inference_path": "cascade",
+        "native_backend": "jev",
+        "elapsed_ms": 70490.82,
+        "job_wall_seconds": 83.098,
+        "semantic_queries": 6,
+        "model_calls": 11,
+        "fast_calls": 7,
+        "slow_calls": 4,
+        "all_calls_successful": true,
+        "states": [
+          "completed"
+        ]
+      }
+    ],
+    "parallel_compute": {
+      "job_id": "e333c1fb8d0941d787c330f09a23097c",
+      "backtest_id": "06d5a18acb9142639a41b8241e7e7127",
+      "wall_seconds": 8.72,
+      "new_model_calls": 0,
+      "ran_while_codex_research_active": true
+    },
+    "codex_network_failure": {
+      "job_id": "eb6a46e5e42d4869976cce7ba42468d8",
+      "observed_retry_events": true,
+      "user_cancelled_in_browser": true,
+      "no_remaining_classifier_process_observed": true,
+      "note": "This real run preceded the 45-second continuous reconnect guard. The guard was subsequently verified with a controlled timeout test; the network-failed run is not counted as model acceptance."
+    },
+    "browser": {
+      "desktop_primary": true,
+      "dataset_json_export_import_same_sha256": true,
+      "advanced_settings_apply_cancel": true,
+      "cash_shortcut_and_100k_50k_quantities": [
+        1200,
+        600
+      ],
+      "decision_id_100k": "a8dc64178ba746ad80f6cebaba216b00",
+      "isolated_account_id": "50bdc09086b14df99149ef9a35fd9839",
+      "isolated_account_buy_fill_t1_sell_cancel": true,
+      "order_form_node_and_side_price_preserved": true,
+      "last_session_advance_and_order_disabled": true,
+      "failed_model_result_is_not_a_successful_job": "Regression test with persisted failure result and partial-evidence control",
+      "account_calendar_cross_month_and_overlay": true,
+      "reference_quote_account": "5600559e9e91420188318d8a93ec89a3",
+      "reference_quote_close_lower_upper_cny": [
+        14.32,
+        12.89,
+        15.75
+      ],
+      "history_evidence_modal_and_full_source": true,
+      "messages_restore_saved_results": true,
+      "delayed_old_restore_does_not_override_navigation": true,
+      "strategy_tabs_keyboard": true,
+      "narrow_diff_table_min_width": 920,
+      "english_dark_chart_labels": [
+        "Equity",
+        "Equity (CNY)"
+      ],
+      "viewport_document_main_widths": [
+        [
+          1920,
+          1920,
+          1708
+        ],
+        [
+          1440,
+          1440,
+          1228
+        ],
+        [
+          1024,
+          1024,
+          819
+        ],
+        [
+          768,
+          768,
+          563
+        ],
+        [
+          390,
+          390,
+          390
+        ]
+      ],
+      "native_browser_zoom_not_claimed": true,
+      "independent_reviews": [
+        "current_visual_review",
+        "current_ux_review"
+      ],
+      "review_fixes": "Compact scope summary and import action; human labels; remove storage implementation strip from main UI; preserve readable mobile difference columns. Latest desktop refinements and account refresh were checked by the primary agent."
+    },
+    "screenshots_sha256": {
+      "accounts-en-dark.png": "4c01ee7c24044ec50e4bfeb5b2a3a37073ff68cbf48130d776941e5a61cb9cbf",
+      "accounts.png": "b6a91b332ea3c6b6af79c23edef7300e451c743196799c6d47e0344b1eb9114a",
+      "backtest.png": "450b1347f9f4531be6c372916138369e9494d42dae54599baa65a1b6f65603b1",
+      "cases.png": "51ee2fd5476273325c6d446c206b4970890bb6a32d61963363b81ac9bd55c844",
+      "data.png": "cc9a371959dd842c5a3c92d44de3782066df5818e31df34e60784bdc36a02120",
+      "decisions.png": "b5f35e799dba46926feb248f1a94055c11c1f3e99fff8c87bb259de2735e13cf",
+      "evaluation.png": "c4824cd102f5d458a78380cbb42cc139c3e211426b58473c40c187d26e3080c5",
+      "evidence.png": "12d422f5ee7da81b0486c7469d3946fad95897a5ce5cf941a56c409d3e81751d",
+      "history.png": "679a651a4f2bc8bd030a6e75bca09415a71466133bb42d8ad7e897287507b614",
+      "home.png": "19059872d8d935fe8b5f41f46edf759188a2f90ebf62bee111f9ba45a8fc1eaa",
+      "import.png": "b4226e613f2a981d7bb318eda3ac3922915535bdb8c38c21148343f6bd1fdce7",
+      "messages.png": "4811c74851c2f641037bbd3758b2d3f2614d708f8ae0bd62d6d294fbe86cab77",
+      "research.png": "0c23ebd306ef8253ec72bdab0e1eb2db14d740de4ccab5b11d5172fcd166df6b",
+      "responsive.png": "b98133355f7bf3332462629a269db3fa4a6f9d33cc718fdc349b889006814297"
+    },
+    "scope": "Actual local runs and regression checks. No new-machine installation, broad-market scan, trained return predictor or out-of-sample profitability claim. API keys and runtime ledgers are excluded from Git."
+  },
+  "historical_screenshot_note": "Earlier html_frontend hashes refer to the preceding Git revision; task_and_review_update contains hashes of the current replacement screenshots."
 }

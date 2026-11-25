@@ -10,6 +10,7 @@ import {
   badge,
   metrics,
   input,
+  cashInput,
   select,
   datePicker,
   button,
@@ -82,11 +83,10 @@ export async function render(ctx) {
     );
     create.append(
       row,
-      input(
+      cashInput(
         t("初始资金（元）", "Initial cash (CNY)"),
         "cash",
-        draft.cash || "100000.00",
-        { type: "number", min: "0.01", step: "0.01", required: true },
+        (draft.prepare_new ? draft.cash : draft.creation_cash) || "100000.00",
       ),
     );
     const createButton = button(t("创建模拟账户", "Create paper account"));
@@ -95,6 +95,11 @@ export async function render(ctx) {
     createButton.disabled = !d.account_days.length;
     create.append(createButton);
     watchForm(create, draft);
+    create
+      .querySelector('[name="cash"]')
+      .addEventListener("change", (event) => {
+        draft.creation_cash = event.target.value;
+      });
     if (!d.account_days.length) {
       create.append(
         notice(
@@ -107,13 +112,25 @@ export async function render(ctx) {
         button(t("查看数据缺项", "Inspect data gaps"), () => ctx.go("data")),
       );
     }
-    toolbar.append(
-      details(
-        t("创建新账户", "Create a new account"),
+    if (!accounts.length || draft.prepare_new)
+      toolbar.append(
+        node("h3", "", t("创建新账户", "Create a new account")),
         create,
-        !accounts.length || draft.prepare_new,
-      ),
-    );
+      );
+    else {
+      const modal = node("dialog");
+      modal.setAttribute("aria-label", t("创建新账户", "Create a new account"));
+      const header = node("div", "dialog-heading");
+      header.append(
+        node("h2", "", t("创建新账户", "Create a new account")),
+        button("×", () => modal.close(), "icon-button"),
+      );
+      modal.append(header, create);
+      toolbar.append(
+        button(t("＋ 新建账户", "＋ New account"), () => modal.showModal()),
+        modal,
+      );
+    }
     target.append(toolbar);
     create.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -129,15 +146,17 @@ export async function render(ctx) {
           });
           draft.account_id = account.id;
           draft.prepare_new = false;
-          ctx.toast(t("账户已创建。", "Account created."));
+          const createDialog = create.closest("dialog");
           await refresh();
+          createDialog?.close();
+          ctx.toast(t("账户已创建。", "Account created."));
         },
         toolbar,
       );
     });
     if (!draft.account_id) return;
     ctx.selectAccount(draft.account_id);
-    const state = await ctx.api(
+    let state = await ctx.api(
       `/accounts/${draft.account_id}?dataset_key=${d.key}`,
       { fresh: true },
     );
@@ -181,9 +200,13 @@ export async function render(ctx) {
           advance,
           async () => {
             await ctx.post(`/accounts/${state.id}/advance`, operation());
-            await refresh();
+            await refreshState();
           },
           replay,
+          () => {
+            const day = d.sessions.find((day) => day > state.day);
+            return Boolean(day && d.account_days.includes(day));
+          },
         ),
       "primary",
     );
@@ -197,33 +220,37 @@ export async function render(ctx) {
     target.append(replay);
     const split = node("div", "split wide-left");
     const curve = panel(t("账户权益", "Account equity"));
-    const pnl = state.equity - state.initial_cash;
-    curve.append(
-      metrics([
-        [t("总权益（元）", "Equity (CNY)"), money(state.equity)],
-        [
-          t("可用现金（元）", "Available cash (CNY)"),
-          money(state.available_cash),
-        ],
-        [
-          t("累计损益（元）", "PnL (CNY)"),
-          (pnl > 0 ? "+" : "") + money(pnl),
-          pnl > 0 ? "up" : pnl < 0 ? "down" : "",
-        ],
-      ]),
-      lineChart(
-        [
-          {
-            name: state.name,
-            points: state.equity_history.map((p) => ({
-              day: p.day,
-              value: p.total / 100,
-            })),
-          },
-        ],
-        t("权益", "Equity"),
-      ),
-    );
+    function drawCurve() {
+      const pnl = state.equity - state.initial_cash;
+      curve.replaceChildren(
+        node("h2", "", t("账户权益", "Account equity")),
+        metrics([
+          [t("总权益（元）", "Equity (CNY)"), money(state.equity)],
+          [
+            t("可用现金（元）", "Available cash (CNY)"),
+            money(state.available_cash),
+          ],
+          [
+            t("累计损益（元）", "PnL (CNY)"),
+            (pnl > 0 ? "+" : "") + money(pnl),
+            pnl > 0 ? "up" : pnl < 0 ? "down" : "",
+          ],
+        ]),
+        lineChart(
+          [
+            {
+              name: state.name,
+              points: state.equity_history.map((p) => ({
+                day: p.day,
+                value: p.total / 100,
+              })),
+            },
+          ],
+          t("权益", "Equity"),
+        ),
+      );
+    }
+    drawCurve();
     const orderPanel = panel(t("提交限价委托", "Place a limit order"));
     const order = node("form");
     order.className = "order-grid";
@@ -288,6 +315,20 @@ export async function render(ctx) {
     const submit = button(t("确认并提交委托", "Confirm and submit order"));
     submit.type = "submit";
     submit.className = "primary";
+    const sideControl = order.querySelector('[name="side"]');
+    const showSide = () => {
+      sideControl.className = "";
+      submit.className =
+        sideControl.value === "buy"
+          ? "primary submit-buy"
+          : "primary submit-sell";
+      submit.textContent =
+        sideControl.value === "buy"
+          ? t("提交买入委托", "Submit buy order")
+          : t("提交卖出委托", "Submit sell order");
+    };
+    sideControl.addEventListener("change", showSide);
+    showSide();
     order.append(
       submit,
       node(
@@ -299,7 +340,96 @@ export async function render(ctx) {
         ),
       ),
     );
-    submit.disabled = !d.account_days.includes(state.day);
+    const quoteBox = node("section", "order-quote");
+    order.insertBefore(quoteBox, order.children[2]);
+    const stock = order.querySelector('[name="symbol"]'),
+      price = order.querySelector('[name="limit"]');
+    let quoteVersion = 0,
+      quoteCanSubmit = false;
+    async function showQuote() {
+      const version = ++quoteVersion;
+      quoteCanSubmit = false;
+      submit.disabled = true;
+      quoteBox.replaceChildren(
+        node(
+          "p",
+          "hint",
+          t("读取账户当日参考价…", "Loading the account-date quote…"),
+        ),
+      );
+      try {
+        const quote = await ctx.api(
+          `/accounts/${state.id}/quote?dataset_key=${d.key}&symbol=${stock.value}`,
+          { fresh: true },
+        );
+        if (
+          version !== quoteVersion ||
+          refreshVersion !== versionOfAccount ||
+          ctx.signal.aborted
+        )
+          return;
+        if (quote.account_version !== state.version)
+          throw new Error(
+            t(
+              "账户已发生变化，请重新选择账户刷新。",
+              "Account changed. Select the account again to refresh.",
+            ),
+          );
+        const header = node("div", "quote-heading");
+        header.append(
+          node("strong", "", `${quote.name} ${quote.symbol}`),
+          node("span", "meta", quote.day),
+        );
+        quoteBox.replaceChildren(
+          header,
+          node(
+            "div",
+            "reference-price",
+            `${t("参考收盘价", "Reference close")}  ¥ ${quote.close_fen == null ? "—" : money(quote.close_fen)}`,
+          ),
+        );
+        if (quote.can_submit) {
+          quoteBox.append(
+            node(
+              "p",
+              "limit-range",
+              t(
+                `可填限价：¥ ${money(quote.lower_fen)} — ¥ ${money(quote.upper_fen)}`,
+                `Allowed limit: ¥ ${money(quote.lower_fen)} — ¥ ${money(quote.upper_fen)}`,
+              ),
+            ),
+          );
+          price.min = (quote.lower_fen / 100).toFixed(2);
+          price.max = (quote.upper_fen / 100).toFixed(2);
+          quoteBox.append(
+            button(
+              t("按参考收盘价填写", "Use reference close"),
+              () => {
+                price.value = (quote.close_fen / 100).toFixed(2);
+              },
+              "compact",
+            ),
+          );
+        } else quoteBox.append(notice(quote.reason, "warning"));
+        quoteBox.append(
+          node(
+            "p",
+            "hint",
+            t(
+              `可卖 ${quote.sellable_shares} 股 · 可用现金 ¥ ${money(quote.available_cash_fen)}。下一交易日 ${quote.next_session || "无"}，满足条件才尝试成交。`,
+              `Sellable ${quote.sellable_shares} shares · Cash ¥ ${money(quote.available_cash_fen)}. Next session ${quote.next_session || "none"}; execution depends on conditions.`,
+            ),
+          ),
+        );
+        quoteCanSubmit = quote.can_submit;
+        submit.disabled = !quoteCanSubmit;
+      } catch (error) {
+        quoteBox.replaceChildren(notice(error.message, "error"));
+      }
+    }
+    const versionOfAccount = version;
+    stock.addEventListener("change", showQuote);
+    showQuote();
     let pending;
     order.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -313,7 +443,13 @@ export async function render(ctx) {
             side: values.get("side"),
             quantity: Number(values.get("quantity")),
             limit: String(values.get("limit")),
-            decision_id: rowSuggestion ? suggestion.id : null,
+            decision_id:
+              rowSuggestion &&
+              suggestion.as_of === state.day &&
+              (!suggestion.account_version ||
+                suggestion.account_version === state.version)
+                ? suggestion.id
+                : null,
           };
           const signature = JSON.stringify([
             payload.symbol,
@@ -333,94 +469,140 @@ export async function render(ctx) {
               "Order submitted; execution is pending.",
             ),
           );
-          await refresh();
+          await refreshState();
         },
         orderPanel,
+        () => quoteCanSubmit,
       );
     });
     orderPanel.append(order);
     split.append(curve, orderPanel);
     target.append(split);
     const records = panel(t("持仓、订单与资金", "Positions, orders and cash"));
-    records.append(
-      node("h3", "", t("持仓与可卖数量", "Positions and sellable quantities")),
-      table(
-        [
-          t("证券", "Symbol"),
-          t("持仓", "Held"),
-          t("可卖", "Sellable"),
-          t("市值（元）", "Market value (CNY)"),
-          t("浮动损益（元）", "Unrealized PnL (CNY)"),
-        ],
-        state.positions.map((p) => [
-          p.symbol,
-          p.qty,
-          p.available,
-          money(p.market_value),
-          money(p.unrealized),
-        ]),
-      ),
-      node("h3", "", t("订单与成交", "Orders and fills")),
-    );
-    records.append(
-      table(
-        [
-          t("下单日", "Order date"),
-          t("证券", "Symbol"),
-          t("方向", "Side"),
-          t("数量", "Quantity"),
-          t("限价（元）", "Limit (CNY)"),
-          t("状态", "Status"),
-          t("成交日", "Fill date"),
-          t("成交价（元）", "Fill (CNY)"),
-          t("费用明细（元）", "Fees (CNY)"),
-          t("操作", "Action"),
-        ],
-        state.orders.map((o) => {
-          const cancel = button(
-            t("撤单", "Cancel"),
-            () =>
-              busy(
-                cancel,
-                async () => {
-                  await ctx.post(
-                    `/accounts/${state.id}/orders/${o.id}/cancel`,
-                    operation(),
-                  );
-                  await refresh();
-                },
-                records,
+    function drawRecords() {
+      records.replaceChildren(
+        node("h2", "", t("持仓、订单与资金", "Positions, orders and cash")),
+        node(
+          "h3",
+          "",
+          t("持仓与可卖数量", "Positions and sellable quantities"),
+        ),
+        table(
+          [
+            t("证券", "Symbol"),
+            t("持仓", "Held"),
+            t("可卖", "Sellable"),
+            t("市值（元）", "Market value (CNY)"),
+            t("浮动损益（元）", "Unrealized PnL (CNY)"),
+          ],
+          state.positions.map((p) => [
+            p.symbol,
+            p.qty,
+            p.available,
+            money(p.market_value),
+            money(p.unrealized),
+          ]),
+        ),
+        node("h3", "", t("订单与成交", "Orders and fills")),
+      );
+      records.append(
+        table(
+          [
+            t("下单日", "Order date"),
+            t("证券", "Symbol"),
+            t("方向", "Side"),
+            t("数量", "Quantity"),
+            t("限价（元）", "Limit (CNY)"),
+            t("状态", "Status"),
+            t("成交日", "Fill date"),
+            t("成交价（元）", "Fill (CNY)"),
+            t("费用明细（元）", "Fees (CNY)"),
+            t("操作", "Action"),
+          ],
+          state.orders.map((o) => {
+            const cancel = button(
+              t("撤单", "Cancel"),
+              () =>
+                busy(
+                  cancel,
+                  async () => {
+                    await ctx.post(
+                      `/accounts/${state.id}/orders/${o.id}/cancel`,
+                      operation(),
+                    );
+                    await refreshState();
+                  },
+                  records,
+                ),
+              "compact",
+            );
+            cancel.disabled = o.state !== "open";
+            return [
+              o.submitted_on,
+              o.symbol,
+              badge(actionName(o.side), o.side === "buy" ? "buy" : "sell"),
+              o.qty,
+              money(o.limit_price),
+              badge(
+                stateName(o.state),
+                o.state === "filled"
+                  ? "good"
+                  : o.state === "open"
+                    ? "warn"
+                    : "",
               ),
-            "compact",
-          );
-          cancel.disabled = o.state !== "open";
-          return [
-            o.submitted_on,
-            o.symbol,
-            actionName(o.side),
-            o.qty,
-            money(o.limit_price),
-            badge(
-              stateName(o.state),
-              o.state === "filled" ? "good" : o.state === "open" ? "warn" : "",
-            ),
-            o.filled_on,
-            o.fill_price == null ? null : money(o.fill_price),
-            feeSummary(o),
-            cancel,
-          ];
-        }),
-      ),
-      details(
-        t("资金流水与完整回执", "Cash ledger and full receipts"),
-        jsonView({
-          cash_events: state.cash_events,
-          last_advance: state.last_advance,
-          orders: state.orders,
-        }),
-      ),
-    );
+              o.filled_on,
+              o.fill_price == null ? null : money(o.fill_price),
+              feeSummary(o),
+              cancel,
+            ];
+          }),
+        ),
+        details(
+          t("资金流水与完整回执", "Cash ledger and full receipts"),
+          jsonView({
+            cash_events: state.cash_events,
+            last_advance: state.last_advance,
+            orders: state.orders,
+          }),
+        ),
+      );
+    }
+    drawRecords();
     target.append(records);
+
+    // 委托表单保持原节点，只刷新会受交易影响的数据，避免方向、限价和焦点被重置。
+    async function refreshState() {
+      const updated = await ctx.api(
+        `/accounts/${state.id}?dataset_key=${d.key}`,
+        { fresh: true },
+      );
+      if (
+        refreshVersion !== versionOfAccount ||
+        draft.account_id !== updated.id ||
+        ctx.signal.aborted
+      )
+        return;
+      state = updated;
+      const following = d.sessions.find((day) => day > state.day);
+      replay.querySelector(".metrics").replaceWith(
+        metrics([
+          [t("账户日期", "Account date"), state.day],
+          [
+            t("下一个交易日", "Next session"),
+            following || t("已到期末", "End of data"),
+          ],
+        ]),
+      );
+      progress.value = d.sessions.indexOf(state.day);
+      advance.disabled = !following || !d.account_days.includes(following);
+      const option = toolbar.querySelector("select")?.selectedOptions[0];
+      if (option) option.textContent = `${state.name} · ${state.day}`;
+      drawCurve();
+      drawRecords();
+      orderPanel.querySelector(":scope > .notice")?.remove();
+      await showQuote();
+    }
   }
   await refresh();
 }

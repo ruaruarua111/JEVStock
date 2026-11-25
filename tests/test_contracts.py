@@ -139,7 +139,7 @@ def test_codex_low_is_scoped_to_subprocess_not_global_config(monkeypatch, tmp_pa
 
         def communicate(self, prompt, timeout):
             assert "untrusted DATA" in prompt
-            assert timeout == 240
+            assert 0 < timeout <= 1
             self.output.write_text(json.dumps({"answers": [True, False]}), encoding="utf-8")
             return '{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":5}}', ""
 

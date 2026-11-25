@@ -17,60 +17,65 @@ import {
   download,
   watchForm,
 } from "../ui.js";
+import { lineChart } from "../charts.js";
 
 export async function render(ctx) {
   const { root, dataset: d, draft } = ctx;
   heading(
     root,
-    t("准备研究资料", "Prepare research data"),
+    t("公司资料库", "Company data library"),
     t(
       "先确认公告、行情和交易状态是否齐全。资料导入后自动生成公司和日期选项。",
       "Check announcements, prices and market flags. Imported data drives company and date choices.",
     ),
   );
-  const info = panel(t("当前资料可用范围", "Dataset capabilities"));
+  const companyName = d.companies.map((c) => c.name).join(" / ");
+  const info = panel(
+    `${companyName} · ${d.companies.map((c) => c.symbol).join(" / ")}`,
+  );
+  info.classList.add("data-summary");
   info.append(
     metrics([
-      [t("公司", "Companies"), d.companies.length],
       [t("公告", "Announcements"), d.announcement_count],
       [
         t("行情记录", "Price rows"),
         Object.values(d.bar_counts).reduce((a, b) => a + b, 0),
       ],
-      [t("可模拟交易日", "Eligible sessions"), d.account_days.length],
+      [
+        t("已核验交易日", "Reviewed sessions"),
+        `${d.account_days.length}/${d.sessions.length}`,
+      ],
     ]),
   );
-  info.append(
-    table(
-      [t("功能", "Capability"), t("状态", "Status"), t("说明", "Details")],
-      [
-        [
-          t("公告研究", "Research"),
-          badge(
-            d.research_available
-              ? t("可用", "Available")
-              : t("缺公告", "No documents"),
-            d.research_available ? "good" : "warn",
-          ),
-          t(
-            "提取正文后，由 JEVDB 和模型核验事件。",
-            "JEVDB and models audit the extracted text.",
-          ),
-        ],
-        [
-          t("策略与模拟", "Strategy and paper trading"),
-          badge(
-            d.account_days.length
-              ? t("部分或全部日期可用", "Eligible dates available")
-              : t("暂不可交易", "Trading unavailable"),
-            d.account_days.length ? "good" : "warn",
-          ),
-          `${t("未核验行情", "Unreviewed rows")}: ${d.unreviewed_bars}; ${t("规则不支持日", "Unsupported rule days")}: ${d.unsupported_rule_days.length}`,
-        ],
-        [t("资料用途", "Purpose"), d.purpose, d.description],
-      ],
-    ),
-  );
+  const capabilities = node("div", "grid");
+  for (const [title, available, text] of [
+    [
+      t("公告研究", "Announcement research"),
+      d.research_available,
+      t("核对回购轮次、执行与状态", "Audit rounds, execution and state"),
+    ],
+    [
+      t("策略与模拟交易", "Strategy and paper trading"),
+      !!d.account_days.length,
+      t(
+        `可用 ${d.account_days.length} 个交易日；未核验行情 ${d.unreviewed_bars} 条`,
+        `${d.account_days.length} eligible sessions; ${d.unreviewed_bars} unreviewed price rows`,
+      ),
+    ],
+  ]) {
+    const item = node("div", "capability");
+    const titleRow = node("div");
+    titleRow.append(
+      node("strong", "", title),
+      badge(
+        available ? t("可用", "Available") : t("缺少资料", "Missing data"),
+        available ? "good" : "warn",
+      ),
+    );
+    item.append(titleRow, node("p", "hint", text));
+    capabilities.append(item);
+  }
+  info.append(capabilities);
   if (d.unreviewed_bars)
     info.append(
       notice(
@@ -95,28 +100,56 @@ export async function render(ctx) {
       ),
     ),
   );
-  root.append(info);
   const acquisition = panel(t("添加或补齐资料", "Add or complete data"));
-  const mode = select(
-    t("获取方式", "Input method"),
-    "method",
-    [
-      ["collect", t("联网获取指定公司", "Collect selected companies")],
-      ["json", t("导入完整 JSON", "Import snapshot JSON")],
-      ["csv", t("导入清单与 CSV", "Import manifest and CSV")],
-      ["pdf", t("导入清单与 PDF", "Import manifest and PDFs")],
-      ["merge", t("合并已有资料", "Merge saved datasets")],
-    ],
-    draft.method || "collect",
+  acquisition.classList.add("import-panel");
+  const modal = node("dialog", "import-dialog");
+  modal.setAttribute("aria-label", t("添加或补齐资料", "Add or complete data"));
+  const modalHeader = node("div", "dialog-heading");
+  modalHeader.append(
+    node("h2", "", t("添加或补齐资料", "Add or complete data")),
+    button("×", () => modal.close(), "icon-button"),
   );
+  acquisition.querySelector("h2").remove();
+  modal.append(modalHeader, acquisition);
+  root.append(modal);
+  const mode = node("div", "input-methods");
+  mode.setAttribute("role", "tablist");
+  mode.setAttribute("aria-label", t("获取方式", "Input method"));
+  const methods = [
+    ["collect", t("🌐 联网获取", "🌐 Collect online")],
+    ["json", t("📦 JSON 资料包", "📦 Snapshot JSON")],
+    ["csv", t("▦ CSV 表格", "▦ CSV tables")],
+    ["pdf", t("📄 PDF 公告", "📄 PDF filings")],
+    ["merge", t("＋ 合并资料", "＋ Merge datasets")],
+  ];
+  draft.method ||= "collect";
   const target = node("div");
+  target.id = `import-${d.key.slice(0, 8)}`;
+  target.setAttribute("role", "tabpanel");
   acquisition.append(mode, target);
-  root.append(acquisition);
+  const infoHeader = node("div", "section-heading");
+  const infoActions = node("div", "actions");
+  infoActions.append(info.querySelector("button"));
+  infoActions.append(
+    button(
+      t("＋ 添加／联网获取", "＋ Add / collect data"),
+      () => modal.showModal(),
+      "primary",
+    ),
+  );
+  infoHeader.append(info.querySelector("h2"), infoActions);
+  info.prepend(infoHeader);
+  const overview = node("div", "library-overview");
+  overview.append(info);
+  root.append(overview);
   const renderMethod = () => {
-    const method = mode.querySelector("select").value;
-    draft.method = method;
+    const method = draft.method;
+    mode.querySelectorAll("button").forEach((b) => {
+      b.setAttribute("aria-selected", String(b.dataset.method === method));
+    });
+    target.setAttribute("aria-labelledby", `method-${method}`);
     target.replaceChildren();
-    const form = node("form");
+    const form = node("form", "import-form");
     if (method === "collect") {
       form.append(
         input(
@@ -249,6 +282,7 @@ export async function render(ctx) {
         : t("校验并保存资料", "Validate and save"),
     );
     submit.type = "submit";
+    submit.className = "primary";
     form.append(submit);
     watchForm(form, draft);
     form.addEventListener("submit", (event) => {
@@ -259,7 +293,7 @@ export async function render(ctx) {
           const values = new FormData(form);
           let result;
           if (method === "collect") {
-            result = await ctx.runJob("/collections", {
+            await ctx.runJob("/collections", {
               symbols: String(values.get("symbols"))
                 .split(",")
                 .map((s) => s.trim()),
@@ -268,6 +302,8 @@ export async function render(ctx) {
               lookback_days: Number(values.get("lookback_days")),
               warmup_sessions: Number(values.get("warmup_sessions")),
             });
+            modal.close();
+            return;
           } else if (method === "merge")
             result = await ctx.post("/datasets/merge", {
               left: d.key,
@@ -317,6 +353,7 @@ export async function render(ctx) {
               "Dataset saved. Select the new version above.",
             ),
           );
+          modal.close();
           target.append(
             details(
               t("获取与校验结果", "Collection and validation result"),
@@ -331,8 +368,22 @@ export async function render(ctx) {
     });
     target.append(form);
   };
-  mode.querySelector("select").addEventListener("change", renderMethod);
+  for (const [id, title] of methods) {
+    const tab = button(title, () => {
+      draft.method = id;
+      renderMethod();
+    });
+    tab.id = `method-${id}`;
+    tab.dataset.method = id;
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-controls", target.id);
+    mode.append(tab);
+  }
   renderMethod();
+  if (draft.open_import) {
+    draft.open_import = false;
+    modal.showModal();
+  }
   const inventory = panel(t("公告与历史行情", "Announcements and prices"));
   root.append(inventory);
   inventory.append(
@@ -354,29 +405,50 @@ export async function render(ctx) {
         a.symbol,
         a.title,
         a.available_at.slice(0, 10),
-        a.role,
+        badge(
+          a.role === "plan"
+            ? t("回购方案", "Repurchase plan")
+            : t("后续公告", "Follow-up filing"),
+        ),
       ]),
     ),
   );
-  inventory.append(
-    details(
-      t("行情与核验字段", "Prices and review flags"),
-      table(
-        [
-          t("日期", "Date"),
-          t("证券", "Symbol"),
-          t("收盘价", "Close"),
-          t("公司行动", "Corporate action"),
-        ],
-        data.prices.map((p) => [
-          p.date,
-          p.symbol,
-          p.close,
-          p.corporate_action === null
-            ? t("未知", "Unknown")
-            : String(p.corporate_action),
-        ]),
-      ),
+  const priceBox = panel(
+    t("历史行情与交易条件", "Historical prices and trading eligibility"),
+  );
+  root.append(priceBox);
+  const companyByCode = new Map(d.companies.map((c) => [c.symbol, c.name]));
+  priceBox.append(
+    lineChart(
+      d.companies.map((c) => ({
+        name: `${c.name} ${c.symbol}`,
+        points: data.prices
+          .filter((p) => p.symbol === c.symbol)
+          .map((p) => ({ day: p.date, value: Number(p.close) })),
+      })),
+      t("收盘价", "Closing price"),
     ),
   );
+  priceBox.append(
+    table(
+      [
+        t("日期", "Date"),
+        t("证券", "Symbol"),
+        t("收盘价", "Close"),
+        t("当日交易条件", "Session trading eligibility"),
+      ],
+      data.prices.map((p) => [
+        p.date,
+        `${companyByCode.get(p.symbol) || ""} ${p.symbol}`,
+        node("strong", "price-value", p.close),
+        badge(
+          d.account_days.includes(p.date)
+            ? t("可用于模拟", "Eligible")
+            : t("待核验", "Needs review"),
+          d.account_days.includes(p.date) ? "good" : "warn",
+        ),
+      ]),
+    ),
+  );
+  priceBox.querySelector(".table-wrap")?.classList.add("price-table");
 }

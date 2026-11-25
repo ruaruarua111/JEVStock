@@ -8,6 +8,7 @@ import io
 import json
 import time
 import uuid
+from dataclasses import replace
 from datetime import date
 from hashlib import sha256
 from pathlib import Path
@@ -93,13 +94,21 @@ class Application:
         symbols: list[str],
         as_of: date,
         mode="full",
-        progress=lambda *_: None,
+        progress=lambda *_, **__: None,
         request="整理所选公司的回购计划、实际进展和结果，列出公告证据",
+        provider="codex",
+        inference="cascade",
     ) -> dict:
         snapshot = self.repo.get(key)
         progress("model_research", 0, None)
         task = compile_task(request, symbols, as_of, snapshot)
-        report = ResearchEngine(self.config).run(snapshot, task, mode=mode)
+        if provider not in {"codex", "codex_deep", "deepseek"}:
+            raise ValueError("未知核验服务")
+        if inference not in {"cascade", "direct"}:
+            raise ValueError("未知核验路径")
+        report = ResearchEngine(replace(self.config, slow_provider=provider, inference_path=inference)).run(
+            snapshot, task, mode=mode, progress=progress
+        )
         return self._research_result(snapshot, report)
 
     def _research_result(self, snapshot, report):
@@ -115,8 +124,17 @@ class Application:
             "warnings": report.get("warnings", []),
             "elapsed_ms": report.get("elapsed_ms"),
             "profile": report["profile"],
+            "model_provider": report.get("model_provider", "codex"),
+            "inference_path": report.get("inference_path", "cascade"),
+            "document_titles": {
+                a.id: a.title
+                for a in snapshot.visible_documents(
+                    date.fromisoformat(report["task"]["as_of"]), report["task"]["symbols"]
+                )
+            },
             "error": report.get("error"),
             "model_call_count": len(report.get("model_calls", [])),
+            "semantic_query_count": len(report.get("queries", [])),
         }
 
     def restore_research(self, key):

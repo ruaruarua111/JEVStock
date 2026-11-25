@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import json
 from contextlib import asynccontextmanager
 from datetime import date
 from typing import Literal
@@ -17,6 +18,7 @@ from .collection import CollectionRequest
 from .config import Settings
 from .data import StrictModel
 from .decisions import StrategyParams, default_params
+from .jobs import process_start
 from .repository import dataset_summary
 from .trading import TradingError
 
@@ -26,6 +28,8 @@ class ResearchInput(StrictModel):
     symbols: list[str] = Field(min_length=1, max_length=30)
     as_of: date
     mode: Literal["full", "fast", "slow", "cascade"] = "full"
+    provider: Literal["codex", "codex_deep", "deepseek"] = "codex"
+    inference: Literal["cascade", "direct"] = "cascade"
     request: str = Field(default="整理所选公司的回购计划、实际进展和结果，列出公告证据", max_length=2000)
     request_key: str = Field(min_length=1, max_length=150)
 
@@ -146,10 +150,19 @@ def create_business_app(config: Settings, token: str, application: Application |
             model = response.json()
         except (httpx.HTTPError, ValueError):
             pass
+        startup = None
+        if model is None:
+            try:
+                marker = json.loads((config.runtime / "model-startup.json").read_text(encoding="utf-8"))
+                if marker.get("process_start") and marker["process_start"] == process_start(marker["pid"]):
+                    startup = {k: marker[k] for k in ("stage", "started_at")}
+            except (OSError, ValueError, KeyError):
+                pass
         return {
             "status": "ok",
             "profile": config.profile,
             "models": model,
+            "models_boot": startup,
             "strategy": default_params().model_dump(),
         }
 
@@ -215,7 +228,7 @@ def create_business_app(config: Settings, token: str, application: Application |
         inputs = body.model_dump(mode="json", exclude={"request_key"})
         request = CollectionRequest.model_validate(inputs)
         return service.jobs.submit(
-            "collection", inputs, lambda p: service.collect(request, p), body.request_key
+            "collection", inputs, lambda p: service.collect(request, p), body.request_key, lane="data"
         )
 
     @router.post("/api/v1/research-runs", status_code=202)
@@ -225,9 +238,17 @@ def create_business_app(config: Settings, token: str, application: Application |
             "research",
             inputs,
             lambda p: service.research(
-                body.dataset_key, body.symbols, body.as_of, body.mode, p, body.request
+                body.dataset_key,
+                body.symbols,
+                body.as_of,
+                body.mode,
+                p,
+                body.request,
+                body.provider,
+                body.inference,
             ),
             body.request_key,
+            lane="model",
         )
 
     @router.get("/api/v1/research-runs/{key}")
@@ -441,7 +462,11 @@ def create_business_app(config: Settings, token: str, application: Application |
             return {"backtest_id": result["id"], "dataset_key": result["dataset_key"]}
 
         return service.jobs.submit(
-            "backtest", body.model_dump(mode="json", exclude={"request_key"}), operation, body.request_key
+            "backtest",
+            body.model_dump(mode="json", exclude={"request_key"}),
+            operation,
+            body.request_key,
+            lane="model" if body.with_events and not body.research_from else "compute",
         )
 
     @router.get("/api/v1/backtests/{key}")
@@ -452,13 +477,54 @@ def create_business_app(config: Settings, token: str, application: Application |
     def jobs():
         return {
             "jobs": [
-                {k: v for k, v in row.items() if k not in {"result", "inputs"}} for row in service.jobs.list()
+                {k: v for k, v in row.items() if k not in {"result", "inputs"}}
+                | {
+                    "dataset_key": row.get("inputs", {}).get("dataset_key"),
+                    "result_available": row["status"] == "succeeded"
+                    or bool(
+                        row["status"] == "failed"
+                        and row["kind"] == "research"
+                        and (row.get("result") or {}).get("research_id")
+                    ),
+                }
+                for row in service.jobs.list()
             ]
         }
 
     @router.get("/api/v1/jobs/{key}")
     def job(key: str):
-        return service.jobs.get(key)
+        row = service.jobs.view(key)
+        if row.get("research_id") and row["status"] in {"running", "cancelling"}:
+            try:
+                endpoint = config.fast_url.removesuffix("v1/") + f"runs/{row['research_id']}/status"
+                row["model_activity"] = (
+                    httpx.get(
+                        endpoint, headers={"Authorization": f"Bearer {token}"}, timeout=1, trust_env=False
+                    )
+                    .raise_for_status()
+                    .json()
+                )
+            except (httpx.HTTPError, ValueError):
+                row["model_activity"] = {"available": False, "service_unreachable": True}
+        return row
+
+    @router.post("/api/v1/jobs/{key}/cancel")
+    def cancel_job(key: str):
+        row = service.jobs.cancel(key)
+        if row.get("research_id") and row["status"] == "cancelling":
+            try:
+                endpoint = config.fast_url.removesuffix("v1/") + f"runs/{row['research_id']}/cancel"
+                httpx.post(
+                    endpoint,
+                    headers={"Authorization": f"Bearer {token}"},
+                    json={},
+                    timeout=2,
+                    trust_env=False,
+                ).raise_for_status()
+            except httpx.HTTPError:
+                # 即使模型服务已断开，业务作业仍保持取消标记，不会自动重试。
+                pass
+        return row
 
     @router.get("/api/v1/accounts")
     def accounts(dataset_key: str):
@@ -476,6 +542,10 @@ def create_business_app(config: Settings, token: str, application: Application |
     @router.get("/api/v1/accounts/{key}")
     def account_get(key: str, dataset_key: str):
         return service.ledger(dataset_key).state(key)
+
+    @router.get("/api/v1/accounts/{key}/quote")
+    def account_quote(key: str, dataset_key: str, symbol: str):
+        return service.ledger(dataset_key).quote(key, symbol)
 
     @router.post("/api/v1/accounts/{key}/orders")
     def order(key: str, body: OrderInput):
