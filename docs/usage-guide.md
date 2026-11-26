@@ -89,7 +89,9 @@ export JEVSTOCK_PROFILE=live
 .venv/bin/python -m jevstock.cli serve --profile live --port 8765
 ```
 
-它加载本地 CPU Laya，并提供 Codex、DeepSeek 两种云端核验适配。首次安装和模型下载见 README；约 647 MB 的固定权重保存在 `models/`。`doctor` 通过不等于已经加载模型。页面左下角可查看冷加载阶段、连接状态和各核验器是否配置。模型服务就绪前，页面和已有报告仍可打开。
+模型服务启动后在后台加载本地 CPU Laya。只用 DeepSeek 快速核验时，基础依赖安装完成即可启动 8765，再配置并测试 DeepSeek。Laya 加载中、权重缺失或加载失败时，DeepSeek 连接测试和直接核验仍可使用。详情分别显示模型服务连接状态和 Laya 就绪状态。
+
+深度核验需要 Laya 和 Codex。Laya 缺少权重时，按 README 运行 `bash scripts/bootstrap.sh --models`，下载完成后重启终端 A，等详情显示 **Laya 已就绪**。约 647 MB 的固定权重保存在 `models/`，`doctor` 可用于检查下载和 Codex 的登录状态。
 
 **网页配置与实际连接测试**：点左下角“模型服务已连接”，再点表格中的“模型服务（8765）· 配置 ↓”。
 
@@ -412,7 +414,7 @@ curl --noproxy '*' -fsS http://127.0.0.1:8501/health
 
 ## 相比先前版本改变了什么
 
-本轮新增：公司名称联想与日期快捷范围；前序方案有界回溯；搜狐失败时独立新浪备用校验；公开报价与历史输入隔离；DeepSeek 可选入场复核及第五组；建议带入委托与来源恢复；网页凭据加密与真实连接测试。未更改 JEVDB 扩展源码、Laya 权重或撮合费用算法。
+本轮新增：公司名称联想与日期快捷范围；前序方案有界回溯；搜狐失败时独立新浪备用校验；公开报价与历史输入隔离；DeepSeek 可选入场复核及第五组；建议带入委托与来源恢复；网页凭据加密与真实连接测试。模型服务支持 DeepSeek 在 Laya 未就绪时直接核验。
 
 代码入口：[采集](../src/jevstock/collection.py)、[事件事实](../src/jevstock/events.py)、[规则决策](../src/jevstock/decisions.py)、[AI 复核](../src/jevstock/decision_review.py)、[回测](../src/jevstock/backtesting.py)、[模型配置](../src/jevstock/provider_settings.py)、[业务接口](../src/jevstock/api.py)。页面只取接口结果，不重写交易算法。
 

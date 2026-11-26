@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import hmac
 import json
-import os
+import logging
 import statistics
 import threading
 import time
+from contextlib import asynccontextmanager
 from copy import copy
 from hashlib import sha256
 from pathlib import Path
@@ -15,32 +16,56 @@ from fastapi import FastAPI, Header, HTTPException, Request
 from .config import MODEL_REVISION, ROOT
 from .decision_review import ENTRY_SCHEMA, entry_messages
 from .deepseek import DeepSeekRunner
-from .jobs import process_start
 from .models import CodexRunner, FixtureRunner, LayaRunner, ModelError, checked_answers
 from .openai_api import OpenAIAPIRunner
 from .provider_settings import ProviderSettings
-from .repository import atomic_json
+
+logger = logging.getLogger(__name__)
 
 
 def create_app(profile="fixture", token="", fast=None, slow=None, audit_path: Path | None = None):
     if profile not in {"fixture", "live"} or not token:
         raise ValueError("需要明确的服务模式及本地令牌")
-    monitor_boot = fast is None and profile == "live"
+    load_laya = fast is None and profile == "live"
     custom_slow = slow is not None
-    boot = {"pid": os.getpid(), "process_start": process_start(os.getpid()), "started_at": time.time()}
+    if profile == "fixture" and fast is None:
+        fast = FixtureRunner()
+    started_at = time.time()
+    fast_state = (
+        fast,
+        {
+            "available": fast is not None,
+            "stage": "ready" if fast is not None else "checking_weights",
+            "started_at": started_at,
+            "error": None,
+        },
+    )
 
-    def startup(stage):
-        boot["stage"] = stage
-        atomic_json(ROOT / "runtime" / "model-startup.json", boot)
+    def laya_progress(stage, runner=None, error=None):
+        nonlocal fast_state
+        fast_state = (
+            runner,
+            {"available": runner is not None, "stage": stage, "started_at": started_at, "error": error},
+        )
 
-    if monitor_boot:
+    def load_local_model():
         try:
-            fast = LayaRunner(progress=startup)
-            startup("starting_http")
+            runner = LayaRunner(progress=laya_progress)
+        except ModelError as exc:
+            logger.warning("Laya unavailable: %s", exc)
+            laya_progress("failed", error=str(exc))
         except Exception:
-            startup("failed")
-            raise
-    fast = fast or FixtureRunner()
+            logger.exception("Laya startup failed")
+            laya_progress("failed", error="本地 Laya 加载失败，请查看模型服务日志")
+        else:
+            laya_progress("ready", runner=runner)
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        if load_laya:
+            threading.Thread(target=load_local_model, name="jevstock-laya-loader", daemon=True).start()
+        yield
+
     slow = slow or (FixtureRunner() if profile == "fixture" else CodexRunner())
     deep = copy(slow)
     if isinstance(deep, CodexRunner):
@@ -73,7 +98,13 @@ def create_app(profile="fixture", token="", fast=None, slow=None, audit_path: Pa
     activity_lock = threading.RLock()
     activity = {}
     cancellations = {}
-    app = FastAPI(title="JEVStock local typed inference", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(
+        title="JEVStock local typed inference",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
+    )
 
     def tracking(run_id):
         with activity_lock:
@@ -161,14 +192,14 @@ def create_app(profile="fixture", token="", fast=None, slow=None, audit_path: Pa
 
     @app.get("/health")
     def health():
-        if monitor_boot and boot.get("stage") != "ready":
-            startup("ready")
+        fast, fast_status = fast_state
         current_quick = configured_runner("deepseek")
         current_deep = configured_runner("codex_deep")
         return {
             "status": "ok",
             "profile": profile,
-            "fast": type(fast).__name__,
+            "fast": type(fast).__name__ if fast is not None else None,
+            "laya": fast_status if profile == "live" else None,
             "slow": type(slow).__name__,
             "revision": MODEL_REVISION if profile == "live" else "synthetic-oracle",
             "model_load_ms": getattr(fast, "load_ms", None),
@@ -240,6 +271,9 @@ def create_app(profile="fixture", token="", fast=None, slow=None, audit_path: Pa
             raise HTTPException(422, "state and 1..8 questions required")
         if any(q.get("type") not in {"noul", "choice", "score"} for q in questions.values()):
             raise HTTPException(422, "unsupported typed decision")
+        fast, fast_status = fast_state
+        if fast is None:
+            raise HTTPException(503, fast_status["error"] or "本地 Laya 正在加载，请稍后重试")
         started = time.perf_counter()
         identity = {
             "run_id": run_id,

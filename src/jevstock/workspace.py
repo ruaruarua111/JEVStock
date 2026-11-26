@@ -30,10 +30,14 @@ def show_service(config: Settings) -> bool:
     health, checked_at = _read_service(health_url)
     online = health is not None
     # 测试服务也会返回 OK。页面和服务的模式一致才开放研究与对照。
-    ready = online and health["profile"] == config.profile
+    matches = online and health["profile"] == config.profile
+    laya = health.get("laya") if matches else None
+    ready = matches and (laya is None or laya["available"])
     with st.container(key="service-status", gap="small"):
         if ready:
             st.badge(tr("推理服务已连接", "Inference connected"), color="green")
+        elif matches:
+            st.badge(tr("本地 Laya 未就绪", "Local Laya not ready"), color="orange")
         elif online:
             st.badge(tr("服务模式不匹配", "Mode mismatch"), color="orange")
         else:
@@ -44,6 +48,8 @@ def show_service(config: Settings) -> bool:
                 if config.profile == "live"
                 else tr("测试判定器 · fixture", "Test service · fixture")
             )
+            if laya and laya["error"]:
+                st.caption(laya["error"])
             st.caption(tr(f"检查于 {checked_at}（上海时间）", f"Checked at {checked_at} (Shanghai time)"))
             st.code(health_url, language=None)
             if online:

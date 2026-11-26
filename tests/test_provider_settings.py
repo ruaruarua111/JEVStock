@@ -1,6 +1,7 @@
 """Credentials stay local; connection checks exercise the selected provider."""
 
 import json
+import threading
 import time
 
 import httpx
@@ -10,6 +11,7 @@ from pydantic import SecretStr
 
 from jevstock.api import create_business_app
 from jevstock.config import Settings
+from jevstock.deepseek import DeepSeekRunner
 from jevstock.models import CodexRunner, Decision, ModelError
 from jevstock.openai_api import OpenAIAPIRunner
 from jevstock.provider_settings import ProviderSettings, ProviderUpdate
@@ -21,6 +23,64 @@ SCHEMA = {
     "required": ["answers"],
     "properties": {"answers": {"type": "array", "items": {"type": "boolean"}, "minItems": 1, "maxItems": 1}},
 }
+
+
+def test_live_deepseek_inference_survives_laya_loading_and_failure(tmp_path, monkeypatch):
+    entered, release = threading.Event(), threading.Event()
+
+    def load_laya(progress):
+        progress("loading_checkpoint")
+        entered.set()
+        assert release.wait(5)
+        raise ModelError("本地 Laya 权重尚未下载")
+
+    def flash_response(_request):
+        event = {"choices": [{"delta": {"content": '{"answers":[true]}'}, "finish_reason": "stop"}]}
+        return httpx.Response(200, text=f"data: {json.dumps(event)}\n\ndata: [DONE]\n\n")
+
+    class MockFlash(DeepSeekRunner):
+        def __init__(self, options=None):
+            super().__init__(options, transport=httpx.MockTransport(flash_response))
+
+    class NoCodex(CodexRunner):
+        def __init__(self):
+            self.executable = None
+            self.model = "test-codex"
+            self.timeout = self.retry_timeout = 60
+
+    monkeypatch.setattr("jevstock.server.ROOT", tmp_path)
+    monkeypatch.setattr("jevstock.server.LayaRunner", load_laya)
+    monkeypatch.setattr("jevstock.server.DeepSeekRunner", MockFlash)
+    monkeypatch.setattr("jevstock.server.CodexRunner", NoCodex)
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-flash-key")
+    chat_payload = {
+        "messages": [{"role": "user", "content": json.dumps({"items": [{"text": "test"}]})}],
+        "response_format": {"json_schema": {"schema": SCHEMA}},
+    }
+    route = "/providers/deepseek/runs/direct-test/v1/chat/completions"
+    with TestClient(create_app("live", "local", audit_path=tmp_path / "calls.jsonl")) as client:
+        client.headers["Authorization"] = "Bearer local"
+        try:
+            assert entered.wait(2)
+            health = client.get("/health").json()
+            assert health["laya"]["stage"] == "loading_checkpoint"
+            assert health["providers"]["deepseek"]["available"]
+            assert client.post("/providers/deepseek/probe", json={}).json()["passed"]
+            assert client.post(route, json=chat_payload).status_code == 200
+        finally:
+            release.set()
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            laya = client.get("/health").json()["laya"]
+            if laya["stage"] == "failed":
+                break
+            time.sleep(0.01)
+        assert laya["stage"] == "failed" and not laya["available"]
+        fast = client.post("/v1/systemone", json={"state": "test", "questions": {"q": {"type": "noul"}}})
+        assert fast.status_code == 503 and "权重尚未下载" in fast.json()["detail"]
+        answer = client.post(route, json=chat_payload)
+        assert answer.status_code == 200
+        assert json.loads(answer.json()["choices"][0]["message"]["content"]) == {"answers": [True]}
 
 
 def test_encrypted_round_trip_masking_blank_preserve_and_tamper(tmp_path, monkeypatch):

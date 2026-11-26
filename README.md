@@ -59,7 +59,7 @@ bash scripts/start.sh live
 
 先停止已启动的 `fixture`，再启动 `live`。慢系统需要官方 Codex CLI 和有效登录：将 CLI 加入 `PATH`，或设置 `JEVSTOCK_CODEX_BIN`。项目配置 [jevstock.toml](jevstock.toml) 默认使用 `gpt-6.1-sol` / `low`，这是当前适配器支持的最低推理档；请按账户实际支持的模型调整。仅影响项目子进程，不修改全局设置。修改后重启模型服务，真实调用消耗已登录账户额度。
 
-首次安装会下载 CPU PyTorch、Laya 和约 647 MB 的固定版本权重。模型冷加载可能需数分钟。研究新公告前，等侧栏显示 **模型服务已连接**，点击查看详情并确认 **Laya + Codex**。读取已有报告、快速回放和模拟账户不要求模型就绪。模型文件保存在 `models/`，日志在 `runtime/`。安装需要网络，已下载文件会校验后复用。数据准备、文件位置与复验流程见[功能使用指南](docs/usage-guide.md)。
+只用 DeepSeek 快速核验时，运行 `bash scripts/bootstrap.sh` 安装基础依赖，准备好真实资料后启动 `bash scripts/start.sh live`，在网页配置 DeepSeek 并测试连接。深度核验需要 CPU PyTorch、Laya 和约 647 MB 的固定版本权重，按上面的 `--models` 命令安装后重启。权重在模型服务启动后于后台加载，详情中的 **Laya 已就绪** 表示可以使用本地初判。读取已有报告、快速回放和模拟账户不要求模型就绪。模型文件保存在 `models/`，日志在 `runtime/`。数据准备、文件位置与复验流程见[功能使用指南](docs/usage-guide.md)。
 
 Windows PowerShell 也可从项目根目录直接运行：
 

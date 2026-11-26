@@ -239,6 +239,9 @@ class ResearchEngine:
                 if mode == "slow" or self.config.inference_path == "direct" and mode == "full"
                 else "cascade"
             )
+            laya = health.get("laya")
+            if result["inference_path"] != "direct" and laya and not laya["available"]:
+                raise RuntimeError(laya["error"] or "本地 Laya 正在加载，请稍后重试")
             if self.config.slow_provider != "codex" and not health.get("providers", {}).get(
                 self.config.slow_provider, {}
             ).get("available"):

@@ -733,6 +733,14 @@ export async function render(ctx) {
                 "Source research needs connected live models. You can open a verified report first.",
               ),
             );
+          if (provider === "codex_deep" && health.models.laya?.available === false)
+            throw new Error(
+              health.models.laya.error ||
+                t(
+                  "本地 Laya 正在加载，请稍后重试深度核验。",
+                  "Local Laya is loading. Try deep review again shortly.",
+                ),
+            );
           if (!health.models.providers?.[provider]?.available) {
             document.querySelector("#service-button").click();
             document

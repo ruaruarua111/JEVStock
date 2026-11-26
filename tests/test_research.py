@@ -1,5 +1,7 @@
+from dataclasses import replace
 from datetime import date
 
+import httpx
 import pytest
 
 from jevstock.data import Announcement, Snapshot
@@ -8,6 +10,33 @@ from jevstock.research import ResearchEngine, compile_task
 from jevstock.trading import Ledger, TradingError
 
 pytestmark = pytest.mark.integration
+
+
+def test_laya_unavailable_blocks_cascade_but_not_direct_research(snapshot, server_factory, monkeypatch):
+    with server_factory() as config:
+        get = httpx.get
+
+        def report_laya_failure(url, **kwargs):
+            response = get(url, **kwargs)
+            if url.endswith("/health"):
+                return httpx.Response(
+                    200,
+                    request=response.request,
+                    json={**response.json(), "laya": {"available": False, "error": "缺少 Laya 权重"}},
+                )
+            return response
+
+        monkeypatch.setattr("jevstock.research.httpx.get", report_laya_failure)
+        task = compile_task("核验回购", ["600101"], date(2026, 10, 14), snapshot)
+        blocked = ResearchEngine(config).run(snapshot, task, enrich=False)
+        assert blocked["status"] == "failed" and "缺少 Laya 权重" in blocked["error"]
+        assert not blocked["queries"]
+
+        direct = ResearchEngine(replace(config, inference_path="direct")).run(snapshot, task, enrich=False)
+        assert direct["status"] == "completed", direct.get("error")
+        assert "jev_keys_overlap" in direct["queries"][0]["sql"]
+        assert direct["model_calls"] and {call["stage"] for call in direct["model_calls"]} == {"slow"}
+        assert [(event["plan_id"], event["update_id"]) for event in direct["events"]] == [("p-b1", "u-b1")]
 
 
 def test_native_pruning_cascade_unknown_and_duplicates(snapshot, server_factory):

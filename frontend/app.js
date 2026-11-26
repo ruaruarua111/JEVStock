@@ -535,6 +535,7 @@ async function health() {
   try {
     state.health = await api("/health", { fresh: true });
     const ready = state.health.models?.profile === state.health.profile;
+    const laya = ready && state.health.models.laya;
     const loading = state.health.models_boot;
     const bootLabels = {
       checking_weights: t("校验本地权重", "Checking local weights"),
@@ -568,11 +569,19 @@ async function health() {
               "compact quiet",
             ),
             ready
-              ? "Laya + Codex / DeepSeek"
+              ? t("已连接", "Connected")
               : loading
                 ? `${bootLabels[loading.stage] || loading.stage} · ${Math.max(0, Math.floor(Date.now() / 1000 - loading.started_at))}s`
                 : t("未就绪", "Not ready"),
           ],
+          ...(laya
+            ? [[
+                "Laya",
+                laya.available
+                  ? t("已就绪", "Ready")
+                  : laya.error || bootLabels[laya.stage] || t("加载中", "Loading"),
+              ]]
+            : []),
           [
             "Codex",
             `${state.health.models?.slow_model || "—"} / ${state.health.models?.slow_reasoning_effort || "—"}`,
