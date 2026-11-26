@@ -1,4 +1,4 @@
-import { t, node, button, badge } from "./ui.js";
+import { t, node, button, badge, agentName } from "./ui.js";
 
 export const terminal = (job) =>
   ["succeeded", "failed", "interrupted", "cancelled"].includes(job.status);
@@ -58,7 +58,8 @@ export function duration(seconds) {
 // 进度来自业务阶段和模型事件。SQL 数量不是时间百分比，网络等待也不是推理进度。
 export function taskCard(job, { name, cancel, open, dismiss }) {
   const done = terminal(job),
-    failed = ["failed", "interrupted"].includes(job.status);
+    failed = ["failed", "interrupted"].includes(job.status),
+    diagnostics = (failed || job.status === "cancelled") && Boolean(job.result?.research_id);
   const card = node(
     "article",
     `task-card ${done ? "done" : ""} ${failed ? "failed" : ""}`,
@@ -112,10 +113,10 @@ export function taskCard(job, { name, cancel, open, dismiss }) {
   top.append(node("span", "task-time", duration(elapsed)));
   const buttons = node("div", "task-actions");
   if (done) {
-    if (job.status === "succeeded" || (failed && job.result?.research_id))
+    if (job.status === "succeeded" || diagnostics)
       buttons.append(
         button(
-          failed
+          diagnostics
             ? t("查看诊断 →", "Open diagnostics →")
             : job.kind === "collection" && job.result?.companies
               ? t(
@@ -237,21 +238,22 @@ export function taskCard(job, { name, cancel, open, dismiss }) {
     const phases = {
       waiting_model: t("等待响应", "Waiting for response"),
       model_response: t("已收到模型事件", "Model event received"),
+      switching_agent: t("核验服务不可用，正在切换", "Reviewer unavailable; switching"),
       retrying_connection: t(
         "连接中断，CLI 正在重连",
         "Connection interrupted; CLI reconnecting",
       ),
     };
-    const model =
-      current.stage === "slow"
-        ? current.provider === "deepseek"
-          ? "DeepSeek Flash"
-          : "Codex"
-        : "Laya";
+    const model = current.agent_id || current.display_name
+      ? agentName(current)
+      : current.stage === "slow" ? agentName(current.provider || "codex") : "Laya";
     const line = node(
       "div",
-      `model-status ${current.phase === "retrying_connection" ? "task-warning" : ""}`,
+      `model-status ${["retrying_connection", "switching_agent"].includes(current.phase) ? "task-warning" : ""}`,
     );
+    if (current.model || current.reasoning_effort)
+      line.append(node("span", "meta", [current.model, current.reasoning_effort].filter(Boolean).join(" / ")));
+    if (current.reason) line.append(node("span", "meta", current.reason));
     line.append(
       node("strong", "", model),
       node(
@@ -307,7 +309,13 @@ export function taskCard(job, { name, cancel, open, dismiss }) {
     );
   const reference = activity.slow_reference_seconds;
   const footer = [];
-  if (activity.available)
+  const completed = activity.agent_completed || activity.agent_route?.completed_by_agent;
+  if (activity.available && completed)
+    footer.push(t("已完成", "Completed") + ": " + [
+      `Laya ${activity.fast_completed ?? 0}`,
+      ...Object.entries(completed).map(([id, count]) => `${agentName(activity.agent_route?.agents?.[id] || id)} ${count}`),
+    ].join(" / "));
+  else if (activity.available)
     footer.push(
       job.inputs?.inference === "direct"
         ? t(

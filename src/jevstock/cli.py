@@ -174,6 +174,12 @@ def main():
             operation.add_argument("--end", type=date.fromisoformat, required=True)
             operation.add_argument("--wait", action="store_true")
             operation.add_argument("--research-from", help="明确沿用同资料上一次回测的研究，不重新调用模型")
+            operation.add_argument(
+                "--research-provider",
+                choices=["codex", "codex_deep", "deepseek", "auto"],
+                default="codex",
+            )
+            operation.add_argument("--research-inference", choices=["cascade", "direct"], default="cascade")
     validate = sub.add_parser("validate")
     validate.add_argument("snapshot", type=Path)
     decisions = sub.add_parser("audit-decisions", help="评测真实公告的方案归属决策")
@@ -191,9 +197,9 @@ def main():
     research.add_argument("--mode", choices=["fast", "slow", "cascade", "full"], default="full")
     research.add_argument(
         "--provider",
-        choices=["codex", "codex_deep", "deepseek"],
+        choices=["codex", "codex_deep", "deepseek", "auto"],
         default="codex",
-        help="codex 保留原配置；codex_deep 使用 high；deepseek 使用 Flash 关闭长思考",
+        help="codex 保留原配置；codex_deep 使用 high；deepseek 使用 Flash；auto 使用已启用核验池",
     )
     research.add_argument("--wait", action="store_true", help="等待 API 后台任务完成")
     research.add_argument(
@@ -356,6 +362,8 @@ def main():
                     with_events=not args.price_only,
                     research_from=args.research_from,
                     ai_review=args.ai_review,
+                    research_provider=args.research_provider,
+                    research_inference=args.research_inference,
                     request_key=uuid.uuid4().hex,
                 )
                 result = client.post("/backtests", payload)

@@ -22,7 +22,7 @@ from .data import SHANGHAI, StrictModel
 from .decisions import StrategyParams, default_params
 from .jobs import process_start
 from .market_data import QuoteBoard
-from .provider_settings import ProviderSettings, ProviderUpdate
+from .provider_settings import AgentPoolUpdate, ProviderSettings, ProviderUpdate
 from .repository import dataset_summary
 from .securities import SecurityDirectory
 from .trading import TradingError
@@ -33,7 +33,7 @@ class ResearchInput(StrictModel):
     symbols: list[str] = Field(min_length=1, max_length=30)
     as_of: date
     mode: Literal["full", "fast", "slow", "cascade"] = "full"
-    provider: Literal["codex", "codex_deep", "deepseek"] = "codex"
+    provider: Literal["codex", "codex_deep", "deepseek", "auto"] = "codex"
     inference: Literal["cascade", "direct"] = "cascade"
     request: str = Field(default="整理所选公司的回购计划、实际进展和结果，列出公告证据", max_length=2000)
     request_key: str = Field(min_length=1, max_length=150)
@@ -65,6 +65,8 @@ class BacktestInput(StrictModel):
     with_events: bool = True
     research_from: str | None = None
     ai_review: bool = False
+    research_provider: Literal["codex", "codex_deep", "deepseek", "auto"] = "codex"
+    research_inference: Literal["cascade", "direct"] = "cascade"
     request_key: str = Field(min_length=1, max_length=150)
 
 
@@ -149,9 +151,18 @@ def create_business_app(config: Settings, token: str, application: Application |
             raise ValueError("模型任务尚未结束，请完成或取消后保存配置，避免同一报告中途切换模型")
         return preferences.save(provider, body)
 
+    @router.post("/api/v1/model-agent-settings")
+    def save_agent_settings(body: AgentPoolUpdate):
+        if any(
+            row.get("lane") == "model" and row["status"] in {"queued", "running", "cancelling"}
+            for row in service.jobs.list()
+        ):
+            raise ValueError("模型任务尚未结束，请完成或取消后保存配置，避免同一报告中途切换模型")
+        return preferences.save_pool(body)
+
     @router.post("/api/v1/model-tests/{provider}", status_code=202)
     def test_model(provider: str, body: dict):
-        if provider not in {"deepseek", "codex"}:
+        if provider not in {"deepseek", "codex", "gpt_astra"}:
             raise ValueError("未知模型服务")
 
         def operation(progress):
@@ -162,7 +173,7 @@ def create_business_app(config: Settings, token: str, application: Application |
                     config.slow_url.removesuffix("v1/") + f"providers/{provider}/probe",
                     headers={"Authorization": f"Bearer {token}"},
                     json={"run_id": run_id},
-                    timeout=40,
+                    timeout=280 if provider == "gpt_astra" else 40,
                     trust_env=False,
                 )
                 if response.is_error:
@@ -175,7 +186,12 @@ def create_business_app(config: Settings, token: str, application: Application |
 
         return service.jobs.submit(
             "model_test",
-            {"provider": provider, "settings_revision": preferences.options(provider)["revision"]},
+            {
+                "provider": provider,
+                "settings_revision": preferences.pool()["revision"]
+                if provider == "gpt_astra"
+                else preferences.options(provider)["revision"],
+            },
             operation,
             body.get("request_key") or uuid.uuid4().hex,
             lane="model",
@@ -567,6 +583,8 @@ def create_business_app(config: Settings, token: str, application: Application |
                 progress,
                 body.research_from,
                 body.ai_review,
+                body.research_provider,
+                body.research_inference,
             )
             return {"backtest_id": result["id"], "dataset_key": result["dataset_key"]}
 
@@ -596,7 +614,7 @@ def create_business_app(config: Settings, token: str, application: Application |
                     "result_partial": (row.get("result") or {}).get("data_status") == "partial",
                     "result_available": row["status"] == "succeeded"
                     or bool(
-                        row["status"] == "failed"
+                        row["status"] in {"failed", "cancelled"}
                         and row["kind"] == "research"
                         and (row.get("result") or {}).get("research_id")
                     ),

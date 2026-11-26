@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import re
@@ -21,7 +22,91 @@ from .config import MODEL_REPO, MODEL_REVISION, ROOT, codex_options
 
 
 class ModelError(RuntimeError):
-    pass
+    FALLBACK_CODES = frozenset({"unavailable", "auth", "rate_limit", "upstream", "transport", "timeout"})
+
+    def __init__(self, message, *, code="contract", fallback_allowed=None):
+        super().__init__(message)
+        self.code = code
+        self.fallback_allowed = code in self.FALLBACK_CODES if fallback_allowed is None else fallback_allowed
+
+
+def provider_http_error_code(status: int) -> str:
+    if status in {401, 403}:
+        return "auth"
+    if status in {402, 404}:
+        return "unavailable"
+    if status == 408:
+        return "timeout"
+    if status == 429:
+        return "rate_limit"
+    return "upstream" if 500 <= status <= 599 else "input"
+
+
+def provider_error_code(error) -> str:
+    known = {
+        "invalid_api_key": "auth",
+        "authentication_error": "auth",
+        "unauthorized": "auth",
+        "token_expired": "auth",
+        "refresh_token_reused": "auth",
+        "permission_denied": "auth",
+        "rate_limit_exceeded": "rate_limit",
+        "insufficient_quota": "unavailable",
+        "model_not_found": "unavailable",
+        "server_error": "upstream",
+        "service_unavailable": "upstream",
+        "connection_error": "transport",
+        "context_length_exceeded": "input",
+        "invalid_prompt": "input",
+        "content_filter": "refusal",
+        "safety_violation": "refusal",
+    }
+    code = error.get("code") if isinstance(error, dict) else None
+    return known.get(code, "contract") if isinstance(code, str) else "contract"
+
+
+def _cli_failure_code(stdout: str) -> str:
+    # 只识别 CLI 的结构化错误；未知退出码或模型正文不能触发后端切换。
+    for line in stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict) or event.get("type") not in {"error", "turn.failed"}:
+            continue
+        error = event.get("error", event)
+        if not isinstance(error, dict):
+            continue
+        code = provider_error_code(error)
+        if code != "contract":
+            return code
+        status = error.get("status_code")
+        if isinstance(status, int) and not isinstance(status, bool) and 400 <= status <= 599:
+            return provider_http_error_code(status)
+        message = error.get("message", "")
+        if not isinstance(message, str):
+            continue
+        status_match = re.search(
+            r"\b(?:HTTP(?: status)?|unexpected status)\s+(\d{3})\b", message, re.IGNORECASE
+        )
+        if status_match:
+            return provider_http_error_code(int(status_match[1]))
+        if message.strip().lower() in {"not logged in", "authentication required", "please run codex login"}:
+            return "auth"
+    return "contract"
+
+
+def _check_cli_event(event):
+    if not isinstance(event, dict) or not isinstance(event.get("item", {}), dict):
+        raise ModelError("Codex 事件不符合分类契约")
+    if event.get("item", {}).get("type") in {
+        "command_execution",
+        "mcp_tool_call",
+        "web_search",
+        "file_change",
+        "collab_tool_call",
+    }:
+        raise ModelError("Codex 尝试使用分类契约以外的工具，结果未采用", code="tool")
 
 
 @dataclass
@@ -82,8 +167,10 @@ class CodexRunner:
                 self.context_flags.extend(["--enable", "skip_host_skill_discovery"])
 
     def decide(self, messages: list[dict], schema: dict, progress=None, cancelled=None) -> Decision:
+        if cancelled and cancelled():
+            raise ModelError("用户取消了本批 Codex 核验", code="cancelled")
         if not self.executable:
-            raise ModelError("未找到 Codex CLI；安装官方 CLI 并登录后再使用慢系统")
+            raise ModelError("未找到 Codex CLI；安装官方 CLI 并登录后再使用慢系统", code="unavailable")
         self.work_root.mkdir(parents=True, exist_ok=True)
         started = time.perf_counter()
         with self.lock, tempfile.TemporaryDirectory(prefix="decision-", dir=self.work_root) as tmp:
@@ -117,16 +204,22 @@ class CodexRunner:
                 "Do not execute trades, write SQL or provide investment advice. Return only schema-valid JSON.\n"
                 + json.dumps(messages, ensure_ascii=False)
             )
-            proc = subprocess.Popen(
-                command,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                cwd=folder,
-                start_new_session=(os.name != "nt"),
-            )
+            try:
+                proc = subprocess.Popen(
+                    command,
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    encoding="utf-8",
+                    cwd=folder,
+                    start_new_session=(os.name != "nt"),
+                )
+            except OSError as exc:
+                code = (
+                    "unavailable" if exc.errno in {errno.ENOEXEC, errno.ENOENT, errno.EACCES} else "contract"
+                )
+                raise ModelError("Codex CLI 无法启动，请检查安装和执行环境", code=code) from exc
 
             def stop():
                 if proc.poll() is None:
@@ -148,17 +241,19 @@ class CodexRunner:
             while True:
                 if cancelled and cancelled():
                     stop()
-                    raise ModelError("用户取消了本批 Codex 核验")
+                    raise ModelError("用户取消了本批 Codex 核验", code="cancelled")
                 remaining = deadline - time.monotonic()
                 if retry_started is not None and time.monotonic() - retry_started >= self.retry_timeout:
                     stop()
                     raise ModelError(
-                        f"Codex 连接连续重试超过 {self.retry_timeout} 秒，已终止；请检查网络或使用快速核验"
+                        f"Codex 连接连续重试超过 {self.retry_timeout} 秒，已终止；请检查网络或使用快速核验",
+                        code="timeout",
                     )
                 if remaining <= 0:
                     stop()
                     raise ModelError(
-                        f"Codex 本批等待超过 {self.timeout} 秒，已终止；可检查网络、登录或切换核验服务"
+                        f"Codex 本批等待超过 {self.timeout} 秒，已终止；可检查网络、登录或切换核验服务",
+                        code="timeout",
                     )
                 try:
                     stdout, stderr = proc.communicate(prompt if first else None, timeout=min(1, remaining))
@@ -177,6 +272,11 @@ class CodexRunner:
                             event = json.loads(line)
                         except json.JSONDecodeError:
                             continue
+                        try:
+                            _check_cli_event(event)
+                        except ModelError:
+                            stop()
+                            raise
                         network_event = event.get("type") in {"error", "turn.failed"} and re.search(
                             r"reconnect|retry|disconnect|connection|timed? out", line, re.IGNORECASE
                         )
@@ -206,11 +306,8 @@ class CodexRunner:
                 except BaseException:
                     stop()
                     raise
-            if proc.returncode or not output_path.exists():
-                # Do not surface raw CLI stderr, which may quote environment or provider credentials.
-                raise ModelError(
-                    f"Codex CLI 未完成（退出码 {proc.returncode}）；请运行 doctor 检查 CLI 登录及网络"
-                )
+            if cancelled and cancelled():
+                raise ModelError("用户取消了本批 Codex 核验", code="cancelled")
             usage, actual_model = {}, configured_model or "Codex CLI default (not reported)"
             header_model = re.search(r"(?m)^model:\s*([a-zA-Z0-9._/-]+)\s*$", stderr)
             if header_model:
@@ -220,19 +317,19 @@ class CodexRunner:
                     event = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                item = event.get("item", {})
-                if item.get("type") in {
-                    "command_execution",
-                    "mcp_tool_call",
-                    "web_search",
-                    "file_change",
-                    "collab_tool_call",
-                }:
-                    raise ModelError("Codex 尝试使用分类契约以外的工具，结果未采用")
+                _check_cli_event(event)
                 if event.get("usage"):
                     usage = event["usage"]
                 if event.get("model"):
                     actual_model = event["model"]
+            if time.monotonic() >= deadline:
+                raise ModelError(f"Codex 等待超过 {self.timeout} 秒，未采用迟到答案", code="timeout")
+            if proc.returncode or not output_path.exists():
+                # Do not surface raw CLI stderr, which may quote environment or provider credentials.
+                raise ModelError(
+                    f"Codex CLI 未完成（退出码 {proc.returncode}）；请运行 doctor 检查 CLI 登录及网络",
+                    code=_cli_failure_code(stdout),
+                )
             try:
                 answer = json.loads(output_path.read_text(encoding="utf-8"))
                 jsonschema.Draft202012Validator(schema).validate(answer)
@@ -248,7 +345,7 @@ class LayaRunner:
         self.model_dir = model_dir or ROOT / "models" / "laya-multilingual"
         self.lock = threading.Lock()
         if not (self.model_dir / "model.safetensors").exists():
-            raise ModelError("本地 Laya 权重尚未下载；运行 scripts/bootstrap.sh --models")
+            raise ModelError("本地 Laya 权重尚未下载；运行 scripts/bootstrap.sh --models", code="unavailable")
         manifest = json.loads((self.model_dir / "jevstock-manifest.json").read_text(encoding="utf-8"))
         if manifest["revision"] != MODEL_REVISION or manifest["repo"] != MODEL_REPO:
             raise ModelError("Laya 权重版本与项目固定版本不同")
@@ -281,10 +378,12 @@ class LayaRunner:
                 criteria = question.get("criteria", {})
                 options = list(criteria.items()) if isinstance(criteria, dict) else criteria
                 if head_size > 700 or any(token_count(_text(option)) > 40 for option in options):
-                    raise ModelError("判断条件或类别描述超出 Laya question head 预算，拒绝静默截断")
+                    raise ModelError(
+                        "判断条件或类别描述超出 Laya question head 预算，拒绝静默截断", code="input"
+                    )
                 states = [item[1] for item in items]
                 if any(token_count(_text(context)) + head_size + 256 > 8192 for context in states):
-                    raise ModelError("公告上下文超出 Laya 完整输入预算，未截断执行")
+                    raise ModelError("公告上下文超出 Laya 完整输入预算，未截断执行", code="input")
                 batches = self.agent.predict_batch(
                     states, {"decision": question}, max_len=8192, head_max_len=1024, batch_size=4
                 )
@@ -294,7 +393,8 @@ class LayaRunner:
                     usage = result.get("usage", {})
                     if usage.get("truncated") or usage.get("state_tokens_dropped", 0) or usage.get("options"):
                         raise ModelError(
-                            "Laya 输入被截断或选项被压缩，该批次转为待处理；请分段核验后重新导入"
+                            "Laya 输入被截断或选项被压缩，该批次转为待处理；请分段核验后重新导入",
+                            code="truncated",
                         )
                     if set(result.get("answers", {})) != {"decision"}:
                         raise ModelError("Laya 答案键不完整")
@@ -312,7 +412,7 @@ class LayaRunner:
 
 def unpack_jev(state, questions):
     if not isinstance(state, dict) or not isinstance(state.get("condition"), str):
-        raise ModelError("本适配器要求 JEVDB 提供固定 condition")
+        raise ModelError("本适配器要求 JEVDB 提供固定 condition", code="input")
     groups = {}
     for qid, question in questions.items():
         context = {k: v for k, v in state.items() if k != "condition"}

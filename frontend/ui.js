@@ -12,6 +12,20 @@ export const money = (value) =>
     maximumFractionDigits: 2,
   });
 export const pct = (value) => `${(value * 100).toFixed(3)}%`;
+export function agentName(value) {
+  if (value?.display_name) return value.display_name;
+  const id = typeof value === "string" ? value : value?.agent_id || value?.provider;
+  return (
+    {
+      laya: "Laya",
+      deepseek: "DeepSeek Flash",
+      gpt_astra: "GPT Astra max",
+      codex: "Codex",
+      codex_deep: "Codex high",
+      auto: t("自动级联", "Automatic cascade"),
+    }[id] || id || t("尚未选择", "Not selected")
+  );
+}
 export function feeSummary(order) {
   if (!order.fee_json) return "—";
   let values;

@@ -8,6 +8,7 @@ import time
 import uuid
 from collections import defaultdict
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import date, datetime
 from datetime import time as daytime
 from pathlib import Path
@@ -19,6 +20,7 @@ from pydantic import Field
 
 from .config import Settings
 from .data import SHANGHAI, Announcement, Snapshot, StrictModel
+from .jobs import JobCancelled
 from .repurchase_evidence import inspect_announcements
 
 MATCH_CONDITION = (
@@ -143,19 +145,24 @@ def _rows(cursor):
     return [dict(zip(names, row)) for row in cursor.fetchall()]
 
 
-def semantic_join_sql(pruning: bool, *, restrict_plan_candidates: bool = False) -> str:
+def semantic_join_sql(
+    pruning: bool, *, restrict_plan_candidates: bool = False, audit_ids: bool = False
+) -> str:
     conditions = [COMPANY_KEY_OVERLAP, PLAN_KEY_OVERLAP] if pruning else []
     if pruning and restrict_plan_candidates:
         conditions.append(PLAN_CANDIDATE_OVERLAP)
     filters = "\n ".join(f"AND {condition}" for condition in conditions)
+    # Per-item IDs intentionally distinguish duplicates only for the new audited route.
+    left_identity = "doc_id_hex := hex(p.id), " if audit_ids else ""
+    right_identity = "doc_id_hex := hex(u.id), " if audit_ids else ""
     return f"""
 SELECT p.id AS plan_id, u.id AS update_id, p.symbol,
        p.title AS plan_title, u.title AS update_title, u.available_at,
        u.symbol AS update_symbol, p.available_at AS plan_available_at
 FROM plan_candidates p JOIN update_candidates u
   ON jev_holds({sql_string(MATCH_CONDITION)},
-       struct_pack(symbol := p.symbol, published_at := p.published_at, text := p.text),
-       struct_pack(symbol := u.symbol, published_at := u.published_at, text := u.text))
+       struct_pack({left_identity}symbol := p.symbol, published_at := p.published_at, text := p.text),
+       struct_pack({right_identity}symbol := u.symbol, published_at := u.published_at, text := u.text))
  {filters}
 ORDER BY u.available_at, p.id, u.id
 """.strip()
@@ -189,7 +196,13 @@ class ResearchEngine:
         self.config = config
 
     def run(
-        self, snapshot: Snapshot, task: ResearchTask, mode: str = "full", enrich: bool = True, progress=None
+        self,
+        snapshot: Snapshot,
+        task: ResearchTask,
+        mode: str = "full",
+        enrich: bool = True,
+        progress=None,
+        route_snapshot: dict | None = None,
     ) -> dict:
         if mode not in {"slow", "fast", "cascade", "full"}:
             raise ValueError("未知实验配置")
@@ -212,7 +225,10 @@ class ResearchEngine:
             "pending": [],
             "queries": [],
             "warnings": [],
+            "model_provider": self.config.slow_provider,
         }
+        if self.config.slow_provider == "auto":
+            result["audit_contract_version"] = 2
         started = time.perf_counter()
         total_queries = 6 if enrich else 1
 
@@ -239,10 +255,27 @@ class ResearchEngine:
                 if mode == "slow" or self.config.inference_path == "direct" and mode == "full"
                 else "cascade"
             )
-            if self.config.slow_provider != "codex" and not health.get("providers", {}).get(
+            if self.config.slow_provider not in {"codex", "auto"} and not health.get("providers", {}).get(
                 self.config.slow_provider, {}
             ).get("available"):
                 raise RuntimeError("选定核验服务未配置，请检查模型服务连接与本地凭据配置")
+            execution_config = self.config
+            if self.config.slow_provider == "auto":
+                route = (
+                    httpx.post(
+                        self.config.slow_url.removesuffix("v1/") + f"runs/{run_id}/routing",
+                        headers={"Authorization": f"Bearer {self.config.token}"},
+                        json={"snapshot": route_snapshot} if route_snapshot is not None else {},
+                        timeout=5,
+                        trust_env=False,
+                    )
+                    .raise_for_status()
+                    .json()
+                )
+                result["agent_route"] = route
+                if not route["available"] and mode != "fast":
+                    raise RuntimeError("自动核验池没有可用的慢核验 agent，请检查已启用服务及配置")
+                execution_config = replace(self.config, timeout=route["timeout_seconds"])
             result["steps"].append(
                 {"tool": "task.compile", "status": "ok", "output": "固定回购查询模板与已校验证券池"}
             )
@@ -300,7 +333,7 @@ class ResearchEngine:
                     "pending_documents": len(result["pending"]),
                 }
             )
-            con, configuration = native_connection(self.config, mode, run_id)
+            con, configuration = native_connection(execution_config, mode, run_id)
             result["configuration"] = configuration
             usable = {
                 a.id: a
@@ -378,7 +411,11 @@ class ResearchEngine:
                 result.setdefault("boundary_queries", []).append(
                     {"sql": boundary_sql, "parameters": [role, cutoff.isoformat()]}
                 )
-            sql = semantic_join_sql(mode == "full", restrict_plan_candidates=bool(restrictions))
+            sql = semantic_join_sql(
+                mode == "full",
+                restrict_plan_candidates=bool(restrictions),
+                audit_ids=self.config.slow_provider == "auto",
+            )
             pairs = query("jevdb.semantic_join", sql)
             invalid = [
                 p
@@ -405,10 +442,16 @@ class ResearchEngine:
             statuses: dict[str, list[str]] = {i: [] for i in ids}
             choices, scores = {}, {}
             if ids and enrich:
+                status_input = (
+                    "struct_pack(doc_id_hex := hex(d.id), text := d.text)"
+                    if self.config.slow_provider == "auto"
+                    else "d.text"
+                )
                 for label, condition in STATUS_CONDITIONS.items():
                     verified = query(
                         f"jevdb.verify.{label}",
-                        f"SELECT d.id FROM matched_documents d WHERE jev_holds({sql_string(condition)}, d.text)",
+                        f"SELECT d.id FROM matched_documents d WHERE jev_holds({sql_string(condition)}, "
+                        f"{status_input})",
                     )
                     for row in verified:
                         statuses[row["id"]].append(label)
@@ -522,9 +565,35 @@ class ResearchEngine:
             result["model_calls"] = []
             result["model_audit_available"] = False
             result["warnings"].append("服务调用审计不可用；保留原生查询统计，不将缺失计数当作零调用。")
+        if self.config.slow_provider == "auto" and result.get("agent_route"):
+            try:
+                activity = (
+                    httpx.get(
+                        self.config.slow_url.removesuffix("v1/") + f"runs/{run_id}/status",
+                        headers={"Authorization": f"Bearer {self.config.token}"},
+                        timeout=5,
+                        trust_env=False,
+                    )
+                    .raise_for_status()
+                    .json()["agent_route"]
+                )
+                if activity["configuration_sha256"] != result["agent_route"]["configuration_sha256"]:
+                    raise ValueError("运行核验配置摘要不一致")
+                result["agent_route"] = activity
+            except (httpx.HTTPError, ValueError, KeyError, RuntimeError):
+                result["warnings"].append("自动核验路由最终状态不可用；保留冻结配置和逐批调用审计。")
         folder = self.config.runtime / "runs"
         if progress:
-            progress("saving_research", len(result["queries"]), total_queries, research_id=run_id)
+            try:
+                progress("saving_research", len(result["queries"]), total_queries, research_id=run_id)
+            except JobCancelled:
+                result.update(
+                    status="failed",
+                    conclusion="model_or_tool_failure",
+                    events=[],
+                    error="用户取消了任务；已保存核验诊断",
+                )
+                result["steps"].append({"tool": "workflow", "status": "cancelled", "error": result["error"]})
         folder.mkdir(parents=True, exist_ok=True)
         target = folder / f"{run_id}.json"
         temporary = target.with_suffix(".tmp")

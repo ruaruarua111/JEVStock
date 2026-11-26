@@ -7,11 +7,12 @@ import os
 import threading
 import tomllib
 import uuid
+from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 
 from cryptography.fernet import Fernet, InvalidToken
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 
 from .config import ROOT, codex_options
 from .data import StrictModel
@@ -23,6 +24,26 @@ class ProviderUpdate(StrictModel):
     timeout_seconds: int = Field(default=60, ge=10, le=270)
     api_key: SecretStr | None = None
     clear_key: bool = False
+
+
+class SlowAgentProfile(StrictModel):
+    model: str = Field(default="gpt-6-astra", min_length=1, max_length=120, pattern=r"^[A-Za-z0-9._/-]+$")
+    reasoning_effort: Literal["low", "medium", "high", "xhigh", "max"] = "max"
+
+
+class AgentPoolUpdate(StrictModel):
+    priority: list[Literal["deepseek", "gpt_astra"]] = Field(
+        default_factory=lambda: ["deepseek", "gpt_astra"]
+    )
+    fallback_on_unavailable: bool = True
+    gpt_astra: SlowAgentProfile = Field(default_factory=SlowAgentProfile)
+
+    @field_validator("priority")
+    @classmethod
+    def unique_priority(cls, values):
+        if len(values) != len(set(values)):
+            raise ValueError("Agent 优先级不能包含重复角色")
+        return values
 
 
 class ProviderSettings:
@@ -111,7 +132,38 @@ class ProviderSettings:
                 key_mask="••••••••" if values["api_key"] else "",
                 storage="config/local/providers.enc",
             )
-        return {"providers": result}
+        return {"providers": result, "agent_pool": self.pool()}
+
+    def pool(self):
+        with self.lock:
+            stored = self._read().get("agent_pool", {})
+            values = AgentPoolUpdate.model_validate({k: v for k, v in stored.items() if k != "revision"})
+            connections = {
+                provider: {
+                    k: options.get(k) for k in ("revision", "mode", "model", "timeout_seconds", "key_source")
+                }
+                for provider in ("deepseek", "codex")
+                for options in [self.options(provider)]
+            }
+            revision = sha256(
+                json.dumps(
+                    {
+                        "pool": values.model_dump(),
+                        "stored_revision": stored.get("revision", "default"),
+                        "connections": connections,
+                        "codex_defaults": codex_options(),
+                    },
+                    sort_keys=True,
+                ).encode()
+            ).hexdigest()
+            return {**values.model_dump(), "revision": revision}
+
+    def save_pool(self, update: AgentPoolUpdate):
+        with self.lock:
+            values = self._read()
+            values["agent_pool"] = {**update.model_dump(), "revision": uuid.uuid4().hex}
+            self._write(values)
+            return self.pool()
 
     def save(self, provider, update: ProviderUpdate):
         if provider not in {"deepseek", "codex"} or provider == "deepseek" and update.mode != "api":

@@ -1,4 +1,4 @@
-import { t, node, input, checkbox, button, notice, busy } from "./ui.js";
+import { t, node, input, select, checkbox, button, notice, busy, agentName } from "./ui.js";
 
 export async function renderModelSettings(host, ctx) {
   host._abort?.abort();
@@ -8,7 +8,10 @@ export async function renderModelSettings(host, ctx) {
     node("p", "hint", t("读取本机模型配置…", "Loading local model settings…")),
   );
   try {
-    const config = await ctx.api("/model-settings", { fresh: true });
+    const [config, health] = await Promise.all([
+      ctx.api("/model-settings", { fresh: true }),
+      ctx.api("/health", { fresh: true }),
+    ]);
     host.replaceChildren(
       node("h2", "", t("模型连接与凭据", "Model connections and credentials")),
     );
@@ -187,6 +190,77 @@ export async function renderModelSettings(host, ctx) {
           },
           form,
         );
+      });
+      host.append(form);
+    }
+    if (config.agent_pool) {
+      const pool = config.agent_pool,
+        form = node("form", "provider-form agent-pool-form"),
+        status = node("div", "provider-test-status"),
+        fields = node("div", "grid");
+      status.setAttribute("aria-live", "polite");
+      statusByProvider.set("gpt_astra", { node: status, revision: pool.revision });
+      form.append(
+        node("h3", "", t("自动级联模型池", "Automatic cascade agent pool")),
+        notice(t(
+          "Laya 负责快速初判；DeepSeek（中档）和 GPT Astra max（慢档）是互斥的核验选择。只启用所需服务，再设置首选。配置完整不代表已连通，请发送请求测试。",
+          "Laya provides fast initial decisions. DeepSeek (medium) and GPT Astra max (slow) are alternative reviewers. Enable the reviewers you want and choose a preference. Configured does not mean connected; test with a request.",
+        )),
+      );
+      for (const id of ["deepseek", "gpt_astra"]) {
+        const agent = health.models?.providers?.auto?.agents?.[id];
+        form.append(
+          checkbox(t(`启用 ${agentName(id)}`, `Enable ${agentName(id)}`), `enable_${id}`, pool.priority.includes(id)),
+          node("p", "hint", agent
+            ? `${agentName(agent)} · ${agent.configured ? t("已配置（连接待测试）", "Configured (connection needs testing)") : t("未就绪", "Not ready")} · ${agent.model || "—"}${agent.reasoning_effort ? ` / ${agent.reasoning_effort}` : ""}${agent.reason ? ` · ${agent.reason}` : ""}`
+            : t("模型服务未返回此核验器的状态。", "No reviewer status from the model service.")),
+        );
+      }
+      fields.append(
+        select(t("首选核验服务", "Preferred reviewer"), "preferred", [
+          ["deepseek", agentName("deepseek")], ["gpt_astra", agentName("gpt_astra")],
+        ], pool.priority[0] || "deepseek"),
+        input(t("自动慢核验模型 ID", "Automatic slow reviewer model ID"), "astra_model", pool.gpt_astra.model, { required: true }),
+        select(t("自动慢核验推理档位", "Automatic slow reviewer reasoning effort"), "astra_effort", ["low", "medium", "high", "xhigh", "max"].map((effort) => [effort, effort]), pool.gpt_astra.reasoning_effort),
+      );
+      form.append(
+        fields,
+        checkbox(t("首选不可用时切换到下一个已启用服务", "Switch to the next enabled reviewer if unavailable"), "fallback", pool.fallback_on_unavailable),
+        node("p", "hint", t(
+          "GPT Astra 复用上方 Codex 的认证方式和等待上限，但模型与推理档位独立保存；不改变原有 Codex high 深度入口。未启用任何核验器时，自动级联不可用。",
+          "GPT Astra shares Codex authentication and timeout above, but saves its own model and reasoning effort. The existing Codex high route is unchanged. Automatic cascade is unavailable with no enabled reviewers.",
+        )),
+      );
+      const save = button(t("保存模型池", "Save agent pool"));
+      save.type = "submit";
+      save.className = "primary";
+      const test = button(t("测试 GPT Astra 已保存档位", "Test saved GPT Astra effort"), () => busy(test, async () => {
+        await ctx.runJob("/model-tests/gpt_astra", {});
+        status.replaceChildren(notice(t("已提交实际档位测试；此测试与上方 Codex low 连接测试分开。", "Submitted a test at the saved effort, separate from the Codex low connection test above.")));
+      }, form));
+      const actions = node("div", "actions");
+      actions.append(save, test);
+      form.append(actions, status);
+      form.addEventListener("input", () => {
+        test.disabled = true;
+        status.replaceChildren(notice(t("配置已改动，请先保存模型池再测试。", "Settings changed. Save the pool before testing.")));
+      });
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        busy(save, async () => {
+          const values = new FormData(form),
+            preferred = values.get("preferred"),
+            priority = [preferred, ...["deepseek", "gpt_astra"].filter((id) => id !== preferred)]
+              .filter((id) => values.has(`enable_${id}`));
+          await ctx.post("/model-agent-settings", {
+            priority,
+            fallback_on_unavailable: values.has("fallback"),
+            gpt_astra: { model: values.get("astra_model"), reasoning_effort: values.get("astra_effort") },
+          });
+          ctx.toast(t("模型池已保存；运行中的研究保留其原配置。", "Agent pool saved; existing runs retain their configuration."));
+          await renderModelSettings(host, ctx);
+          ctx.health();
+        }, form);
       });
       host.append(form);
     }

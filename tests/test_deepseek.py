@@ -50,11 +50,26 @@ def test_flash_uses_non_thinking_json_and_auditable_usage():
 
 
 @pytest.mark.parametrize(
-    "response", [stream("   "), stream('{"answers":[1]}'), stream('{"answers":[true]}', "length")]
+    "response,code",
+    [
+        (stream("   "), "contract"),
+        (stream('{"answers":[1]}'), "contract"),
+        (stream('{"answers":[true]}', "length"), "truncated"),
+        (stream('{"answers":[true]}', None), "truncated"),
+        (stream("", "content_filter"), "refusal"),
+        (
+            httpx.Response(
+                200,
+                text='data: {"choices":[{"delta":{"tool_calls":[{"id":"forbidden"}]}}]}\n\n',
+            ),
+            "tool",
+        ),
+    ],
 )
-def test_flash_rejects_blank_wrong_type_or_truncated_answers(response):
-    with pytest.raises(ModelError):
+def test_flash_rejects_blank_wrong_type_or_truncated_answers(response, code):
+    with pytest.raises(ModelError) as error:
         runner(lambda _: response).decide([], SCHEMA)
+    assert error.value.code == code and not error.value.fallback_allowed
 
 
 def test_flash_does_not_expose_provider_error_or_retry_automatically():
@@ -67,5 +82,15 @@ def test_flash_does_not_expose_provider_error_or_retry_automatically():
     with pytest.raises(ModelError, match="HTTP 401") as exc:
         runner(handle).decide([], SCHEMA)
     assert "test-key" not in str(exc.value) and len(calls) == 1
+    assert exc.value.code == "auth" and exc.value.fallback_allowed
     with pytest.raises(ModelError, match="未配置"):
         DeepSeekRunner({}).decide([], SCHEMA)
+
+
+def test_flash_read_timeout_matches_total_budget():
+    def handle(request):
+        assert request.extensions["timeout"]["read"] == 240
+        return stream('{"answers":[true]}')
+
+    model = DeepSeekRunner({"api_key": "test-key", "timeout_seconds": 240}, httpx.MockTransport(handle))
+    assert model.decide([], SCHEMA).value == {"answers": [True]}

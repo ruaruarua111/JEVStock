@@ -1,7 +1,7 @@
 import { appIcon } from "./icons.js";
 import { createNotifications } from "./notifications.js";
 import { api, post, invalidate, requestKey, timings } from "./api.js";
-import { t, node, notice, button, table, stateName } from "./ui.js";
+import { t, node, notice, button, table, stateName, agentName } from "./ui.js";
 import { taskCard, terminal } from "./tasks.js";
 import { renderModelSettings } from "./service-settings.js";
 
@@ -568,7 +568,7 @@ async function health() {
               "compact quiet",
             ),
             ready
-              ? "Laya + Codex / DeepSeek"
+              ? "Laya + Codex / DeepSeek / GPT Astra"
               : loading
                 ? `${bootLabels[loading.stage] || loading.stage} · ${Math.max(0, Math.floor(Date.now() / 1000 - loading.started_at))}s`
                 : t("未就绪", "Not ready"),
@@ -586,6 +586,12 @@ async function health() {
             state.health.models?.providers?.deepseek?.available
               ? t("已配置，关闭长思考", "Configured, thinking disabled")
               : t("未配置密钥", "API key not configured"),
+          ],
+          [
+            t("自动级联模型池", "Automatic cascade agent pool"),
+            state.health.models?.providers?.auto?.available
+              ? (state.health.models.providers.auto.priority || []).map(agentName).join(" → ") + t("（按配置选择，连通性需测试）", " (selected by configuration; test connectivity)")
+              : state.health.models?.providers?.auto?.reason || t("未就绪", "Not ready"),
           ],
         ],
       ),
@@ -715,7 +721,7 @@ function jobBanner() {
         "span",
         "meta",
         current
-          ? `${current.provider === "deepseek" ? "Flash" : "Codex"} · ${Math.max(0, Math.floor(Date.now() / 1000 - current.started_at))}s`
+          ? `${current.agent_id || current.display_name ? agentName(current) : current.stage === "fast" ? "Laya" : agentName(current.provider || "codex")} · ${current.phase === "switching_agent" ? t("切换中 · ", "Switching · ") : ""}${Math.max(0, Math.floor(Date.now() / 1000 - current.started_at))}s`
           : job.status === "queued"
             ? t("排队中", "Queued")
             : t("正在处理", "Processing"),

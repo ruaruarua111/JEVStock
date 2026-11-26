@@ -293,6 +293,8 @@ function resultView(ctx, result, target) {
       jsonView({
         params: result.params,
         research_from: result.research_from,
+        research_provider: result.reuse_contract?.research_provider,
+        research_inference: result.reuse_contract?.research_inference,
         research_sources: result.research_sources,
         new_model_calls: result.new_model_calls,
         elapsed_ms: result.elapsed_ms,
@@ -420,6 +422,16 @@ export async function render(ctx) {
     draft.research_from,
   );
   researchRow.append(source);
+  const researchProvider = select(
+    t("新公告研究路线", "Research route for new evidence"),
+    "research_provider",
+    [
+      ["codex", t("Laya＋Codex（原有默认）", "Laya + Codex (existing default)")],
+      ["auto", t("自动级联（按模型池优先级）", "Automatic cascade (agent pool priority)")],
+    ],
+    draft.research_provider || "codex",
+  );
+  researchRow.append(researchProvider);
   const aiReview = checkbox(
     t(
       "添加 AI 入场复核对照组（DeepSeek，逐日按需调用）",
@@ -438,8 +450,10 @@ export async function render(ctx) {
   const updateMode = () => {
     const value = mode.querySelector("select").value;
     source.hidden = value !== "replay";
+    researchProvider.hidden = value !== "live";
+    researchProvider.querySelector("select").disabled = value !== "live";
     aiReview.hidden = value === "price";
-    researchRow.classList.toggle("one", value !== "replay");
+    researchRow.classList.toggle("one", value === "price");
     explanation.textContent =
       value === "replay"
         ? t(
@@ -452,8 +466,8 @@ export async function render(ctx) {
               "Tests moving averages, risk sizing, execution and fees; not event model quality.",
             )
           : t(
-              "会对新可见公告调用 Laya 和 Codex，可能等待多分钟。页面切换不受影响。",
-              "Calls Laya and Codex for newly visible evidence. This can take minutes; navigation remains available.",
+              "按所选路线研究新可见公告，可能等待多分钟。自动级联由 Laya 初判，再按优先级选择一个可用核验服务。页面切换不受影响。",
+              "Researches newly visible evidence using the selected route. Automatic mode runs Laya then selects one available reviewer by priority. This can take minutes; navigation remains available.",
             );
   };
   mode.querySelector("select").addEventListener("change", updateMode);
@@ -534,6 +548,10 @@ export async function render(ctx) {
           ai_review: mode !== "price" && values.has("ai_review"),
           with_events: mode !== "price",
           research_from: mode === "replay" ? values.get("research_from") : null,
+          ...(mode === "live" ? {
+            research_provider: values.get("research_provider"),
+            research_inference: "cascade",
+          } : {}),
         });
       },
       form,

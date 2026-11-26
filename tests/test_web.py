@@ -202,6 +202,18 @@ def test_browser_isolates_decisions_and_restores_failure_diagnostics(tmp_path):
         },
     }
     submitted, requests, browser_errors = [], [], []
+    cancelled_job = {
+        "id": "cancelled-research-job",
+        "kind": "research",
+        "lane": "model",
+        "status": "cancelled",
+        "stage": "cancelled",
+        "inputs": {"dataset_key": "B"},
+        "created_at": day + "T18:00:00+08:00",
+        "finished_at": day + "T18:00:01+08:00",
+        "error": "用户取消了研究；诊断已保存",
+        "result": failed,
+    }
 
     async def route(request):
         url = urlsplit(request.request.url)
@@ -274,6 +286,14 @@ def test_browser_isolates_decisions_and_restores_failure_diagnostics(tmp_path):
             }
         elif api == "/jobs":
             value = {"jobs": []}
+        elif api == "/jobs/cancelled-research-job":
+            value = cancelled_job
+        elif api == "/jobs/cancelled-empty-job":
+            value = cancelled_job | {
+                "id": "cancelled-empty-job",
+                "error": "用户取消了排队任务",
+                "result": None,
+            }
         elif api == "/research-runs/failed-research/facts":
             value = failed
         else:
@@ -332,6 +352,377 @@ def test_browser_isolates_decisions_and_restores_failure_diagnostics(tmp_path):
                 assert not browser_errors
                 await page.evaluate("window.scrollTo({top: 0, behavior: 'instant'})")
                 await page.screenshot(path=str(tmp_path / "failure-diagnostics.png"), full_page=True)
+                await page.evaluate(
+                    "localStorage.setItem('jev-active-jobs', JSON.stringify(['cancelled-research-job', 'cancelled-empty-job']))"
+                )
+                await page.goto("http://localhost/?view=research&dataset=B")
+                cancelled = page.locator(".task-card").filter(has_text="用户取消了研究；诊断已保存")
+                await playwright.expect(cancelled).to_contain_text("已取消")
+                assert "已完成" not in await cancelled.inner_text()
+                empty_cancel = page.locator(".task-card").filter(has_text="用户取消了排队任务")
+                await playwright.expect(empty_cancel).to_contain_text("已取消")
+                assert await empty_cancel.get_by_role("button", name="查看诊断 →", exact=True).count() == 0
+                await cancelled.get_by_role("button", name="查看诊断 →", exact=True).click()
+                await playwright.expect(page.get_by_role("heading", name="研究失败诊断")).to_be_visible()
+                output = page.locator('[data-result-kind="research"]')
+                await playwright.expect(output.locator(".notice.error")).to_have_text(error)
+                assert await output.get_by_role("button", name="下一步：生成决策建议").count() == 0
+                assert len(submitted) == 2
+                assert not browser_errors
+            finally:
+                await browser.close()
+
+    asyncio.run(run())
+
+
+def test_browser_agent_pool_routes_settings_progress_and_saved_reports(tmp_path):
+    binary = os.environ.get("JEVSTOCK_BROWSER_EXECUTABLE")
+    if not binary:
+        pytest.skip("Set JEVSTOCK_BROWSER_EXECUTABLE to run the optional Chromium regression")
+    playwright = pytest.importorskip("playwright.async_api")
+    from jevstock.decisions import StrategyParams
+
+    days = ["2024-06-03", "2024-06-04"]
+    dataset = {
+        "key": "A",
+        "id": "A",
+        "kind": "synthetic",
+        "purpose": "test",
+        "companies": [{"symbol": "600001", "name": "Example"}],
+        "sessions": days,
+        "account_days": days,
+        "disabled_trade_days": {},
+        "announcement_count": 1,
+        "bar_counts": {"600001": 2},
+    }
+    pool = {
+        "priority": ["deepseek", "gpt_astra"],
+        "fallback_on_unavailable": True,
+        "gpt_astra": {"model": "gpt-6-astra", "reasoning_effort": "max"},
+        "revision": "pool1",
+    }
+    agents = {
+        "deepseek": {
+            "configured": False,
+            "display_name": "DeepSeek Flash",
+            "model": "deepseek-flash",
+            "tier": "medium",
+            "reason": "not configured",
+        },
+        "gpt_astra": {
+            "configured": True,
+            "display_name": "GPT Astra max",
+            "model": "gpt-6-astra",
+            "reasoning_effort": "max",
+            "tier": "slow",
+            "mode": "login",
+        },
+    }
+    health = {
+        "profile": "fixture",
+        "models": {
+            "profile": "fixture",
+            "providers": {
+                "deepseek": {"available": False},
+                "codex_deep": {"available": True},
+                "auto": {"available": True, "priority": pool["priority"], "agents": agents},
+            },
+        },
+    }
+    providers = {
+        name: {
+            "mode": "api" if name == "deepseek" else "login",
+            "model": name,
+            "timeout_seconds": 60,
+            "revision": "connection1",
+            "key_configured": False,
+            "key_source": "none",
+            "storage": "local encrypted settings",
+        }
+        for name in ["deepseek", "codex"]
+    }
+    reason = 'unavailable <img src=x onerror="window.untrustedExecuted=true">'
+    saved = {
+        "research_id": "saved-auto",
+        "dataset_key": "A",
+        "as_of": days[-1],
+        "status": "completed",
+        "profile": "fixture",
+        "facts": [],
+        "current_events": [],
+        "pending": [],
+        "model_provider": "auto",
+        "inference_path": "cascade",
+        "agent_route": {
+            "configuration": json.loads(json.dumps(pool)),
+            "configuration_sha256": "saved-hash",
+            "selected_agent": "gpt_astra",
+            "agents": json.loads(json.dumps(agents)),
+            "transitions": [{"from_agent": "deepseek", "to_agent": "gpt_astra", "reason": reason}],
+            "attempt_count": 2,
+            "successful_calls": 1,
+        },
+    }
+    submitted, jobs, browser_errors = [], {}, []
+    state = {"finish_auto": False}
+    saved_backtest = {
+        "id": "saved-pool",
+        "dataset_key": "A",
+        "start": days[0],
+        "end": days[-1],
+        "params": StrategyParams().model_dump(),
+        "research_ids": ["saved-auto"],
+        "new_model_calls": 1,
+        "differences": [],
+        "reuse_contract": {"research_provider": "auto", "research_inference": "cascade"},
+        "groups": [
+            {
+                "group": "cash",
+                "initial_cash_fen": 10000000,
+                "pnl_fen": 0,
+                "return": 0,
+                "max_drawdown": 0,
+                "fees_fen": 0,
+                "filled_orders": 0,
+                "orders": [],
+                "decisions": [],
+                "open_positions": [],
+                "equity_history": [{"day": day, "total": 10000000} for day in days],
+            }
+        ],
+    }
+
+    async def route(request):
+        path = urlsplit(request.request.url).path
+        if path == "/":
+            return await request.fulfill(
+                body=(ROOT / "frontend/index.html").read_text(encoding="utf-8"), content_type="text/html"
+            )
+        if path.startswith("/assets/"):
+            asset = ROOT / "frontend" / path.removeprefix("/assets/")
+            return await request.fulfill(
+                body=asset.read_bytes(),
+                content_type=mimetypes.guess_type(asset.name)[0] or "application/octet-stream",
+            )
+        api = path.removeprefix("/api/v1")
+        if request.request.method == "POST":
+            payload = request.request.post_data_json
+            submitted.append((api, payload))
+            if api == "/model-agent-settings":
+                pool.update(payload)
+                pool["revision"] = f"pool{len(submitted)}"
+                return await request.fulfill(json={"providers": providers, "agent_pool": pool})
+            key = f"job{len(submitted)}"
+            kind = (
+                "research" if api == "/research-runs" else "backtest" if api == "/backtests" else "model_test"
+            )
+            job = {
+                "id": key,
+                "kind": kind,
+                "status": "succeeded",
+                "stage": "completed",
+                "lane": "model",
+                "inputs": payload,
+                "created_at": days[0] + "T10:00:00Z",
+                "finished_at": days[0] + "T10:00:01Z",
+                "result": saved,
+            }
+            if kind == "model_test":
+                job["inputs"] = {"provider": "gpt_astra", "settings_revision": pool["revision"]}
+                job["result"] = {"model": pool["gpt_astra"]["model"], "elapsed_ms": 10}
+            elif kind == "backtest":
+                job.update(status="cancelled", stage="cancelled", result=None)
+            elif payload["provider"] == "auto":
+                job.update(
+                    status="running",
+                    stage="model_research",
+                    finished_at=None,
+                    model_activity={
+                        "available": True,
+                        "fast_completed": 2,
+                        "agent_completed": {"gpt_astra": 1},
+                        "current": {
+                            "stage": "slow",
+                            "phase": "switching_agent",
+                            "agent_id": "gpt_astra",
+                            "display_name": "GPT Astra max",
+                            "model": "gpt-6-astra",
+                            "reasoning_effort": "max",
+                            "started_at": 1,
+                            "items": 1,
+                            "reason": reason,
+                        },
+                    },
+                )
+            else:
+                job["result"] = {k: v for k, v in saved.items() if k != "agent_route"} | {
+                    "research_id": key,
+                    "model_provider": payload["provider"],
+                }
+            jobs[key] = job
+            return await request.fulfill(json=job)
+        if api == "/datasets":
+            value = {"datasets": [dataset], "errors": []}
+        elif api == "/health":
+            value = health
+        elif api == "/configuration":
+            value = {"strategy": StrategyParams().model_dump()}
+        elif api == "/records":
+            value = {
+                "records": [
+                    {
+                        "id": "old-experiment",
+                        "kind": "backtest",
+                        "has_event_research": True,
+                        "status": "completed",
+                        "as_of": days[-1],
+                        "created_at": days[-1] + "T18:00:00Z",
+                    }
+                ]
+            }
+        elif api == "/model-settings":
+            value = {"providers": providers, "agent_pool": pool}
+        elif api == "/jobs":
+            value = {
+                "jobs": [
+                    {
+                        **j,
+                        "provider": j["inputs"].get("provider"),
+                        "settings_revision": j["inputs"].get("settings_revision"),
+                    }
+                    for j in jobs.values()
+                ]
+            }
+        elif api.startswith("/jobs/"):
+            value = jobs[api.rsplit("/", 1)[-1]]
+            if (
+                value["kind"] == "research"
+                and value["inputs"].get("provider") == "auto"
+                and state["finish_auto"]
+            ):
+                value.update(status="succeeded", stage="completed", finished_at=days[0] + "T10:00:01Z")
+        elif api == "/research-runs/saved-auto/facts":
+            value = saved
+        elif api == "/backtests/saved-pool":
+            value = saved_backtest
+        elif api == "/backtests/saved-replay":
+            value = saved_backtest | {
+                "id": "saved-replay",
+                "event_research": "frozen_reports",
+                "new_model_calls": 0,
+                "research_from": "saved-pool",
+                "reuse_contract": {"model_versions": "recorded in research_sources"},
+            }
+        else:
+            return await request.fulfill(status=404, json={"detail": f"Unexpected test request: {api}"})
+        await request.fulfill(json=value)
+
+    async def run():
+        async with playwright.async_playwright() as engine:
+            browser = await engine.chromium.launch(executable_path=binary, chromium_sandbox=True)
+            try:
+                page = await browser.new_page(viewport={"width": 1440, "height": 1000})
+                page.on("pageerror", lambda exc: browser_errors.append(str(exc)))
+                await page.route("http://localhost/**", route)
+                await page.goto("http://localhost/?view=research&dataset=A")
+                await page.get_by_role("button", name="自动级联 · Laya＋可用核验服务", exact=True).click()
+                await playwright.expect(page.locator(".model-status")).to_contain_text("GPT Astra max")
+                await playwright.expect(page.locator(".model-status")).to_contain_text("正在切换")
+                assert submitted[-1][1]["provider"] == "auto"
+                assert submitted[-1][1]["inference"] == "cascade"
+                assert submitted[-1][1]["mode"] == "full"
+                assert await page.locator(".model-status img").count() == 0
+                state["finish_auto"] = True
+                output = page.locator('[data-result-kind="research"]')
+                await playwright.expect(output).to_contain_text("本次实际核验")
+                await playwright.expect(output).to_contain_text("gpt-6-astra")
+                assert reason in await output.inner_text()
+                assert await output.locator("img").count() == 0
+
+                # The new preset must not change either existing button's request semantics.
+                health["models"]["providers"]["deepseek"]["available"] = True
+                for label, provider, inference in [
+                    ("⚡ 快速核验 · DeepSeek Flash", "deepseek", "direct"),
+                    ("🔎 深度核验 · Codex", "codex_deep", "cascade"),
+                ]:
+                    async with page.expect_response("**/api/v1/research-runs"):
+                        await page.get_by_role("button", name=label, exact=True).click()
+                    assert submitted[-1][1]["provider"] == provider
+                    assert submitted[-1][1]["inference"] == inference
+
+                await page.locator("#service-button").click()
+                form = page.locator(".agent-pool-form")
+                await playwright.expect(form).to_be_visible()
+                await form.locator('[name="preferred"]').select_option("gpt_astra")
+                await form.locator('[name="astra_model"]').fill("future-config-model")
+                await form.locator('[name="astra_effort"]').select_option("high")
+                await playwright.expect(
+                    form.get_by_role("button", name="测试 GPT Astra 已保存档位")
+                ).to_be_disabled()
+                await form.get_by_role("button", name="保存模型池", exact=True).click()
+                await playwright.expect(
+                    form.get_by_role("button", name="测试 GPT Astra 已保存档位")
+                ).to_be_enabled()
+                assert pool["priority"] == ["gpt_astra", "deepseek"]
+                assert pool["gpt_astra"] == {"model": "future-config-model", "reasoning_effort": "high"}
+                await form.get_by_role("button", name="测试 GPT Astra 已保存档位").click()
+                await playwright.expect(form.locator(".provider-test-status")).to_contain_text("测试通过")
+                assert submitted[-1][0] == "/model-tests/gpt_astra"
+                await form.locator('[name="enable_deepseek"]').uncheck()
+                await form.locator('[name="enable_gpt_astra"]').uncheck()
+                await form.get_by_role("button", name="保存模型池", exact=True).click()
+                await playwright.expect(form.locator('[name="enable_gpt_astra"]')).not_to_be_checked()
+                await playwright.expect(
+                    form.get_by_role("button", name="测试 GPT Astra 已保存档位")
+                ).to_be_enabled()
+                assert pool["priority"] == []
+                assert "测试通过" not in await form.locator(".provider-test-status").inner_text()
+
+                # Saved execution is independent of changed model settings and makes no new calls.
+                count = len(submitted)
+                await page.goto("http://localhost/?view=research&dataset=A&kind=research&run=saved-auto")
+                output = page.locator('[data-result-kind="research"]')
+                await playwright.expect(output).to_contain_text("gpt-6-astra")
+                assert "future-config-model" not in await output.inner_text()
+                assert len(submitted) == count
+                await page.screenshot(path=str(tmp_path / "agent-route-restored.png"), full_page=True)
+                health["models"]["providers"]["auto"].update(available=False, reason="No enabled reviewer")
+                await page.get_by_role("button", name="自动级联 · Laya＋可用核验服务", exact=True).click()
+                await playwright.expect(page.locator("#service-dialog")).to_be_visible()
+                assert len(submitted) == count
+                await page.keyboard.press("Escape")
+
+                await page.locator('a[data-view="backtest"]').click()
+                await page.locator('[name="mode"]').select_option("live")
+                await playwright.expect(page.locator('[name="research_provider"]')).to_have_value("codex")
+                await page.locator('[name="research_provider"]').select_option("auto")
+                async with page.expect_response("**/api/v1/backtests"):
+                    await page.get_by_role("button", name="运行历史验证", exact=True).click()
+                assert submitted[-1][1]["research_provider"] == "auto"
+                assert submitted[-1][1]["research_inference"] == "cascade"
+                await page.locator('[name="mode"]').select_option("replay")
+                await playwright.expect(page.locator('[name="research_provider"]')).to_be_hidden()
+                async with page.expect_response("**/api/v1/backtests"):
+                    await page.get_by_role("button", name="运行历史验证", exact=True).click()
+                assert submitted[-1][1]["research_from"] == "old-experiment"
+                assert "research_provider" not in submitted[-1][1]
+                count = len(submitted)
+                for run_id, expected in [
+                    ("saved-pool", {"research_provider": "auto", "research_inference": "cascade"}),
+                    ("saved-replay", {}),
+                ]:
+                    await page.goto(f"http://localhost/?view=backtest&dataset=A&kind=backtest&run={run_id}")
+                    provenance = page.locator("details").filter(
+                        has=page.get_by_text("本次参数与研究来源", exact=True)
+                    )
+                    await provenance.locator("summary").click()
+                    values = json.loads(await provenance.locator("pre").inner_text())
+                    assert {
+                        k: values[k] for k in ("research_provider", "research_inference") if k in values
+                    } == expected
+                assert len(submitted) == count
+                assert await page.evaluate("window.untrustedExecuted") is None
+                assert not browser_errors
             finally:
                 await browser.close()
 

@@ -26,6 +26,7 @@ import {
   money,
   pct,
   documentView,
+  agentName,
 } from "../ui.js";
 
 async function openDocument(ctx, id) {
@@ -102,10 +103,31 @@ function facts(ctx, result, target) {
       ],
       [
         t("核验服务", "Review service"),
-        result.model_provider === "deepseek" ? "DeepSeek Flash" : "Codex",
+        result.agent_route
+          ? agentName(result.agent_route.agents?.[result.agent_route.selected_agent] || result.agent_route.selected_agent)
+          : agentName(result.model_provider || "codex"),
       ],
     ]),
   );
+  if (result.agent_route) {
+    const route = result.agent_route,
+      selected = route.agents?.[route.selected_agent];
+    target.append(
+      node("p", "meta", [
+        t("本次实际核验", "Actual verification"),
+        agentName(selected || route.selected_agent),
+        selected?.model,
+        selected?.reasoning_effort,
+        t(`尝试 ${route.attempt_count ?? 0} 次／成功 ${route.successful_calls ?? 0} 次`, `Attempts ${route.attempt_count ?? 0} / successful calls ${route.successful_calls ?? 0}`),
+      ].filter(Boolean).join(" · ")),
+    );
+    for (const change of route.transitions || [])
+      target.append(notice(
+        `${agentName(change.from_agent)} → ${agentName(change.to_agent)} · ${change.reason || t("核验服务不可用", "Reviewer unavailable")}`,
+        "warning",
+      ));
+    target.append(details(t("本次模型路线与配置", "Saved model route and configuration"), jsonView(route)));
+  }
   if (result.error) target.append(notice(result.error, "error"));
   if (result.status === "failed") {
     const diagnostics = result.diagnostics || {};
@@ -673,15 +695,18 @@ export async function render(ctx) {
     const run = button(t("🔎 深度核验 · Codex", "🔎 Deep review · Codex"));
     run.type = "submit";
     run.value = "codex_deep";
-    actions.append(quick, run, saved);
+    const automatic = button(t("自动级联 · Laya＋可用核验服务", "Automatic cascade · Laya + available reviewer"));
+    automatic.type = "submit";
+    automatic.value = "auto";
+    actions.append(quick, run, automatic, saved);
     controls.append(actions);
     controls.append(
       node(
         "p",
         "hint",
         t(
-          "快速核验：JEVDB 直接调用 Flash，关闭长思考。深度核验：Laya 初判＋Codex high 核验，单批最多 240 秒。打开已有报告不调用模型。",
-          "Quick: JEVDB calls Flash directly with thinking disabled. Deep: Laya + Codex high reasoning, up to 240s per batch. Saved reports do not call models.",
+          "快速核验：Flash 直接核验。深度核验：Laya＋Codex high。自动级联：Laya 初判，按已保存的优先级选择一个 DeepSeek 或 GPT Astra max 核验服务，不可用时按设置切换。打开已有报告不调用模型。",
+          "Quick: direct Flash. Deep: Laya + Codex high. Automatic: Laya first, then one DeepSeek or GPT Astra max reviewer by saved priority, with configured fallback if unavailable. Opening saved reports makes no model calls.",
         ),
       ),
     );
@@ -704,8 +729,8 @@ export async function render(ctx) {
       [
         t("③ 模型判断", "③ Model judgment"),
         t(
-          "快速：Flash 直接核验；深度：Laya＋Codex，保留调用记录",
-          "Quick: direct Flash review. Deep: Laya + Codex. Calls are audited",
+          "直连或 Laya 级联；自动级联只选一个核验服务，保存实际调用与切换记录",
+          "Direct or Laya cascade; automatic mode selects one reviewer and saves calls and switches",
         ),
       ],
     ]) {
@@ -739,7 +764,9 @@ export async function render(ctx) {
               .querySelector("#service-details")
               .append(
                 notice(
-                  provider === "deepseek"
+                  provider === "auto"
+                    ? t("自动级联当前不可用。请在模型池启用核验服务，核对优先级、Laya 状态与连接配置。", "Automatic cascade is unavailable. Enable reviewers and check priority, Laya status and connection settings.") + (health.models.providers?.auto?.reason ? ` ${health.models.providers.auto.reason}` : "")
+                    : provider === "deepseek"
                     ? t(
                         "请在下方 DeepSeek 配置中填写密钥并保存，再发送请求测试连接。配置立即生效，密钥只保存在本机。",
                         "Save your key in the DeepSeek form below, then test the connection. Settings take effect immediately; the key stays on this computer.",
