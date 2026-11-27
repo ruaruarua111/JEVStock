@@ -80,6 +80,17 @@ class Announcement(StrictModel):
         ) <= update.available_at(calendar)
 
 
+def research_document_issue(document: Announcement, max_document_chars: int) -> str | None:
+    """Catalog warnings and model inputs must use the same full-text eligibility rule."""
+    if document.extraction != "complete":
+        return "incomplete"
+    if not document.text.strip():
+        return "empty"
+    if len(document.text) > max_document_chars:
+        return "too_long"
+    return None
+
+
 class Bar(StrictModel):
     symbol: str = Field(pattern=r"^60[0-9]{4}$")
     date: date

@@ -282,7 +282,7 @@ def create_business_app(config: Settings, token: str, application: Application |
         snap = service.repo.get(key)
         collection_path = config.runtime / "collections" / f"{snap.digest}.json"
         return {
-            "summary": dataset_summary(snap),
+            "summary": dataset_summary(snap, max_document_chars=config.max_document_chars),
             "collection": json.loads(collection_path.read_text(encoding="utf-8"))
             if collection_path.exists()
             else None,
@@ -667,7 +667,7 @@ def create_business_app(config: Settings, token: str, application: Application |
     @router.post("/api/v1/accounts")
     def account_create(body: AccountInput):
         ledger = service.ledger(body.dataset_key)
-        summary = dataset_summary(ledger.snapshot)
+        summary = dataset_summary(ledger.snapshot, max_document_chars=config.max_document_chars)
         if str(body.on) not in summary["account_days"]:
             reasons = summary["disabled_trade_days"].get(str(body.on), ["日期不在资料交易日历内"])
             raise TradingError("；".join(reasons))

@@ -7,6 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 MODEL_REPO = "convaiinnovations/laya-multilingual"
 MODEL_REVISION = "1720e3e3357cfe1e281542e223f8273b0890ca34"
+MAX_DOCUMENT_CHARS = 7000
 
 
 @dataclass(frozen=True)
@@ -25,7 +26,7 @@ class Settings:
     timeout: int = 300
     # Full SAIC repurchase plan is 6,123 characters. The model adapter also
     # checks the combined token budget and rejects overflow without truncation.
-    max_document_chars: int = 7000
+    max_document_chars: int = MAX_DOCUMENT_CHARS
 
     @property
     def runtime(self) -> Path:

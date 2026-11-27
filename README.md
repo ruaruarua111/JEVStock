@@ -51,7 +51,6 @@ bash scripts/start.sh fixture
 
 ```bash
 bash scripts/bootstrap.sh --models
-.venv/bin/python -m pip install pypdf==6.1.3
 .venv/bin/python scripts/prepare_real_demo.py
 .venv/bin/python -m jevstock.cli doctor
 bash scripts/start.sh live
@@ -65,7 +64,6 @@ Windows PowerShell 也可从项目根目录直接运行：
 
 ```powershell
 wsl -d Ubuntu-24.04 --exec bash scripts/bootstrap.sh --models
-wsl -d Ubuntu-24.04 --exec .venv/bin/python -m pip install pypdf==6.1.3
 wsl -d Ubuntu-24.04 --exec .venv/bin/python scripts/prepare_real_demo.py
 wsl -d Ubuntu-24.04 --exec .venv/bin/python -m jevstock.cli doctor
 ./run-wsl.ps1 live

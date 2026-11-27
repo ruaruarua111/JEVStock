@@ -19,7 +19,7 @@ import httpx
 from pydantic import Field
 
 from .config import Settings
-from .data import SHANGHAI, Announcement, Snapshot, StrictModel
+from .data import SHANGHAI, Announcement, Snapshot, StrictModel, research_document_issue
 from .jobs import JobCancelled
 from .repurchase_evidence import inspect_announcements
 
@@ -296,12 +296,11 @@ class ResearchEngine:
                     if a not in visible
                 ],
             }
+            excluded = {
+                a.id for a in visible if research_document_issue(a, self.config.max_document_chars) is not None
+            }
             for a in visible:
-                if (
-                    a.extraction != "complete"
-                    or len(a.text) > self.config.max_document_chars
-                    or not a.text.strip()
-                ):
+                if a.id in excluded:
                     result["pending"].append(
                         {"id": a.id, "reason": "提取不完整、空正文或全文超长，需要核验分段后重新导入"}
                     )
@@ -311,8 +310,7 @@ class ResearchEngine:
                     role: sum(
                         a.symbol == symbol
                         and a.role == role
-                        and a.extraction == "complete"
-                        and 0 < len(a.text.strip()) <= self.config.max_document_chars
+                        and a.id not in excluded
                         for a in visible
                     )
                     for role in ("plan", "update")
@@ -338,7 +336,7 @@ class ResearchEngine:
             usable = {
                 a.id: a
                 for a in visible
-                if a.extraction == "complete" and 0 < len(a.text.strip()) <= self.config.max_document_chars
+                if a.id not in excluded
             }
             references = {}
             conflicting_keys = set()

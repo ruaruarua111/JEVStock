@@ -27,6 +27,8 @@ import {
   pct,
   documentView,
   agentName,
+  researchServiceName,
+  researchCapabilityNotice,
 } from "../ui.js";
 
 async function openDocument(ctx, id) {
@@ -101,12 +103,7 @@ function facts(ctx, result, target) {
         t("原研究耗时（秒）", "Original research time (s)"),
         result.elapsed_ms == null ? "—" : (result.elapsed_ms / 1000).toFixed(1),
       ],
-      [
-        t("核验服务", "Review service"),
-        result.agent_route
-          ? agentName(result.agent_route.agents?.[result.agent_route.selected_agent] || result.agent_route.selected_agent)
-          : agentName(result.model_provider || "codex"),
-      ],
+      [t("核验服务", "Review service"), researchServiceName(result)],
     ]),
   );
   if (result.agent_route) {
@@ -619,6 +616,8 @@ export async function render(ctx) {
   const output = panel();
   output.dataset.resultKind = isResearch ? "research" : "decision";
   if (isResearch) {
+    const researchWarning = researchCapabilityNotice(d);
+    if (researchWarning) controls.append(researchWarning);
     const question = node("textarea");
     question.name = "request";
     question.value =
@@ -698,6 +697,8 @@ export async function render(ctx) {
     const automatic = button(t("自动级联 · Laya＋可用核验服务", "Automatic cascade · Laya + available reviewer"));
     automatic.type = "submit";
     automatic.value = "auto";
+    for (const action of [quick, run, automatic])
+      action.disabled = d.research_available === false;
     actions.append(quick, run, automatic, saved);
     controls.append(actions);
     controls.append(

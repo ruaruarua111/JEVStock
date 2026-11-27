@@ -26,6 +26,55 @@ export function agentName(value) {
     }[id] || id || t("尚未选择", "Not selected")
   );
 }
+export function researchServiceName(result) {
+  if (result.profile === "fixture")
+    return t("Fixture 测试判定器", "Fixture test oracle");
+  if (result.mode === "fast")
+    return t("Laya（仅本地初判）", "Laya (local initial judgment only)");
+  const route = result.agent_route;
+  return route
+    ? agentName(route.agents?.[route.selected_agent] || route.selected_agent)
+    : agentName(result.model_provider || "codex");
+}
+export function researchCapabilityNotice(dataset) {
+  const capability = dataset.research_capability;
+  if (!capability || capability.status === "ready") return null;
+  const box = notice(
+    capability.status === "unavailable"
+      ? t(
+          "当前没有可参与模型研究的完整公告，请先补齐资料。",
+          "No complete filings are eligible for model research. Complete the data first.",
+        )
+      : t(
+          "部分公告不能参与模型研究；当它们在所选截至日前可见时，研究覆盖会不完整。原文及已有报告仍可查看。",
+          "Some filings are ineligible for model research. Coverage is incomplete when they are visible at the selected cutoff. Original text and saved reports remain available.",
+        ),
+    "warning",
+  );
+  const list = node("ul");
+  for (const document of capability.excluded_documents) {
+    const reason =
+      document.reason === "too_long"
+        ? t(
+            `全文 ${document.characters} 字，超过 ${capability.max_document_chars} 字上限，需核验分段后重新导入`,
+            `Full text has ${document.characters} characters, exceeding the ${capability.max_document_chars}-character limit. Review and split it before reimporting`,
+          )
+        : document.reason === "empty"
+          ? t(
+              "正文为空，需补齐可读取的原文",
+              "Text is empty; provide readable original text",
+            )
+          : t(
+              "正文提取不完整，需重新核对原件",
+              "Extraction is incomplete; review the original file",
+            );
+    list.append(
+      node("li", "", `${document.title || document.id} (${document.id})：${reason}`),
+    );
+  }
+  box.append(list);
+  return box;
+}
 export function feeSummary(order) {
   if (!order.fee_json) return "—";
   let values;
