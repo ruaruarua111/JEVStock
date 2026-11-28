@@ -16,6 +16,7 @@ import {
   jsonView,
   download,
   watchForm,
+  researchCapabilityNotice,
 } from "../ui.js";
 import { lineChart } from "../charts.js";
 import { companyPicker } from "../company-picker.js";
@@ -50,11 +51,12 @@ export async function render(ctx) {
     ]),
   );
   const capabilities = node("div", "grid");
-  for (const [title, available, text] of [
+  for (const [title, available, text, partial] of [
     [
       t("公告研究", "Announcement research"),
       d.research_available,
       t("核对回购轮次、执行与状态", "Audit rounds, execution and state"),
+      d.research_capability?.status === "partial",
     ],
     [
       t("策略与模拟交易", "Strategy and paper trading"),
@@ -70,14 +72,20 @@ export async function render(ctx) {
     titleRow.append(
       node("strong", "", title),
       badge(
-        available ? t("可用", "Available") : t("缺少资料", "Missing data"),
-        available ? "good" : "warn",
+        partial
+          ? t("部分可用", "Partially available")
+          : available
+            ? t("可用", "Available")
+            : t("缺少资料", "Missing data"),
+        available && !partial ? "good" : "warn",
       ),
     );
     item.append(titleRow, node("p", "hint", text));
     capabilities.append(item);
   }
   info.append(capabilities);
+  const researchWarning = researchCapabilityNotice(d);
+  if (researchWarning) info.append(researchWarning);
   if (!Object.values(d.bar_counts).some(Boolean))
     info.append(
       notice(

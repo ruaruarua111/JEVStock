@@ -28,7 +28,7 @@ from .trading import Ledger
 class Application:
     def __init__(self, config: Settings):
         self.config = config
-        self.repo = Repository(config.root)
+        self.repo = Repository(config.root, max_document_chars=config.max_document_chars)
         self.jobs = Jobs(config.runtime / "jobs")
 
     def close(self):
@@ -55,6 +55,8 @@ class Application:
                 raise ValueError("PDF 元数据缺少 source_url")
             metadata = dict(item["metadata"])
             url = metadata.pop("source_url")
+            if not isinstance(item["data_base64"], str):
+                raise ValueError("PDF 原件须以 Base64 字符串提供")  # noqa: TRY004 - HTTP invalid_input
             raw = base64.b64decode(item["data_base64"], validate=True)
             doc = extract_pdf(raw, metadata, url, self.config.root / "data/local/raw")
             docs.append(doc.model_dump(mode="json"))
@@ -135,6 +137,7 @@ class Application:
             "warnings": report.get("warnings", []),
             "elapsed_ms": report.get("elapsed_ms"),
             "profile": report["profile"],
+            "mode": report.get("mode"),
             "model_provider": report.get("model_provider", "codex"),
             "inference_path": report.get("inference_path", "cascade"),
             "agent_route": report.get("agent_route"),

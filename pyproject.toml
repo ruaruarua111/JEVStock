@@ -19,11 +19,12 @@ dependencies = [
   "pydantic>=2.10,<3",
   "jsonschema>=4.23,<5",
   "cryptography>=46,<51",
+  "pypdf==6.1.3",
 ]
 
 [project.optional-dependencies]
 models = ["laya==0.4.17", "huggingface-hub>=0.30,<1", "transformers>=4.55,<5"]
-data = ["akshare>=1.18,<2", "pypdf>=5,<7"]
+data = ["akshare>=1.18,<2"]
 dev = ["pytest>=8.3,<9", "ruff>=0.11,<1"]
 
 [project.scripts]

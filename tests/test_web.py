@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from test_decisions import new_company_market
 
 from jevstock.config import ROOT, Settings
-from jevstock.data import Snapshot
+from jevstock.data import Announcement, Snapshot
 from jevstock.repository import Repository, dataset_summary
 from jevstock.web import create_web_app
 
@@ -120,6 +120,40 @@ def test_date_capabilities_reject_unknown_market_flags_without_extending_rules()
     assert day not in unknown["account_days"]
     assert "历史市场状态尚未核验" in unknown["disabled_trade_days"][day]
     assert unknown["unsupported_rule_days"] == reviewed["unsupported_rule_days"]
+
+
+def test_research_capabilities_distinguish_full_partial_and_unavailable_without_changing_inputs():
+    source = new_company_market()
+    base = {
+        "symbol": source.companies[0].symbol,
+        "role": "plan",
+        "published_at": str(source.calendar[0]),
+        "precision": "day",
+        "source_url": "fixture://research-capability",
+    }
+    documents = [
+        Announcement(**base, id="at-limit", title="可用测试公告", text="回" * 7000),
+        Announcement(**base, id="too-long", title="超长测试公告", text="回" * 7043),
+        Announcement(**base, id="empty", title="空正文测试公告", text="  "),
+        Announcement(**base, id="partial", title="提取不全测试公告", text="回购", extraction="partial"),
+    ]
+    snapshot = source.model_copy(update={"announcements": documents})
+    before = snapshot.model_dump(mode="json")
+    capability = dataset_summary(snapshot)["research_capability"]
+    assert capability["status"] == "partial" and capability["usable_documents"] == 1
+    assert capability["max_document_chars"] == 7000
+    assert {row["id"]: row["reason"] for row in capability["excluded_documents"]} == {
+        "too-long": "too_long",
+        "empty": "empty",
+        "partial": "incomplete",
+    }
+    assert capability["excluded_documents"][0]["characters"] == 7043
+    assert snapshot.model_dump(mode="json") == before
+    usable = source.model_copy(update={"announcements": documents[:1]})
+    assert dataset_summary(usable)["research_capability"]["status"] == "ready"
+    blocked = source.model_copy(update={"announcements": documents[1:]})
+    assert not dataset_summary(blocked)["research_available"]
+    assert dataset_summary(blocked)["research_capability"]["status"] == "unavailable"
 
 
 def test_event_overview_separates_rounds_and_does_not_hide_simultaneous_conflicts():

@@ -10,6 +10,25 @@ from jevstock.trading import Ledger, TradingError
 pytestmark = pytest.mark.integration
 
 
+def test_over_limit_document_is_excluded_from_models_even_when_excess_is_whitespace(snapshot, server_factory):
+    from jevstock.repository import dataset_summary
+
+    payload = snapshot.model_dump(mode="json")
+    plan = next(d for d in payload["announcements"] if d["id"] == "p-b1")
+    plan["text"] += " OVER_LIMIT_PLAN_PROBE"
+    plan["text"] = plan["text"].ljust(7001)
+    plan.update(sha256="", plan_keys=None, key_evidence="")
+    changed = Snapshot.model_validate(payload)
+    summary = dataset_summary(changed)
+    assert "p-b1" in {d["id"] for d in summary["research_capability"]["excluded_documents"]}
+    with server_factory() as config:
+        task = compile_task("核验回购", ["600101"], date(2026, 10, 14), changed)
+        report = ResearchEngine(config).run(changed, task, enrich=False)
+        assert any(p["id"] == "p-b1" for p in report["pending"])
+        inputs = config.root / "inputs.jsonl"
+        assert "OVER_LIMIT_PLAN_PROBE" not in (inputs.read_text() if inputs.exists() else "")
+
+
 def test_native_pruning_cascade_unknown_and_duplicates(snapshot, server_factory):
     with server_factory() as config:
         task = compile_task(

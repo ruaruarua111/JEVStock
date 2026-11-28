@@ -10,7 +10,15 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import RLock
 
-from .data import SHANGHAI, MarketDataFailure, Snapshot, load_snapshot, write_snapshot
+from .config import MAX_DOCUMENT_CHARS
+from .data import (
+    SHANGHAI,
+    MarketDataFailure,
+    Snapshot,
+    load_snapshot,
+    research_document_issue,
+    write_snapshot,
+)
 from .trading import TradingError, rules_for_day
 
 
@@ -82,8 +90,20 @@ def merged_market_issues(snapshots: list[Snapshot], bars: list) -> dict:
     }
 
 
-def dataset_summary(snapshot: Snapshot) -> dict:
+def dataset_summary(snapshot: Snapshot, *, max_document_chars: int = MAX_DOCUMENT_CHARS) -> dict:
     counts = {c.symbol: sum(b.symbol == c.symbol for b in snapshot.bars) for c in snapshot.companies}
+    excluded = [
+        {
+            "id": document.id,
+            "title": document.title,
+            "symbol": document.symbol,
+            "reason": reason,
+            "characters": len(document.text),
+        }
+        for document in snapshot.announcements
+        if (reason := research_document_issue(document, max_document_chars)) is not None
+    ]
+    usable_documents = len(snapshot.announcements) - len(excluded)
     warnings = list(snapshot.data_issues)
     if snapshot.disclosure_calendar is None and any(
         a.precision == "day" and a.disclosure_day() < snapshot.calendar[0] for a in snapshot.announcements
@@ -129,7 +149,13 @@ def dataset_summary(snapshot: Snapshot) -> dict:
         "announcement_count": len(snapshot.announcements),
         "data_status": "partial" if snapshot.data_issues or not snapshot.bars else "complete",
         "bar_counts": counts,
-        "research_available": bool(snapshot.announcements),
+        "research_available": bool(usable_documents),
+        "research_capability": {
+            "status": "unavailable" if not usable_documents else "partial" if excluded else "ready",
+            "max_document_chars": max_document_chars,
+            "usable_documents": usable_documents,
+            "excluded_documents": excluded,
+        },
         "market_available": all(counts.values()),
         "unsupported_rule_days": unsupported,
         "account_days": account_days,
@@ -147,8 +173,9 @@ def dataset_summary(snapshot: Snapshot) -> dict:
 
 
 class Repository:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, *, max_document_chars: int = MAX_DOCUMENT_CHARS):
         self.root = root
+        self.max_document_chars = max_document_chars
         self.errors: list[str] = []
         self._lock = RLock()
         self._snapshots = {}
@@ -190,7 +217,7 @@ class Repository:
             key = (snapshot.digest, "evaluation" in path.parts)
             with self._lock:
                 if key not in self._summaries:
-                    row = dataset_summary(snapshot)
+                    row = dataset_summary(snapshot, max_document_chars=self.max_document_chars)
                     row["purpose"] = (
                         "test" if snapshot.kind != "source" else "evaluation" if key[1] else "research"
                     )
@@ -246,7 +273,7 @@ class Repository:
         # 以内容摘要命名，不覆盖已有资料，已有账户始终能找到原始版本。
         if not path.exists():
             write_snapshot(snapshot, path)
-        return dataset_summary(snapshot)
+        return dataset_summary(snapshot, max_document_chars=self.max_document_chars)
 
     def save_run(self, kind: str, payload: dict) -> dict:
         payload.setdefault("created_at", datetime.now(SHANGHAI).isoformat())

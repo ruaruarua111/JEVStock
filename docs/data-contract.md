@@ -16,7 +16,7 @@ JSON 快照的必填顶层字段为 `schema_version=1`、`id`、`kind`（synthet
 
 合并资料后，只有对应证券的全部失败日期已补齐行情，且四项历史市场状态均已核验，才从 `data_issues` 中解除该网络缺项。`market_data_failures` 及原采集记录仍保留供追踪。行情冲突、公告缺失、分页未完成和未知错误不会自动消除；旧资料仅兼容识别采集器原有的明确 HTTP／连接失败提示。
 
-业务接口 `/api/v1/dataset-imports` 接收 `{"snapshot": {...}}`。网页“资料库”可上传相同 JSON、CSV 资料包或 PDF。PDF 另附资料清单及带 `filename` 的元数据数组，文件名必须与选择的 PDF 一致；每条 `metadata` 包含公告字段和 `source_url`。原件传输不改变正文校验、页数和 25 MB 上限。
+业务接口 `/api/v1/dataset-imports` 接收 `{"snapshot": {...}}`。网页“资料库”可上传相同 JSON、CSV 资料包或 PDF。PDF 另附资料清单及带 `filename` 的元数据数组，文件名必须与选择的 PDF 一致；每条 `metadata` 包含公告字段和 `source_url`，不包含程序从原件生成的 `text`、`extraction`。原件传输不改变正文校验、页数和 25 MB 上限。损坏、未完整下载、加密或无页面的 PDF 返回可读的输入错误，不发布新资料版本；校验失败的原件不写入缓存。
 
 网页目录的 `purpose`、`account_days`、`disabled_trade_days` 和能力统计由仓储根据资料来源、行情、缺项及市场规则生成，不写回 `Snapshot`，也不改变旧资料摘要。`research` 用于研究与行情，`evaluation` 用于专门的公告配对，`test` 是合成测试。可研究不等于可交易；不支持日期和未知状态须同时在 UI 与 API 阻断。
 
@@ -34,7 +34,7 @@ JSON 快照的必填顶层字段为 `schema_version=1`、`id`、`kind`（synthet
 
 超过 7,000 字符或空正文暂不进入语义查询；Laya 适配器还检查合并上下文的 8,192 token 预算，溢出时明确报错，不静默截断。该上限已用上汽 6,123 字完整方案与两份进展公告实际验证。不能裁掉后半部分、遗漏否定或终止段落；只摘取有利段落不能改标为 complete。更长公告仍需先扩展并验证长文处理机制。
 
-如需拉取公开 PDF，先安装 `.[data]`，为选定公告准备不含 text/source_url/extraction 的元数据 JSON，然后运行：
+PDF 解析器随基础依赖安装。拉取公开 PDF 时，为选定公告准备不含 text/source_url/extraction 的元数据 JSON，然后运行：
 
 ```bash
 .venv/bin/python -m jevstock.cli fetch-announcement \

@@ -19,7 +19,7 @@ import httpx
 from pydantic import Field
 
 from .config import Settings
-from .data import SHANGHAI, Announcement, Snapshot, StrictModel
+from .data import SHANGHAI, Announcement, Snapshot, StrictModel, research_document_issue
 from .jobs import JobCancelled
 from .repurchase_evidence import inspect_announcements
 
@@ -296,25 +296,20 @@ class ResearchEngine:
                     if a not in visible
                 ],
             }
+            excluded = {
+                a.id
+                for a in visible
+                if research_document_issue(a, self.config.max_document_chars) is not None
+            }
             for a in visible:
-                if (
-                    a.extraction != "complete"
-                    or len(a.text) > self.config.max_document_chars
-                    or not a.text.strip()
-                ):
+                if a.id in excluded:
                     result["pending"].append(
                         {"id": a.id, "reason": "提取不完整、空正文或全文超长，需要核验分段后重新导入"}
                     )
             result["coverage"] = {}
             for symbol in task.symbols:
                 counts = {
-                    role: sum(
-                        a.symbol == symbol
-                        and a.role == role
-                        and a.extraction == "complete"
-                        and 0 < len(a.text.strip()) <= self.config.max_document_chars
-                        for a in visible
-                    )
+                    role: sum(a.symbol == symbol and a.role == role and a.id not in excluded for a in visible)
                     for role in ("plan", "update")
                 }
                 result["coverage"][symbol] = counts
@@ -335,11 +330,7 @@ class ResearchEngine:
             )
             con, configuration = native_connection(execution_config, mode, run_id)
             result["configuration"] = configuration
-            usable = {
-                a.id: a
-                for a in visible
-                if a.extraction == "complete" and 0 < len(a.text.strip()) <= self.config.max_document_chars
-            }
+            usable = {a.id: a for a in visible if a.id not in excluded}
             references = {}
             conflicting_keys = set()
             if mode == "full" and snapshot.kind == "source":

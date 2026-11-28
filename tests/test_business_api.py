@@ -428,6 +428,47 @@ def test_bad_dataset_does_not_hide_valid_inputs_and_pdf_error_is_readable(tmp_pa
         assert response.status_code == 400 and "PDF" in response.json()["error"]["message"]
 
 
+def test_research_capability_respects_the_service_limit_on_import_list_and_detail(tmp_path, snapshot):
+    with TestClient(create_business_app(Settings(root=tmp_path, max_document_chars=10), "test")) as client:
+        client.headers["Authorization"] = "Bearer test"
+        imported = client.post(
+            "/api/v1/dataset-imports", json={"snapshot": snapshot.model_dump(mode="json")}
+        ).json()
+        listed = client.get("/api/v1/datasets").json()["datasets"][0]
+        detail = client.get(f"/api/v1/datasets/{imported['key']}").json()["summary"]
+        assert (
+            imported["research_capability"] == listed["research_capability"] == detail["research_capability"]
+        )
+        assert detail["research_capability"]["max_document_chars"] == 10
+        assert not detail["research_available"]
+
+
+@pytest.mark.parametrize("mode", ["fast", "full", None])
+def test_saved_research_preserves_execution_mode_for_display(tmp_path, snapshot, mode):
+    repository = Repository(tmp_path)
+    repository.put(snapshot.model_dump(mode="json"))
+    report = {
+        "id": "a" * 32,
+        "snapshot": {"sha256": snapshot.digest},
+        "task": {"as_of": "2026-10-14", "symbols": ["600100"]},
+        "profile": "live",
+        "status": "failed",
+        "error": "test diagnostic",
+        "model_provider": "codex",
+        "events": [],
+    }
+    if mode is not None:
+        report["mode"] = mode
+    repository.save_run("runs", report)
+    with TestClient(create_business_app(Settings(root=tmp_path), "test")) as client:
+        client.headers["Authorization"] = "Bearer test"
+        response = client.get(f"/api/v1/research-runs/{report['id']}/facts")
+        assert response.status_code == 200
+        result = response.json()
+        assert result["mode"] == mode and result["model_provider"] == "codex"
+        assert result["model_call_count"] == 0 and result["facts"] == []
+
+
 def test_explicit_replay_uses_only_covered_past_research(server_factory, snapshot, monkeypatch):
     with server_factory() as config, TestClient(create_business_app(config, "integration-local")) as client:
         client.headers["Authorization"] = "Bearer integration-local"
