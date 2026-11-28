@@ -1,0 +1,181 @@
+[
+  {
+    "id": "intro",
+    "chapter": "项目介绍",
+    "title": "让回购公告\n成为可核验的决策依据",
+    "lines": [
+      "看到一份回购公告，我们真正关心的，是它会不会改变接下来的决策。",
+      "JEVStock 把资料、事件研究、风险规则和模拟账户，连成一条流程。",
+      "下面，就用真实历史案例，看看这套流程怎么工作。"
+    ],
+    "sources": [
+      "README.md",
+      "docs/architecture.md",
+      "docs/demo/decision-workbench/home.png"
+    ],
+    "start_seconds": 0.0,
+    "end_seconds": 17.625
+  },
+  {
+    "id": "data",
+    "chapter": "01 资料接入",
+    "title": "换公司，只换数据",
+    "lines": [
+      "第一步，准备资料。可以上传文件，也可以按公司和日期，联网获取公告、行情和交易日历。",
+      "资料会保留来源和版本，缺什么，页面会直接列出来。",
+      "比如这份茅台资料，可以研究公告，但交易状态还没核验，所以暂时不能模拟交易。"
+    ],
+    "sources": [
+      "docs/demo/decision-workbench/import.png",
+      "docs/demo/decision-workbench/data.png",
+      "docs/demo/decision-workbench/validation.json"
+    ],
+    "start_seconds": 17.625,
+    "end_seconds": 38.708
+  },
+  {
+    "id": "research",
+    "chapter": "02 事件研究",
+    "title": "先限定时间，再核验事实",
+    "lines": [
+      "接下来，选一个历史截至日。研究只能用那一天已经看得到的公告。",
+      "JEVDB 核对公告属于哪一轮回购，以及进行到了哪一步。快速通道用 DeepSeek，深度通道由 Laya 初判，再交给 Codex 核验。",
+      "查询、模型调用和公告证据都会保留，每个结论都能回头核对。"
+    ],
+    "sources": [
+      "docs/architecture.md",
+      "docs/demo/decision-workbench/research.png"
+    ],
+    "start_seconds": 38.708,
+    "end_seconds": 61.875
+  },
+  {
+    "id": "evidence",
+    "chapter": "02 事件研究",
+    "title": "同一家公司，不同历史状态",
+    "lines": [
+      "看上汽这个例子。六月七日，结果还是实施中；到了六月十四日，完成公告才进入可见范围。",
+      "状态怎么变化，点开证据，就能回到公告原文。",
+      "事情什么时候发生、公告什么时候披露、研究中什么时候可见，这三种日期要分清。"
+    ],
+    "sources": [
+      "README.md",
+      "docs/demo/decision-workbench/research.png",
+      "docs/demo/decision-workbench/evidence.png"
+    ],
+    "start_seconds": 61.875,
+    "end_seconds": 82.25
+  },
+  {
+    "id": "decision",
+    "chapter": "03 决策建议",
+    "title": "动作与数量，都有计算依据",
+    "lines": [
+      "有了事件事实，再结合均线趋势、历史波动、现金和仓位限制，才能算出动作和数量。",
+      "六月十二日的这条建议，是买入一千二百股。",
+      "往下看，还能核对行情日期、触发条件，以及引用的研究报告。"
+    ],
+    "sources": [
+      "docs/demo/decision-workbench/decisions.png",
+      "docs/demo/decision-workbench/validation.json"
+    ],
+    "start_seconds": 82.25,
+    "end_seconds": 99.042
+  },
+  {
+    "id": "review",
+    "chapter": "03 决策建议",
+    "title": "AI 复核有边界，委托需确认",
+    "lines": [
+      "如果打开 AI 入场复核，它也只能确认或推迟已经通过规则的买入，不能增加数量，更不能绕过风控。",
+      "建议生成后，还不会自动下单。",
+      "要把它带到模拟账户，核对方向、数量、限价和日期，再确认委托。"
+    ],
+    "sources": [
+      "docs/usage-guide.md",
+      "docs/demo/decision-workbench/decisions.png",
+      "docs/demo/decision-workbench/pending-order.png"
+    ],
+    "start_seconds": 99.042,
+    "end_seconds": 116.75
+  },
+  {
+    "id": "account",
+    "chapter": "04 模拟账户",
+    "title": "从建议到成交，账本逐项记录",
+    "lines": [
+      "委托提交后，把账户推进到下一个交易日，系统才会尝试按开盘撮合。",
+      "现金冻结、费用、可卖数量，还有 T 加一限制，都由账本处理。",
+      "这是另一份独立演示账本：买入在六月十二日提交，十三日成交；卖出则在六月十七日成交。"
+    ],
+    "sources": [
+      "docs/demo/decision-workbench/accounts.png"
+    ],
+    "start_seconds": 116.75,
+    "end_seconds": 136.5
+  },
+  {
+    "id": "backtest",
+    "chapter": "05 历史对照",
+    "title": "让公告信息的作用可以比较",
+    "lines": [
+      "公告有没有帮助，可以用同一行情、费用和撮合规则，比较现金、买入持有、价格规则，以及加入公告的规则。",
+      "权益、回撤、费用和成交笔数，都放在一起看。",
+      "还可以单独加入 AI 复核组，看看它到底有没有改变动作。"
+    ],
+    "sources": [
+      "docs/demo/decision-workbench/backtest.png",
+      "docs/demo/decision-workbench/results.json"
+    ],
+    "start_seconds": 136.5,
+    "end_seconds": 156.25
+  },
+  {
+    "id": "results",
+    "chapter": "05 历史对照",
+    "title": "据实展示盈利，也展示亏损",
+    "lines": [
+      "这段上汽案例，初始资金十万元。公告组净收益一百九十六点九三元，价格组亏损一百一十六点零九元。",
+      "这次 AI 复核没改变动作，所以结果和公告组相同。",
+      "不过，这只是单个事件的一段短窗口，不能据此说策略已经有效。"
+    ],
+    "sources": [
+      "docs/demo/decision-workbench/results.json",
+      "docs/demo/decision-workbench/validation.json"
+    ],
+    "start_seconds": 156.25,
+    "end_seconds": 176.083
+  },
+  {
+    "id": "difference",
+    "chapter": "05 历史对照",
+    "title": "关键问题：公告改变了哪一步？",
+    "lines": [
+      "再看具体差异。六月十四日，完成公告让事件组给出卖出一千二百股的建议，价格组却继续持有。",
+      "事件组在下一个交易日，也就是六月十七日卖出。",
+      "没有这份公告会怎么做，有了公告又改变了什么，逐笔记录里就能找到答案。"
+    ],
+    "sources": [
+      "docs/demo/decision-workbench/results.json"
+    ],
+    "start_seconds": 176.083,
+    "end_seconds": 195.667
+  },
+  {
+    "id": "outro",
+    "chapter": "项目价值",
+    "title": "数据可替换 · 依据可追溯 · 作用可对照",
+    "lines": [
+      "研究、建议和实验，都可以从运行记录重新打开，也可以导出。",
+      "这个系统想做到三件事：换公司，只换数据；每个决策，都能查到依据；公告的作用，可以放在同一规则下比较。",
+      "目前面向上海普通主板 A 股的历史研究与模拟交易。没核验清楚的事实，仍然保持未知。"
+    ],
+    "sources": [
+      "docs/usage-guide.md",
+      "AGENTS.md",
+      "docs/demo/decision-workbench/history.png"
+    ],
+    "start_seconds": 195.667,
+    "end_seconds": 221.458
+  }
+]
