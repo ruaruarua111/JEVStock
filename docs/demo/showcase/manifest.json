@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "title": "JEVStock 项目答辩展示",
-  "created_at": "2026-11-28T10:38:49.738723+00:00",
-  "source_commit": "8d7249e53144ed02dc15ac1abd202f993b09d1ae",
+  "created_at": "2026-11-28T17:09:55.293482+00:00",
+  "source_commit": "d584fc0857b75bfdc55b95b6f8e944140f13349d",
   "evidence_type": "Archived real project screenshots and saved run records, not a new live screen recording",
   "research_models_rerun": false,
   "narration": {
@@ -19,22 +19,22 @@
   "files": {
     "showcase.mp4": {
       "path": "docs/demo/showcase/showcase.mp4",
-      "sha256": "fd3068559ba33a8e754d21fc2af55126699e46a21d5b29df8f427a6452095d16",
-      "bytes": 11168453
+      "sha256": "a6d23fee7ac75834bbb47f2e6766a6c974bec3cb2bd63254253684a331a14246",
+      "bytes": 13642685
     },
     "showcase.srt": {
       "path": "docs/demo/showcase/showcase.srt",
-      "sha256": "dad6eaed32fa0b07ec216d13ab2997a90330ec55fd213187b5dfadece7024cc4",
-      "bytes": 4381
+      "sha256": "008cdc9d697f1d108a20f78ec97efd2d9d76935594082b664149e8a33740c540",
+      "bytes": 5366
     },
     "storyboard.json": {
       "path": "docs/demo/showcase/storyboard.json",
-      "sha256": "7fefbdd3ea415717c1d676082ae383ccb15ef8238d30172ac9553117711cb26d",
-      "bytes": 7049
+      "sha256": "53606595b39d82c7404c937d600e597aa32ff37d1202f43f351d5db99858a956",
+      "bytes": 8098
     }
   },
   "validation": {
-    "duration_seconds": 221.458333,
+    "duration_seconds": 287.833333,
     "resolution": [
       1920,
       1080
@@ -42,45 +42,29 @@
     "fps": "24/1",
     "video_codec": "h264",
     "audio_codec": "aac",
-    "frames": 5315,
-    "audio_video_delta_seconds": 0.041666999999989685,
+    "frames": 6908,
+    "audio_video_delta_seconds": 0.06666699999999537,
     "complete_decode": "passed",
     "subtitles": 33,
     "subtitle_timing": "passed",
     "narration_peak_dbfs": -1.4,
-    "narration_rms_dbfs": -16.71,
+    "narration_rms_dbfs": -16.65,
     "clipped_samples": 0,
-    "extracted_frame_seconds": [
-      9,
-      28,
-      50,
-      72,
-      91,
-      109,
-      125,
-      148,
-      167,
-      187,
-      207,
-      219
-    ],
-    "asr_paragraphs_checked": 11,
-    "sentence_boundary_method": "ASR prefix matching and locally detected silence; subtitles retain the reviewed original script",
-    "minimum_prefix_similarity": 0.9142857142857143
+    "video_sha256": "a6d23fee7ac75834bbb47f2e6766a6c974bec3cb2bd63254253684a331a14246"
   },
   "source_hash_normalization": "SHA256 of file bytes; .md and .json text uses LF line endings to match Git blobs",
   "sources": [
     {
-      "path": "AGENTS.md",
-      "sha256": "d79d4ea441dcf13eeb1ef772754931a9762e6e8af286619c6eb6eab77911a778"
-    },
-    {
       "path": "README.md",
-      "sha256": "da7167fd726cf77f8e4f1a7463fc654826dcbf7cd13ead51ae89f0a7977cf37d"
+      "sha256": "f6882af396451219c0ef5a0854a473958a160a796e95a07318e78e97ee193ee9"
     },
     {
       "path": "docs/architecture.md",
-      "sha256": "610ae6b8a24e0c12425f9fde8850ecb3522e482526d0d1f862157da6c1eb7b81"
+      "sha256": "b5b1438d47ef80d92aebf5977f1d168583a208f94276a371d6c5f2a94dae512d"
+    },
+    {
+      "path": "docs/components.md",
+      "sha256": "65f02a9a0c4af522470af361c4b0a47c299c744e5f22b11e97ee6a6a78ed04b1"
     },
     {
       "path": "docs/demo/decision-workbench/accounts.png",
@@ -132,12 +116,35 @@
     },
     {
       "path": "docs/usage-guide.md",
-      "sha256": "4af68162d32b6686c6b45b9c47bb315c4efcd6e6265b2d5a69ed0ef0523b8833"
+      "sha256": "19d8ee44c52e7624eb7e4a0cb4f4509ea553c2b99a6075e407fdd6ae54687cbd"
+    },
+    {
+      "path": "scripts/showcase/audio.py",
+      "sha256": "ccd20ccf600008bd1b7d2e63a55b7976c7e3b4a0c6479148ce4736bcb0602b12"
+    },
+    {
+      "path": "scripts/showcase/render.py",
+      "sha256": "216dbde9badf3af0acebd5f9d043385ddcdd3002fb1dfb7c5c6039d89e7d9f9e"
+    },
+    {
+      "path": "scripts/showcase/verify.py",
+      "sha256": "b72d4f74e27743fd383bbe9071019133ed5bcd9e6fe6758afe8ac9b06ea81293"
     }
   ],
   "limitations": [
     "Historical screenshots are edited with explanatory graphics; the footage is not a fresh interactive recording.",
     "Strategy figures describe one short historical example, not evidence of general profitability.",
     "Order handoff and completed trades use distinct demonstration accounts, explicitly labeled in the video."
-  ]
+  ],
+  "production_tools": {
+    "ffmpeg": "7.0.2-static",
+    "pillow": "13.0.0",
+    "numpy": "2.5.4"
+  },
+  "subtitle_alignment": {
+    "method": "ASR prefix matching with locally detected sentence pauses",
+    "scenes": 11,
+    "captions": 33,
+    "minimum_boundary_similarity": 0.913043
+  }
 }
