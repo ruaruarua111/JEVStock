@@ -26,15 +26,36 @@ export function agentName(value) {
     }[id] || id || t("尚未选择", "Not selected")
   );
 }
-export function researchServiceName(result) {
+export function researchServiceName(result, includeModel = false) {
   if (result.profile === "fixture")
     return t("Fixture 测试判定器", "Fixture test oracle");
   if (result.mode === "fast")
     return t("Laya（仅本地初判）", "Laya (local initial judgment only)");
   const route = result.agent_route;
-  return route
-    ? agentName(route.agents?.[route.selected_agent] || route.selected_agent)
-    : agentName(result.model_provider || "codex");
+  if (!route) return agentName(result.model_provider || "codex");
+  if (route.attempt_count === 0)
+    return t("未调用核验池", "Reviewer pool not called");
+  if (route.successful_calls === 0)
+    return t("未取得有效核验结果", "No accepted verification result");
+  const describe = (id) => {
+    const agent = route.agents?.[id];
+    return [
+      agentName(agent || id),
+      ...(includeModel ? [agent?.model, agent?.reasoning_effort] : []),
+    ].filter(Boolean).join(" · ");
+  };
+  // The selected resource may be an unused fallback. Prefer adopted answers.
+  const accepted = new Set([
+    ...Object.entries(route.completed_by_agent || {})
+      .filter(([, count]) => count > 0)
+      .map(([agent]) => agent),
+    ...(route.attempts || [])
+      .filter((attempt) => attempt.accepted)
+      .map((attempt) => attempt.agent_id),
+  ]);
+  return accepted.size
+    ? [...accepted].map(describe).join(" / ")
+    : describe(route.selected_agent);
 }
 export function researchCapabilityNotice(dataset) {
   const capability = dataset.research_capability;

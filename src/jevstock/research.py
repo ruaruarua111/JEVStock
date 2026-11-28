@@ -297,7 +297,9 @@ class ResearchEngine:
                 ],
             }
             excluded = {
-                a.id for a in visible if research_document_issue(a, self.config.max_document_chars) is not None
+                a.id
+                for a in visible
+                if research_document_issue(a, self.config.max_document_chars) is not None
             }
             for a in visible:
                 if a.id in excluded:
@@ -307,12 +309,7 @@ class ResearchEngine:
             result["coverage"] = {}
             for symbol in task.symbols:
                 counts = {
-                    role: sum(
-                        a.symbol == symbol
-                        and a.role == role
-                        and a.id not in excluded
-                        for a in visible
-                    )
+                    role: sum(a.symbol == symbol and a.role == role and a.id not in excluded for a in visible)
                     for role in ("plan", "update")
                 }
                 result["coverage"][symbol] = counts
@@ -333,11 +330,7 @@ class ResearchEngine:
             )
             con, configuration = native_connection(execution_config, mode, run_id)
             result["configuration"] = configuration
-            usable = {
-                a.id: a
-                for a in visible
-                if a.id not in excluded
-            }
+            usable = {a.id: a for a in visible if a.id not in excluded}
             references = {}
             conflicting_keys = set()
             if mode == "full" and snapshot.kind == "source":
