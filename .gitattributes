@@ -3,4 +3,5 @@
 *.py text eol=lf
 *.json text eol=lf
 *.toml text eol=lf
+docs/demo/showcase/*.srt text eol=lf
 

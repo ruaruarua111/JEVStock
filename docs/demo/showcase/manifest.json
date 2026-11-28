@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "title": "JEVStock 项目答辩展示",
+  "created_at": "2026-11-28T10:38:49.738723+00:00",
+  "source_commit": "5010fc08bae3e17a05893e4ceb30256fb3434aba",
+  "evidence_type": "Archived real project screenshots and saved run records, not a new live screen recording",
+  "research_models_rerun": false,
+  "narration": {
+    "provider": "DeepSeek",
+    "voice_id": "stella",
+    "voice_name": "海星女声",
+    "synthesis": "one complete paragraph per scene",
+    "playback_rate": 1.0,
+    "pitch_adjusted": false,
+    "tts_reference": "https://api-docs.deepseek.com/zh-cn/guides/tts/",
+    "subtitle_alignment_reference": "https://api-docs.deepseek.com/zh-cn/guides/asr/"
+  },
+  "background_audio": "Original low-volume synthesized sine pad",
+  "files": {
+    "showcase.mp4": {
+      "path": "docs/demo/showcase/showcase.mp4",
+      "sha256": "fd3068559ba33a8e754d21fc2af55126699e46a21d5b29df8f427a6452095d16",
+      "bytes": 11168453
+    },
+    "showcase.srt": {
+      "path": "docs/demo/showcase/showcase.srt",
+      "sha256": "dad6eaed32fa0b07ec216d13ab2997a90330ec55fd213187b5dfadece7024cc4",
+      "bytes": 4381
+    },
+    "storyboard.json": {
+      "path": "docs/demo/showcase/storyboard.json",
+      "sha256": "7fefbdd3ea415717c1d676082ae383ccb15ef8238d30172ac9553117711cb26d",
+      "bytes": 7049
+    }
+  },
+  "validation": {
+    "duration_seconds": 221.458333,
+    "resolution": [
+      1920,
+      1080
+    ],
+    "fps": "24/1",
+    "video_codec": "h264",
+    "audio_codec": "aac",
+    "frames": 5315,
+    "audio_video_delta_seconds": 0.041666999999989685,
+    "complete_decode": "passed",
+    "subtitles": 33,
+    "subtitle_timing": "passed",
+    "narration_peak_dbfs": -1.4,
+    "narration_rms_dbfs": -16.71,
+    "clipped_samples": 0,
+    "extracted_frame_seconds": [
+      9,
+      28,
+      50,
+      72,
+      91,
+      109,
+      125,
+      148,
+      167,
+      187,
+      207,
+      219
+    ],
+    "asr_paragraphs_checked": 11,
+    "sentence_boundary_method": "ASR prefix matching and locally detected silence; subtitles retain the reviewed original script",
+    "minimum_prefix_similarity": 0.9142857142857143
+  },
+  "source_hash_normalization": "SHA256 of file bytes; .md and .json text uses LF line endings to match Git blobs",
+  "sources": [
+    {
+      "path": "AGENTS.md",
+      "sha256": "d79d4ea441dcf13eeb1ef772754931a9762e6e8af286619c6eb6eab77911a778"
+    },
+    {
+      "path": "README.md",
+      "sha256": "da7167fd726cf77f8e4f1a7463fc654826dcbf7cd13ead51ae89f0a7977cf37d"
+    },
+    {
+      "path": "docs/architecture.md",
+      "sha256": "610ae6b8a24e0c12425f9fde8850ecb3522e482526d0d1f862157da6c1eb7b81"
+    },
+    {
+      "path": "docs/demo/decision-workbench/accounts.png",
+      "sha256": "b6a91b332ea3c6b6af79c23edef7300e451c743196799c6d47e0344b1eb9114a"
+    },
+    {
+      "path": "docs/demo/decision-workbench/backtest.png",
+      "sha256": "6a25aad3b68fade29f87f2dc7243ce88c9699deb729b1ae5dbc80b55c3811b5c"
+    },
+    {
+      "path": "docs/demo/decision-workbench/data.png",
+      "sha256": "89f3e1fcdff5946a0c1589dd91352fa7bde80266fda3757479a1c733f8507b49"
+    },
+    {
+      "path": "docs/demo/decision-workbench/decisions.png",
+      "sha256": "37d2f93f4667f23ba75cc9aa8e427a91a7fcab379ec835486cae59730f59fd2a"
+    },
+    {
+      "path": "docs/demo/decision-workbench/evidence.png",
+      "sha256": "12d422f5ee7da81b0486c7469d3946fad95897a5ce5cf941a56c409d3e81751d"
+    },
+    {
+      "path": "docs/demo/decision-workbench/history.png",
+      "sha256": "679a651a4f2bc8bd030a6e75bca09415a71466133bb42d8ad7e897287507b614"
+    },
+    {
+      "path": "docs/demo/decision-workbench/home.png",
+      "sha256": "7ead3348bda9bf8ee28aa210497dee9745c3835f3d3579859f461ab911ff6d25"
+    },
+    {
+      "path": "docs/demo/decision-workbench/import.png",
+      "sha256": "b367876ea252c6bc077e1b45c212b960781ca06cb2e8978b8ea75f5c39c3e6ac"
+    },
+    {
+      "path": "docs/demo/decision-workbench/pending-order.png",
+      "sha256": "f4a3d5227fbb0d4c9c5e897376ae7965a8d8bcba40265a52f2cbb5abc3c025c5"
+    },
+    {
+      "path": "docs/demo/decision-workbench/research.png",
+      "sha256": "0c23ebd306ef8253ec72bdab0e1eb2db14d740de4ccab5b11d5172fcd166df6b"
+    },
+    {
+      "path": "docs/demo/decision-workbench/results.json",
+      "sha256": "100dae4bb48e87680d52f8d09e47fc1f92218b671889e579d67946d8f6ecdc68"
+    },
+    {
+      "path": "docs/demo/decision-workbench/validation.json",
+      "sha256": "ac14ce97647fe18291a9570f414253de7e06b3256e41e09fb767d14d89216e87"
+    },
+    {
+      "path": "docs/usage-guide.md",
+      "sha256": "4af68162d32b6686c6b45b9c47bb315c4efcd6e6265b2d5a69ed0ef0523b8833"
+    }
+  ],
+  "limitations": [
+    "Historical screenshots are edited with explanatory graphics; the footage is not a fresh interactive recording.",
+    "Strategy figures describe one short historical example, not evidence of general profitability.",
+    "Order handoff and completed trades use distinct demonstration accounts, explicitly labeled in the video."
+  ]
+}

@@ -16,6 +16,10 @@
 
 [使用指南](docs/usage-guide.md) · [真实案例与实测结果](docs/real-demo.md) · [开发与复现](docs/development.md) · [当前实现与架构](docs/architecture.md) · [开发约束](AGENTS.md)
 
+[项目答辩展示视频（1080p，海星女声）](docs/demo/showcase/showcase.mp4) · [中文字幕](docs/demo/showcase/showcase.srt) · [分镜与配音稿](docs/demo/showcase/storyboard.json) · [素材与检查记录](docs/demo/showcase/manifest.json)
+
+视频基于仓库已保存的真实运行界面与记录制作，使用 DeepSeek 海星女声合成旁白，展示资料接入、公告研究、决策建议、模拟账户和历史对照；不是本次实时录屏，也没有重新运行研究模型。
+
 ## 已实现什么
 
 | 能力 | 实现范围 |
