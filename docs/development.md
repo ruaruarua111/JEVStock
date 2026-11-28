@@ -83,6 +83,35 @@ JEVSTOCK_PROFILE=live .venv/bin/python -m jevstock.cli research \
 
 `docs/acceptance/2026-11-03/` 是较早的合成验收档案；部分日志的本机目录前缀已在发布副本中改为相对路径，测量值保持不变。当前真实案例见 [real-demo.md](real-demo.md)，不要将旧档案的源码哈希或提交状态视为当前状态。
 
+## 女声展示视频复现
+
+展示视频只使用仓库已有的实测截图、[分镜配音稿](demo/showcase/storyboard.json)和历史结果。生成代码在 [`scripts/showcase/`](../scripts/showcase/)，只保留 DeepSeek `stella`（海星女声）流程；它不调用研究、决策或交易接口。
+
+使用 Python 3.11 或以上版本，安装项目的视频可选依赖，并让 `ffmpeg`、`ffprobe` 可从 `PATH` 运行。Windows 默认寻找系统微软雅黑，Linux 默认寻找 Noto Sans CJK；也可用渲染命令的 `--font`、`--bold-font` 指定有中文字符的字体文件。字体和 FFmpeg 由运行环境提供，不打包进仓库。
+
+```bash
+python -m pip install -e '.[video,dev]'
+python scripts/showcase/audio.py synth
+python scripts/showcase/audio.py align
+python scripts/showcase/render.py
+python scripts/showcase/verify.py \
+  --video runtime/showcase-video/showcase.mp4 \
+  --subtitle runtime/showcase-video/showcase.srt --frames
+```
+
+`synth` 使用 `DEEPSEEK_API_KEY` 环境变量或项目已有的本地加密配置，按完整镜头生成旁白，保留原生语速；`align` 将生成的旁白上传 DeepSeek ASR，结合静音段确定句界。这两条命令会请求官方语音服务并使用相应账户额度，不会打印密钥。ASR 转写仅用于校对和句界定位，字幕保留人工审定的原稿；日期、金额、股数仍须对照原记录。合成文档见 [DeepSeek TTS](https://api-docs.deepseek.com/zh-cn/guides/tts/)，识别文档见 [DeepSeek ASR](https://api-docs.deepseek.com/zh-cn/guides/asr/)。
+
+默认工作目录为被忽略的 `runtime/showcase-video/`：`deepseek-audio/stella/` 保存语音及校对缓存，`deepseek-stella-alignment.json` 保存对齐记录，`timeline.json`、`showcase.srt` 和 `showcase.mp4` 是时间轴、字幕和成片。缓存绑定文本、音色及音频哈希；只有一致时才复用。两条音频命令可加 `--offline` 禁止请求网络，不完整或失效的缓存会报错。渲染只读取本地材料；`--preview-only` 先输出全部镜头预览。
+
+新输出不会自动覆盖 `docs/demo/showcase/` 的已审定成片。核对音色、字幕、关键事实和抽帧后，才更新交付文件及其哈希清单。由于语音服务与字体环境可能变化，重新合成不保证产生相同音频字节或相同时长。查看当前交付的媒体和历史素材校验：
+
+```bash
+python scripts/showcase/verify.py --manifest docs/demo/showcase/manifest.json --frames
+python -m pytest --noconftest tests/test_showcase.py -q
+```
+
+第二条只执行视频工具的离线检查，不加载研究模型或业务测试环境。生成代码、分镜和媒体检查不能替代新的策略效果验证。
+
 ## 路径与 GitHub 发布
 
 运行路径由项目文件位置推导，不依赖开发者的磁盘、用户名或项目文件夹名称。文档链接相对于所在文档。外部 CLI 通过 `PATH` 或 `JEVSTOCK_CODEX_BIN` 配置；服务 URL、数据来源 URL、Linux 系统路径不应改成项目相对路径。运行时日志可能包含实际绝对路径，属于本地诊断，不进入 Git。

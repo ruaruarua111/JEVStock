@@ -20,6 +20,8 @@
 
 视频基于仓库已保存的真实运行界面与记录制作，使用 DeepSeek 海星女声合成旁白，展示资料接入、公告研究、决策建议、模拟账户和历史对照；不是本次实时录屏，也没有重新运行研究模型。
 
+女声版的[合成与校对代码](scripts/showcase/audio.py)、[画面渲染代码](scripts/showcase/render.py)和[成片检查代码](scripts/showcase/verify.py)已纳入仓库。[视频复现步骤](docs/development.md#女声展示视频复现)说明依赖、凭据配置、缓存与输出位置。
+
 ## 已实现什么
 
 | 能力 | 实现范围 |
