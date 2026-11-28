@@ -1,14 +1,16 @@
 ---
 name: paper-trading
-description: Operate or inspect JEVStock's deterministic historical paper account when the user explicitly requests a simulated order, cancellation, or replay step.
+description: Inspect or operate a JEVStock historical simulation account for an explicitly requested order, cancellation or trading-day advance.
 ---
 
-Operate the `Ledger` interface in `src/jevstock/trading.py` or the local simulation page. Inputs: account, symbol, buy/sell, integer quantity, decimal limit and unique request key. Outputs: accepted/open order or explicit rejection; on replay, fills/expiry, cash events, lots and daily equity.
+Use the simulation page or business API for account operations. `src/jevstock/trading.py` implements the transactional Ledger. Inputs include the account, symbol, buy/sell side, integer quantity, decimal limit and stable request key. Outputs are an accepted order or rejection; advancing the calendar produces fills, expirations, cash events, lots and daily equity.
 
-Research results do not authorize an order. Use the user's requested simulated action; preserve the same request key when retrying it. A repeated key with a different payload is an error. Advancing the clock likewise requires one stable key per intended step.
+A decision report supplies a proposal. The user chooses whether to submit it, checks the order fields and confirms. Keep the originating decision/research ID when transferring a proposal into an account, and use the account's current date and version. Reuse the same request key when retrying one operation; a different payload with that key is an error.
 
-The supported market is ordinary Shanghai main-board shares under `sse-main-2026-07-paper-v1`. Read [market assumptions](../../docs/market-rules.md) for the exact T+1, tick, board-lot, next-open execution, fees, slippage and exception rules. Do not silently extend these to ST, STAR, IPO exceptions, leverage, real trading or corporate actions.
+Display the account-day reference price, supported limit range, available cash, holdings and sellable quantity before submission. Orders attempt execution at the next trading open when the account advances. Bought shares enter sellable quantity from a later trading session; the daily clock's extra delay is documented in the [market rules](../../docs/market-rules.md).
 
-Use integer fen and the transactional API. Never edit account tables manually, bypass frozen reservations, revise a snapshot already bound to an account, or ask a model to calculate authoritative fills. Verify cash equals summed cash events and that a failed replay left cash, holdings and clock unchanged.
+The dataset and account bind a rules version from `config/market-rules.json`. Use its checked date range and market scope rather than a fixed rules ID. Missing historical market flags or an unsupported date blocks the operation. ST, STAR, IPO exceptions, leverage, real trading and corporate actions require separate support.
 
-Permissions: mutate only the requested local simulated account. There is no broker connector. Dependencies: Python decimal and SQLite. Preserve rejection reasons and the immutable rules/snapshot identity in exports. Existing user authorization for the same action carries across retries; no extra approval step is introduced by this skill.
+Use integer fen and the existing Ledger/API methods for authoritative accounting. Preserve frozen cash/lots, snapshot identity and atomic rollback. A failed advance leaves the account date, money and holdings unchanged. Model output does not calculate fills or override these checks.
+
+Mutate only the requested local simulated account; inspect other accounts read-only. SQLite stores account history locally. Existing authorization carries across retries of the same intended action. This project has no broker connection.

@@ -1,16 +1,16 @@
 ---
 name: stock-data
-description: Import and validate source-traceable A-share announcement and unadjusted daily-price snapshots for the JEVStock prototype.
+description: Prepare or inspect JEVStock company datasets through validated imports or targeted public-source collection, including provenance and trading readiness.
 ---
 
-Use this skill when preparing a JEVStock snapshot. Work from the project root in WSL with `.venv/bin/python -m jevstock.cli`.
+Use this skill to add company announcements, unadjusted daily prices and a trading calendar to JEVStock. The input is a user-selected company pool and historical interval, or JSON/CSV/PDF files with metadata. The output is a versioned dataset, source hashes, validation results and missing fields.
 
-Inputs: an operator-selected SSE/CNINFO PDF URL plus announcement metadata; or an audited JSON/CSV snapshot. Outputs: validated `Snapshot` JSON, source-text SHA256 and cached PDF hash. The schema and examples are in [the data guide](../../docs/data-contract.md).
+Work from the repository root in Linux/WSL. The default website's data-library import dialog uses the business API. For CLI collection, start that API first, then inspect `.venv/bin/python -m jevstock.cli collect --help`; `datasets` lists the saved dataset IDs. Legacy `validate`, `import-csv`, `fetch-announcement` and `fetch-quotes` remain file-based tools. Formats and required fields are in the [data contract](../../docs/data-contract.md).
 
-Use `validate`, `import-csv`, `fetch-announcement`, or `fetch-quotes`. Read `--help` for the chosen command. `fetch-quotes` deliberately stages ST, exceptional price-limit and corporate-action flags as blocked until checked against the selected historical window. AKShare's license does not grant rights to redistribute its upstream market data.
+Choose companies by confirmed name and code. Dates select the observation window; plan dates come from announcements. Collection queries source catalogues, downloads PDFs, compares price sources and records calendar coverage. A language model may suggest a search lead, but fetched source content supplies the data. Preserve partial successes and each failed source.
 
-Preserve original publication precision. A date without a time becomes visible on the next supplied trading day. Use complete text; failed extraction, partial text and overlong documents remain pending. Never label a hand-picked excerpt as a complete announcement.
+Keep publication precision: a date-only disclosure becomes visible on the next supplied trading day. Save full extracted text and PDF/text hashes. Use `plan_keys` only for an explicit, checked reference, with its original substring in `key_evidence`; unknown keys remain null. Missing OCR, incomplete text and conflicting fields remain pending.
 
-Supply `plan_keys` only for audited explicit references to the plan that is the subject of the disclosure. Cite the original substring in `key_evidence`. A merely mentioned background plan is insufficient. Use `null` for unknown keys; do not manufacture a key with a language model.
+Check the dataset's separate research and trading capabilities. Unknown ST, suspension, exceptional price-limit or corporate-action flags block the affected trading dates even when announcements are usable.
 
-Permissions: write the requested project snapshot and `data/local/`; fetch only the operator-selected public data sources. No broker, credentials, account ledger, or trading side effects. Dependencies: Pydantic; optional AKShare and pypdf. If a source fails, preserve the error and use an explicitly supplied snapshot instead of inventing data.
+Write only the requested dataset and local collection outputs. Secrets, raw PDFs and source responses stay in ignored local directories. Data access and redistribution follow the source terms. This workflow does not alter account ledgers.

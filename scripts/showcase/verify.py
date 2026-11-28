@@ -43,12 +43,12 @@ def verify_manifest(path: Path) -> dict:
             raise ValueError(f"Delivery hash differs: {item['path']}")
     for item in manifest["sources"]:
         source = ROOT / item["path"]
-        data = source.read_bytes()
-        if source.suffix in {".md", ".json"}:
+        data = source.read_bytes() if source.is_file() else None
+        if data is not None and source.suffix in {".md", ".json"}:
             data = data.replace(b"\r\n", b"\n")
-        if hashlib.sha256(data).hexdigest() != item["sha256"]:
-            # A documentation update must not invalidate the preserved historical
-            # media evidence. Verify its recorded Git revision when current text differs.
+        if data is None or hashlib.sha256(data).hexdigest() != item["sha256"]:
+            # Docs may be edited or removed after publication. Check the recorded
+            # revision so a fresh clone can still verify the video's original source.
             revision = manifest.get("source_commit", "")
             if not re.fullmatch(r"[0-9a-f]{40}", revision):
                 raise ValueError(f"Source hash differs: {item['path']}")

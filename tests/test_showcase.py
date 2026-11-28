@@ -1,5 +1,7 @@
 """Offline media checks; run without the research-model conftest when editing the showcase."""
 
+import hashlib
+import json
 from pathlib import Path
 
 import pytest
@@ -139,3 +141,37 @@ def test_subtitle_times_reject_missing_intervals(tmp_path):
     path.write_text("A file without timed captions.", encoding="utf-8")
     with pytest.raises(ValueError, match="No subtitle entries"):
         subtitle_times(path)
+
+
+@pytest.mark.parametrize("source_state", ["missing", "modified"])
+def test_manifest_checks_recorded_revision_after_source_cleanup(tmp_path, monkeypatch, source_state):
+    pytest.importorskip("numpy")
+    from scripts.showcase import verify
+
+    original = b"Original project documentation.\n"
+    revision = "a" * 40
+    if source_state == "modified":
+        (tmp_path / "AGENTS.md").write_text("Local guidance.\n", encoding="utf-8")
+    manifest = {
+        "files": {},
+        "sources": [{"path": "AGENTS.md", "sha256": hashlib.sha256(original).hexdigest()}],
+        "source_commit": revision,
+        "narration": {"voice_id": "stella"},
+    }
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    monkeypatch.setattr(verify, "ROOT", tmp_path)
+
+    def read_recorded_source(command, *, cwd):
+        assert command == ["git", "show", f"{revision}:AGENTS.md"]
+        assert cwd == tmp_path
+        return original
+
+    monkeypatch.setattr(verify.subprocess, "check_output", read_recorded_source)
+    assert verify.verify_manifest(path) == manifest
+
+    monkeypatch.setattr(
+        verify.subprocess, "check_output", lambda *args, **kwargs: b"Wrong revision contents."
+    )
+    with pytest.raises(ValueError, match="Recorded source hash differs"):
+        verify.verify_manifest(path)
