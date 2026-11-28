@@ -9,13 +9,17 @@
   <img src="https://img.shields.io/badge/Runtime-Linux%20x86__64-546E7A" alt="Linux x86_64">
 </p>
 <p align="center">
-  <a href="docs/usage-guide.md">功能使用指南</a> ·
-  <a href="docs/demo/showcase/showcase.mp4">项目答辩视频</a> ·
-  <a href="docs/demo/showcase/showcase.srt">中文字幕</a> ·
-  <a href="docs/architecture.md">技术架构</a>
+  <a href="docs/demo/showcase/showcase.mp4"><img src="https://img.shields.io/badge/DEMO-%E8%A7%82%E7%9C%8B%E9%A1%B9%E7%9B%AE%E8%A7%86%E9%A2%91-405775?style=for-the-badge" alt="观看项目演示视频"></a>
+  <a href="docs/usage-guide.md"><img src="https://img.shields.io/badge/GUIDE-%E5%8A%9F%E8%83%BD%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97-28786F?style=for-the-badge" alt="打开功能使用指南"></a>
+</p>
+<p align="center">
+  <a href="#功能展示">功能截图</a> · <a href="#快速开始">快速开始</a> ·
+  <a href="docs/demo/showcase/showcase.srt">中文字幕</a> · <a href="docs/architecture.md">技术架构</a>
 </p>
 
-JEVStock 是面向上海普通主板 A 股的历史研究与模拟交易工具。导入或联网获取公司公告和行情，核对每轮回购的执行状态，再结合趋势、波动与资金限制生成买卖建议，比较公告对交易决策的实际影响。
+**JEVStock 是面向 A 股回购事件的研究与模拟交易工具。** 导入或联网获取公司公告和行情，核对每轮回购的执行状态，再结合趋势、波动与资金限制生成买卖建议，用逐日回测比较公告对交易决策的影响。
+
+当前适配**上交所普通主板 A 股**，已用于上汽集团、药明康德、海尔智家、伊利股份和贵州茅台等公司的资料研究。公司名称、地区与行业可以不同，公告、行情和账户都通过同一套数据与业务接口处理。
 
 ![JEVStock 工作台：公司资料、公开报价与功能入口](docs/demo/decision-workbench/home.png)
 
@@ -30,6 +34,16 @@ JEVStock 是面向上海普通主板 A 股的历史研究与模拟交易工具�
 | **模拟账户与记录** | 人工确认委托、撤单、逐日撮合、T+1、资金与持仓；恢复或导出研究、建议和实验 |
 
 默认网页使用 HTML/CSS/JavaScript，分区异步加载；Python 业务 API、研究、模型与账本分层。公司、日期和策略参数由资料或输入决定。案例演示及公告配对评测提供额外的讲解与核对入口。
+
+## 功能展示
+
+| 公告研究：把公告整理成事件与证据 | 决策建议：查看动作、数量和计算依据 |
+| --- | --- |
+| <a href="docs/demo/decision-workbench/research.png"><img src="docs/demo/decision-workbench/research.png" width="440" alt="公告研究：历史截至日、回购状态与模型核验"></a> | <a href="docs/demo/decision-workbench/decisions.png"><img src="docs/demo/decision-workbench/decisions.png" width="440" alt="决策建议：事件、趋势、风险预算与买卖数量"></a> |
+| **决策回测**：同条件比较权益、回撤与交易差异 | **模拟账户**：确认委托、推进交易日与查看持仓 |
+| <a href="docs/demo/decision-workbench/backtest.png"><img src="docs/demo/decision-workbench/backtest.png" width="440" alt="决策回测：公告组、价格组与基准对照"></a> | <a href="docs/demo/decision-workbench/accounts.png"><img src="docs/demo/decision-workbench/accounts.png" width="440" alt="模拟账户：参考报价、委托、成交与持仓"></a> |
+
+点击图片查看完整界面。[功能使用指南](docs/usage-guide.md)按“输入 → 操作 → 结果”说明每个步骤，并提供资料接入、证据阅读、模型配置与结果恢复的截图。
 
 ## 快速开始
 
@@ -98,8 +112,6 @@ bash scripts/start.sh live
 | ② 生成建议 | **决策建议**选择公告＋均线趋势＋波动风险预算、独立资金 **100000 元**、默认参数；**2024-06-12** 得到买入 **1200 股**、限价 **15.61 元**的建议 |
 | ③ 人工执行 | 将建议带入起始日为 **6 月 12 日**的模拟账户，核对并提交；推进到 **6 月 13 日**尝试成交，继续查看可卖数量和资金 |
 | ④ 比较规则 | **决策回测**选 **6 月 3—21 日**、初始资金 **10 万元**；查看权益、回撤和逐笔差异。完整研究准备及回放方式见指南 |
-
-![同一历史区间内的策略结果、权益与回撤](docs/demo/decision-workbench/backtest.png)
 
 已保存的这次对照中，公告组净收益 **+196.93 元**，价格组 **−116.09 元**；完成公告使事件组在 6 月 14 日生成卖出建议，6 月 17 日成交。AI 复核组本次与公告组动作一致。这组结果说明该窗口中公告改变了哪些操作；其他公司、区间与参数可继续做同条件对照。
 

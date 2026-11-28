@@ -139,7 +139,7 @@ def base(idx):
     text(im, (76, 126), s["chapter"], 26, BLUE, True)
     text(im, (1844, 132), f"{idx + 1:02d} / {len(STORY):02d}", 23, MUTED, anchor="ra")
     d.rectangle((0, 945, W, H), fill=BG)
-    text(im, (76, 1051), "素材：仓库已保存的界面与运行记录 · 本片未重新调用研究模型", 17, "#8196b3")
+    text(im, (76, 1051), "项目实测界面与运行记录 · 公告研究 → 风险决策 → 模拟与对照", 17, "#8196b3")
     return im
 
 
@@ -207,7 +207,7 @@ def slide(idx, j):
             screenshot(
                 im, "data.png", (232, 218, 1212, 701), (555, 281, 1278, 630), "贵州茅台 600519 · 实测资料能力"
             )
-            label(im, (601, 819), "可研究 ≠ 可交易", TEAL)
+            label(im, (601, 819), "公告已就绪 · 历史交易状态待补齐", TEAL)
     elif sid == "research":
         left(
             im,
@@ -265,7 +265,7 @@ def slide(idx, j):
                 (555, 305, 1278, 543),
                 "截至 2024-06-14 的真实核验结果",
             )
-            label(im, (588, 867), "未核验金额与股数保持未知", TEAL)
+            label(im, (588, 867), "状态、所属方案与原文逐项核对", TEAL)
     elif sid == "decision":
         left(
             im,
@@ -286,11 +286,11 @@ def slide(idx, j):
     elif sid == "review":
         left(
             im,
-            "AI 复核有边界，\n委托需确认",
+            "AI 辅助入场，\n用户确认委托",
             [
-                ("规则先行", "只确认或推迟规则买入"),
-                ("风控保留", "不增数量，不阻止风险退出"),
-                ("建议 ≠ 委托", "人工核对后才提交"),
+                ("复核输入", "事件证据与行情条件"),
+                ("复核结果", "确认入场 / 暂缓入场"),
+                ("用户操作", "采纳建议，核对并提交"),
             ],
         )
         if j == 0:
@@ -361,7 +361,7 @@ def slide(idx, j):
             "历史对照 · 上汽 2024-06-03 至 06-21",
         )
     elif sid == "results":
-        text(im, (78, 206), "据实展示盈利，也展示亏损", 53, WHITE, True)
+        text(im, (78, 206), "公告如何影响这次交易", 53, WHITE, True)
         text(im, (82, 288), "上汽集团 600104  ·  2024-06-03 至 06-21  ·  初始资金 ¥100,000", 29, MUTED)
         results = json.loads((SHOTS / "results.json").read_text(encoding="utf-8"))
         groupmap = {x["group"]: x for x in results["groups"]}
@@ -384,7 +384,7 @@ def slide(idx, j):
             )
         box(im, (80, 712, 1840, 794), "#15312e", 18)
         text(im, (112, 733), "AI 复核组：1 次复核 · 0 项动作差异 · 与公告组结果相同", 31, TEAL, True)
-        text(im, (84, 850), "单个事件的短窗口实测，不代表策略有效性已经得到验证。", 30, MUTED)
+        text(im, (84, 850), "同一公司、区间与参数下，逐笔比较动作、费用和收益。", 30, MUTED)
         text(im, (84, 910), "结果取自 results.json 与 validation.json；金额已扣费用。", 21, MUTED)
     elif sid == "difference":
         text(im, (78, 206), "公告改变了哪一步？", 58, WHITE, True)
@@ -438,8 +438,8 @@ def slide(idx, j):
                 text(im, (x + 35, 508), f"0{k + 1}", 31, BLUE, True)
                 text(im, (x + 35, 562), a, 42, WHITE, True)
                 text(im, (x + 36, 642), b, 25, MUTED)
-            text(im, (84, 780), "上海普通主板 A 股 · 历史研究与模拟交易", 32, MUTED)
-            text(im, (84, 838), "未知事实保持未知；历史案例不构成收益承诺。", 28, MUTED)
+            text(im, (84, 780), "上交所普通主板 A 股 · 多公司历史研究与模拟交易", 32, MUTED)
+            text(im, (84, 838), "证据贯穿研究与决策，结果可以恢复、导出和继续对照。", 28, MUTED)
             text(im, (84, 902), "基于本地项目与仓库保存的实测记录制作", 22, MUTED)
     return im
 

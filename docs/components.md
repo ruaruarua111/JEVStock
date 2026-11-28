@@ -45,3 +45,5 @@ Skill 格式遵循 [Agent Skills specification](https://agentskills.io/specifica
 本轮增加 [cryptography](https://github.com/pyca/cryptography)（本机 50.0.2，Apache-2.0 OR BSD-3-Clause），仅用 Fernet 加密本地模型配置。密文和解密文件都排除 Git；不上传密钥。OpenAI API 由已有 httpx 调用官方 Responses 接口，独立于 CLI 认证。新增新浪备用日线和腾讯公开报价只下载到本机，保留来源、时间及摘要，不随仓库分发原始数据。
 
 2026-11-28：项目原创代码与文档采用 [PolyForm Noncommercial 1.0.0](../LICENSE)，用于条款允许的非商业研究、学习、测试和分发；商业用途须另获授权。第三方组件和模型保留原许可，原始公告与行情的使用、存储和再分发依各来源条款处理。
+
+2026-11-29 视频制作：Pillow 13.0.0（HPND）与 NumPy 2.5.4（BSD-3-Clause）绘制分镜与合成音频；FFmpeg／FFprobe 7.0.2 静态构建用于 H.264／AAC 编码、完整解码与音画检查，该构建采用 GPLv3，工具留在本机缓存。DeepSeek TTS／ASR 使用官方语音服务和用户配置的 API 凭据，按公开台词合成配音并定位字幕；正文、配音缓存和中间文件保存在忽略目录，交付成片、字幕与校验清单。字体由运行环境提供。

@@ -97,6 +97,8 @@ JEVSTOCK_PROFILE=live .venv/bin/python -m jevstock.cli research \
 
 ## 女声展示视频复现
 
+当前成片约 **4 分 48 秒**，包括 11 个章节、33 段字幕。旁白按“功能作用 → 用户操作 → 示例结果”组织，画面与字幕跟随语音句界延长。修改台词后依次执行合成、对齐、预览与成片检查，再替换原交付文件。
+
 展示视频只使用仓库已有的实测截图、[分镜配音稿](demo/showcase/storyboard.json)和历史结果。生成代码在 [`scripts/showcase/`](../scripts/showcase/)，只保留 DeepSeek `stella`（海星女声）流程；它不调用研究、决策或交易接口。
 
 使用 Python 3.11 或以上版本，安装项目的视频可选依赖，并让 `ffmpeg`、`ffprobe` 可从 `PATH` 运行。Windows 默认寻找系统微软雅黑，Linux 默认寻找 Noto Sans CJK；也可用渲染命令的 `--font`、`--bold-font` 指定有中文字符的字体文件。字体和 FFmpeg 由运行环境提供，不打包进仓库。
